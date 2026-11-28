@@ -284,6 +284,12 @@ html,body{max-width:100%;overflow-x:hidden}img,video,canvas,table{max-width:100%
 <div id="toast" class="toast" hidden></div>
 
 <script>
+/* ===================== FUENTES Y ORDEN DE PRIORIDAD (fijado) =====================
+   1) Manual de Vacunación 2025 (Salta): manda siempre (edades, intervalos, recupero de esquemas, grupos de riesgo).
+   2) Normativas y calendarios 2026 (carnets unificados oficiales de adultos y de niños/adolescentes, circulares): solo donde actualizan o completan al 2025.
+   3) Manuales 2013 / 2011 / 2008: SOLO si el 2025 y las normas 2026 no dicen nada. Cuando se usa uno, se avisa.
+   Si dos fuentes chocan, gana la de número más bajo. Cualquier cambio de regla se anota con la fuente y la página. */
+const FUENTES_ORDEN="Orden de fuentes: 1) Manual de Vacunación 2025; 2) normativas y calendarios 2026 donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada (y avisar cuando se use uno).";
 /* ===================== CALENDARIO (edad en meses) ===================== */
 // tipo: "dosis" (una vez a cierta edad), "anual" (una por año en un rango), "cada10" (refuerzo cada 10 años)
 // Fuente: Manual de Vacunación 2025 (Programa de Inmunizaciones, Salta) y Calendario Nacional.
@@ -308,7 +314,7 @@ const CAL = [
   {id:"mening2", vac:"Meningococo ACWY", dosis:"2ª", edad:5, max:23, tras:[["mening1",56]], nacidoDesde:"2016-10-01", omitir:(p,ap)=>inicio(p,ap,"mening1")>=7, grupo:"5 meses"},
   {id:"quin3", vac:"Quíntuple (pentavalente)", dosis:"3ª", edad:6, max:59, tras:[["quin2",28]], grupo:"6 meses"},
   {id:"ipv3", vac:"IPV (Salk)", dosis:"3ª", edad:6, max:83, tras:[["ipv2",28]], omitir:(p,ap)=>inicio(p,ap,"ipv1")>=84, grupo:"6 meses"},
-  {id:"gripe_ninos", vac:"Antigripal", dosis:"Anual (6 a 35 meses: 2 dosis la primera vez)", tipo:"anual", familia:"gripe", edad:6, max:35, grupo:"6 meses"},
+  {id:"gripe_ninos", vac:"Antigripal", dosis:"Anual (6 a 24 meses: 2 dosis la primera vez)", tipo:"anual", familia:"gripe", edad:6, max:24, grupo:"6 meses"},
   {id:"gripe_primo", vac:"Antigripal", dosis:"2ª dosis (primera vez que se vacuna, hasta 8 años)", especial:"gripe2", familia:"gripe", edad:6, max:107, grupo:"6 meses"},
   {id:"neumo_ref", vac:"Neumococo conjugada", dosis:"Refuerzo", edad:12, max:59, minDias:365, tras:[["neumo2",56],["neumo1",56]], omitir:(p,ap)=>inicio(p,ap,"neumo1")>=24, grupo:"12 meses"},
   {id:"hepa", vac:"Hepatitis A", dosis:"Única", edad:12, minDias:365, nacidoDesde:"2004-01-01", grupo:"12 meses"},
@@ -340,7 +346,7 @@ const CAL = [
   {id:"dt_p3", vac:"Doble adultos (dT)", dosis:"3ª (6 meses después de la 1ª; sin antecedente de vacunación)", edad:84, tras:[["dt_p2",28],["dt_p1",182],["dtpa_rec",182],["dtpa11",182],["dtpa_ps",182],["emb_dtpa",182],["dtpa_conv",182]], requiere:"dt_p2", omitir:(p,ap)=>conPrimoTetano(ap), grupo:"Adultos"},
   {id:"gripe_65", vac:"Antigripal", dosis:"Anual (65 años y más)", tipo:"anual", familia:"gripe", edad:780, grupo:"65 años y más"},
   {id:"neumo_65", vac:"Neumococo conjugada", dosis:"VCN20 única (65 años y más)", edad:780, grupo:"65 años y más"},
-  {id:"gripe_riesgo", vac:"Antigripal", dosis:"Anual (3 a 64 años con factor de riesgo)", tipo:"anual", familia:"gripe", cond:"riesgo", edad:36, max:779, grupo:"Factores de riesgo"},
+  {id:"gripe_riesgo", vac:"Antigripal", dosis:"Anual (2 a 64 años con factor de riesgo)", tipo:"anual", familia:"gripe", cond:"riesgo", edad:24, max:779, grupo:"Factores de riesgo"},
   {id:"neumo20_r", vac:"Neumococo conjugada", dosis:"VCN20 única (5 a 64 años con factor de riesgo)", cond:"riesgo_neumo", edad:60, max:779, grupo:"Factores de riesgo"},
   {id:"hepa_r1", vac:"Hepatitis A", dosis:"1ª (grupo de riesgo)", cond:"hepa_riesgo", edad:12, cubiertoPor:["hepa"], grupo:"Factores de riesgo"},
   {id:"hepa_r2", vac:"Hepatitis A", dosis:"2ª (grupo de riesgo, 6 meses después)", cond:"hepa_riesgo", edad:12, tras:[["hepa_r1",182],["hepa",182]], requiereAlguna:["hepa","hepa_r1"], grupo:"Factores de riesgo"},
@@ -364,7 +370,7 @@ const CAL = [
 ];
 
 /* ===================== CONDICIONES DEL PACIENTE ===================== */
-// Cada factor dice qué vacunas indica: g = antigripal (3 a 64 años; antes de los 3 va por calendario), n = neumococo VCN20 (5 a 64 años), a = hepatitis A 2 dosis.
+// Cada factor dice qué vacunas indica: g = antigripal (2 a 64 años), n = neumococo VCN20 (5 a 64 años), a = hepatitis A 2 dosis.
 const RIESGOS=[["diabetes","Diabetes","gn"],["respiratoria","Enfermedad respiratoria crónica (EPOC, asma moderada/grave…)","gn"],["cardiaca","Enfermedad cardíaca (insuficiencia, coronaria, valvulopatía, congénita)","gn"],
   ["renal","Insuficiencia renal crónica (diálisis o próxima a diálisis)","gn"],["inmuno","Inmunodepresión (VIH, oncológico, trasplante, asplenia, corticoides altas dosis)","gna"],["obesidad","Obesidad mórbida (IMC mayor a 40)","g"],
   ["neuro","Enf. neuromuscular, retraso madurativo grave o síndrome genético","g"],["hepatica","Enfermedad hepática crónica","na"],["fistula","Fístula de LCR o implante coclear","n"],["hemofilia","Hemofilia","a"],
@@ -461,9 +467,9 @@ function estadoDosis(p,r){
     if(fechas[0] && addMonths(fechas[0],meses)>hoy) return {e:"ok",f:iso(fechas[0]),vence:iso(addMonths(fechas[0],meses))};
     return {e:fechas[0]?"atrasada":"pendiente"};
   }
-  if(r.especial==="gripe2"){ // primovacunación: 2 dosis separadas 4 semanas (6-35 meses, o hasta 8 años con factor de riesgo)
+  if(r.especial==="gripe2"){ // primovacunación: 2 dosis separadas 4 semanas (6-24 meses, o hasta 8 años con factor de riesgo)
     if(ap[r.id] && parseISO(ap[r.id]).getFullYear()===hoy.getFullYear()) return {e:"ok",f:ap[r.id]};
-    if(m<r.edad||m>r.max||(m>35&&!tieneCond(p,"riesgo"))) return {e:"nocorresponde"};
+    if(m<r.edad||m>r.max||(m>24&&!tieneCond(p,"riesgo"))) return {e:"nocorresponde"};
     const fs=dosisGripe(p); if(fs.length!==1||parseISO(fs[0]).getFullYear()!==hoy.getFullYear()) return {e:"nocorresponde"};
     const due=addDias(parseISO(fs[0]),28); if(due>hoy){ return {e:(due-hoy)/86400000<=30?"proxima":"futura",due:iso(due)}; }
     return {e:"pendiente",due:iso(due)};
@@ -1939,7 +1945,7 @@ const GUIA=[
   inter:"Mínimo 8 semanas entre dosis. Se puede dar con cualquier vacuna sin intervalo.",contra:["Alergia a componentes.","Fiebre > 38 °C en las 24 h previas o enfermedad aguda grave."],prec:["Enfermedad moderada: postergar.","Trombocitopenia o trastornos de coagulación."],
   efectos:"Dolor, eritema 1-2 días; febrícula, decaimiento hasta 72 h.",notas:"Reconstituir con el diluyente del laboratorio y aplicar enseguida. Huéspedes especiales: asplenia, déficit de complemento, VIH, personal de laboratorio.",cons:"2 a 8 °C (polvo y solvente)."},
  {g:"Antigripal",n:"Antigripal",prev:"Complicaciones graves de la gripe.",tipo:"Virus inactivado",via:"Intramuscular (90°)",sitio:"Muslo en menores de 1 año o que no caminan; brazo en mayores",dosis:"0,25 ml pediátrica (menores de 3 años) · 0,5 ml adulto",aguja:"23 G",
-  esq:["6 a 35 meses (hasta los 3 años): 2 dosis de 0,25 ml separadas 4 semanas la primera vez; después 1 por año.","24 a 35 meses con riesgo: 2 dosis de 0,25 ml si nunca se vacunó; si no, 1.","3 a 8 años con riesgo: 2 dosis de 0,5 ml si nunca se vacunó; si no, 1.","9 a 64 años con factores de riesgo, 65 años o más, personal de salud y de seguridad: 1 dosis anual de 0,5 ml.","Embarazadas: en cualquier trimestre. Puérperas: hasta 10 días si no la recibió embarazada."],
+  esq:["6 a 24 meses inclusive: 2 dosis de 0,25 ml separadas 4 semanas; 1 dosis si en años anteriores ya recibió 2 dosis de la misma cepa (manual 2025, pág. 69).","24 a 35 meses con riesgo: 2 dosis de 0,25 ml si nunca se vacunó; si no, 1.","35 meses a 8 años 11 meses con riesgo: 2 dosis de 0,5 ml si nunca se vacunó; si no, 1.","9 a 64 años con factores de riesgo, 65 años o más, personal de salud y de seguridad: 1 dosis anual de 0,5 ml.","Embarazadas: en cualquier trimestre. Puérperas: hasta 10 días si no la recibió embarazada."],
   contra:["Reacción alérgica grave (anafilaxia) a una dosis previa."],efectos:"Dolor, induración, fiebre, malestar.",cons:"2 a 8 °C."},
  {g:"Hepatitis A",n:"Hepatitis A",prev:"Hepatitis A.",tipo:"Virus inactivado",via:"Intramuscular (90°)",sitio:"Deltoides",dosis:"0,5 ml pediátrica · 1 ml adulto (desde 18-19 años según laboratorio)",aguja:"23 G",
   esq:["12 meses: dosis única. Recupero: nacidos desde 1/1/2004, una dosis.","Grupos de riesgo: 2 dosis (0 y 6 meses): hepatopatía crónica, manipuladores de alimentos, limpieza en salud y educación, cloacas, hemofilia, VIH, inmunocomprometidos."],
@@ -2009,7 +2015,7 @@ function abrirGuia(nombre){
     const vs=GUIA.filter(m).map(x=>el("details",{class:"gu-item",open:!!t||GUIA.filter(m).length===1},el("summary",{},el("b",{},x.n),el("span",{class:"small muted"}," · "+x.via.split(" (")[0])),fichaGuia(x)));
     lista.replaceChildren(...gen,el("div",{class:"group-h"},"Vacunas"),...vs, (!gen.length&&!vs.length)?el("p",{class:"muted"},"No encontré nada con eso."):null); };
   q.addEventListener("input",pintar);
-  c.append(el("p",{class:"small muted",style:"margin:0"},"Resumen del Manual de Vacunación de Salta 2025 (los de 2008, 2011 y 2013 quedan como referencia). Ante una duda, manda el manual y la normativa vigente."),q,lista);
+  c.append(el("p",{class:"small muted",style:"margin:0"},"Resumen del Manual de Vacunación de Salta 2025, que manda siempre. Después van los calendarios y carnets unificados 2026 (donde actualizan o completan) y recién al final los manuales 2013, 2011 y 2008, solo si lo anterior no dice nada. Ante una duda, manda el manual y la normativa vigente."),q,lista);
   if(nombre){ const x=guiaDe(nombre); if(x){ q.value=x.n.split(" (")[0]; } }
   pintar(); abrirOverlay("Guía de vacunas",c);
 }
@@ -2633,7 +2639,7 @@ function resumenCalendario(){ return RESUMEN_MANUAL+CAL.filter(r=>!r.zona||true)
 async function preguntarGemini(pregunta,op={}){
   const c=gemConfig(); if(!c.key) throw new Error("Falta la clave: pegala en Registro → Consulta con IA (Gemini).");
   if(navigator.onLine===false) throw new Error("No hay internet. Probá con el bot sin internet.");
-  const sistema="Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en el Calendario Nacional de Vacunación y el Manual de Vacunación de Salta 2025. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario();
+  const sistema="Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en este orden: 1) Manual de Vacunación de Salta 2025 (manda siempre); 2) Calendario Nacional y normativas 2026, solo donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada, y avisalo. Si dos fuentes chocan, gana la de número más bajo. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario();
   const llamar=async(modelo,web)=>{ const ac=new AbortController(); GEM_AC=ac; const ms=window.GEM_TEST_MS||(web?30000:40000); const tm=setTimeout(()=>{ ac.timedOut=true; ac.abort(); },ms);
     try{ return await llamarReal(modelo,web,ac.signal); }catch(e){ return {ok:false,status:ac.cancelado?"cancelado":ac.timedOut?"tiempo":"red",json:async()=>({})}; } finally{ clearTimeout(tm); } };
   const llamarReal=(modelo,web,signal)=>fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":generateContent",{method:"POST",signal,headers:{"Content-Type":"application/json","x-goog-api-key":c.key},
@@ -3357,7 +3363,7 @@ async function hash(t){ try{ const b=await crypto.subtle.digest("SHA-256",new Te
 function vCalendario(v){
   v.append(el("h2",{},"Calendario que usa la app"));
   v.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>abrirGuia()},"📖 Guía de vacunas"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"💬 Consultas")));
-  v.append(el("div",{class:"note"},"Basado en el Calendario Nacional de Vacunación y en el Manual de Vacunación 2025 de la Provincia de Salta (edades, intervalos mínimos, recupero de esquemas y grupos de riesgo). Revisalo con el documento oficial y avisame si algo cambió, así lo corrijo."));
+  v.append(el("div",{class:"note"},"Basado primero en el Manual de Vacunación 2025 de la Provincia de Salta (edades, intervalos mínimos, recupero de esquemas y grupos de riesgo); después en los calendarios y carnets unificados 2026 donde actualizan o completan; y solo si ninguno dice nada, en los manuales 2013, 2011 y 2008. Revisalo con el documento oficial y avisame si algo cambió, así lo corrijo."));
   v.append(el("div",{class:"card"},el("h3",{},"Vacunas según la zona"),
     el("label",{class:"check"},el("input",{type:"checkbox",id:"z-fa",checked:S.ajustes.fa,onchange:e=>{S.ajustes.fa=e.target.checked;save();}})," Fiebre amarilla (en Salta: Orán, San Martín, Anta y Rivadavia)"),
     el("label",{class:"check"},el("input",{type:"checkbox",id:"z-dengue",checked:S.ajustes.dengue,onchange:e=>{S.ajustes.dengue=e.target.checked;save();}})," Dengue (15 a 39 años en San Martín, Orán, Rivadavia, Anta, Gral. Güemes, Rosario de la Frontera y Metán)"),

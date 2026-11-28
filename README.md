@@ -11,3 +11,12 @@ App para celular (se instala desde el navegador) para el vacunatorio del Centro 
 
 ## Para programadores
 El código está en `src/app.html`. `python3 build.py` genera `index.html`, `sw.js` y `manifest.json` en la raíz (GitHub Pages).
+
+
+## Fuentes y orden de prioridad (fijado)
+
+1. Manual de Vacunación 2025 (Salta): manda siempre.
+2. Normativas y calendarios 2026 (carnets unificados oficiales, circulares): solo donde actualizan o completan el 2025.
+3. Manuales 2013, 2011 y 2008: solo si lo anterior no dice nada.
+
+Si dos fuentes chocan, gana la de número más bajo. Cada cambio de regla se anota con fuente y página.
