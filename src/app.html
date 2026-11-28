@@ -2,7 +2,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="ocr/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -1614,7 +1614,7 @@ function reglaExterna(p,vacT,sigla,dosisT,cond,edadM,fa){
   const okEdad=r=>edadM==null||r.libre||((r.cohorte?(r.cohorte-1)*12:(r.edad||0)-1)<=edadM&&(r.max==null||edadM<=r.max));
   const enCohorte=todas.find(r=>r.cohorte&&p.nac&&fa&&(+fa.slice(0,4))-(+p.nac.slice(0,4))===r.cohorte&&okCond(r));
   if(enCohorte&&(k==="ref"||k==="uni"||!k)&&!(opc.length&&reglas(opc).includes(enCohorte)===false&&k==="uni")) return enCohorte;
-  const elegir=xs=>{ let ok=xs.filter(r=>okCond(r)&&okEdad(r)); if(!ok.length) ok=xs.filter(r=>okEdad(r)&&!r.cond); if(!ok.length) ok=xs.filter(okEdad); return ok.find(r=>!ap[r.id]||r.tipo||r.vigenciaDias||r.libre)||ok[0]; };
+  const elegir=xs=>{ let ok=xs.filter(r=>okCond(r)&&okEdad(r)); if(!ok.length) ok=xs.filter(r=>okEdad(r)&&!r.cond); if(!ok.length) ok=xs.filter(r=>okEdad(r)&&!/^(embarazada|puerpera|personal_salud|ps_lactantes|estrategico)$/.test(r.cond||"")); return ok.find(r=>!ap[r.id]||r.tipo||r.vigenciaDias||r.libre)||ok[0]; };
   return elegir(cands)||elegir(todas)||cands[0]||todas[0]||null; }
 // Después de importar un listado de SISA/Acuario: contrasta con lo registrado acá
 function resultadoContraste(tipo,res,claves,desde,hasta,nr){
@@ -1830,7 +1830,7 @@ async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; cons
   if(ext==="docx"){ const t=await textoDeDocx(file); desdeTexto(t); return res; }
   if(ext==="doc") { res.avisos.push("El formato .doc viejo no se puede leer. Abrilo y guardalo como .docx o PDF."); return res; }
   if(/^(xlsx|xls|csv|txt)$/.test(ext)){ if(ext==="txt"){ desdeTexto(await file.text()); return res; }
-    if(!window.XLSX) throw new Error("Para leer Excel hace falta abrir la app una vez con internet."); const u8=new Uint8Array(await file.arrayBuffer()); let wb; if(ext==="csv"){ let tx; try{ tx=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ tx=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(tx,{type:"string",cellDates:true}); } else wb=XLSX.read(u8,{type:"array",cellDates:true});
+    await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); let wb; if(ext==="csv"){ let tx; try{ tx=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ tx=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(tx,{type:"string",cellDates:true}); } else wb=XLSX.read(u8,{type:"array",cellDates:true});
     const ext2=detectarExterno(wb); if(ext2){ res.externo={tipo:ext2.tipo,filas:ext2.filas}; return res; }
     for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true}); let hi=-1; for(let i=0;i<Math.min(A.length,15);i++){ const r=A[i].map(x=>norm(String(x))); const n=Object.values(CLAVES_XLS).filter(al=>r.some(x=>al.includes(x))).length; if(n>=2){ hi=i; break; } }
       if(hi>=0){ const cab=A[hi].map(x=>String(x).trim()); const filas=A.slice(hi+1).filter(r=>r.some(c=>c!=="")).map(r=>{ const o={}; cab.forEach((c,j)=>{ if(c) o[c]=r[j]; }); return o; }); const ps=personasDeFilas(filas,cab); ps.forEach(p=>{ p.fuentes=[nom]; p.dudas=new Set(); res.personas.push(p); }); }
@@ -1845,21 +1845,27 @@ function unirPersonas(listas){ const todas=listas.flat(); const hojas=todas.filt
   return [U]; }
 const CAMPOS_PAC=[["apellido","Apellido"],["nombre","Nombre"],["dni","DNI"],["nac","Fecha de nacimiento (dd/mm/aaaa)"],["sexo","Sexo"],["domicilio","Domicilio y barrio"],["telefono","Teléfono"]];
 function faltantesPaciente(p){ const f=[]; if(!p.nac) f.push("fecha de nacimiento"); if(!p.dni) f.push("DNI"); if(!p.apellido||!p.nombre) f.push("nombre completo"); if(!p.sexo) f.push("sexo"); if(!p.domicilio) f.push("domicilio"); return f; }
+let _xlsxP=null;
+function cargarXLSX(){ if(window.XLSX) return Promise.resolve(); if(_xlsxP) return _xlsxP; const cargar=src=>new Promise((ok,mal)=>{ const sc=document.createElement("script"); sc.src=src; sc.onload=ok; sc.onerror=()=>mal(new Error("no cargó")); document.head.appendChild(sc); });
+  _xlsxP=cargar("ocr/xlsx.full.min.js").catch(()=>cargar("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js")).then(()=>{ if(!window.XLSX) throw new Error("no cargó"); }).catch(e=>{ _xlsxP=null; throw new Error("No pude abrir el lector de Excel. Abrí la app una vez con internet y probá de nuevo."); }); return _xlsxP; }
+const ACEPTA_FOTO="image/*", ACEPTA_DOC=".xlsx,.xls,.csv,.docx,.pdf,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 function botonCarga(opts,txt){ return el("button",{type:"button",class:"btn ghost full",onclick:()=>dialogoCargaArchivo(opts||{})},txt||"📥 Cargar desde foto, captura, Excel, Word o PDF"); }
 function dialogoCargaArchivo(opts){ opts=opts||{};
   const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"}); const avisos=el("div");
-  const inp=el("input",{type:"file",hidden:true,multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.docx,.txt",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; await procesar(fs); }});
+  const alElegir=async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; await procesar(fs); };
+  const inp=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_FOTO,onchange:alElegir}), inpDoc=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_DOC,onchange:alElegir});
   async function procesar(fs){ const listas=[], av=[], externos=[]; barra.hidden=false; window._ocrProg=p=>{ barra.value=p; };
     for(let i=0;i<fs.length;i++){ const f=fs[i]; estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+f.name; barra.value=0; try{ const r=await leerArchivoCarga(f,t=>{ estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+t; }); r.personas.forEach(p=>p.multi=r.personas.length>1&&!!r.externo===false&&p.fuentes[0]===f.name&&r.personas.length>1&&/xls|csv/i.test(f.name)); listas.push(r.personas); av.push(...r.avisos); if(r.externo) externos.push({...r.externo,nombre:f.name}); }catch(err){ av.push("No pude leer "+f.name+": "+err.message); } }
     barra.hidden=true; window._ocrProg=null; if(listas.flat().some(p=>p.codigo)){ for(let k=av.length-1;k>=0;k--) if(/código de barras del DNI/.test(av[k])) av.splice(k,1); } if(externos.length&&!listas.flat().length){ cerrarOverlay(); importarExterno(externos[0].tipo,externos[0].filas,externos[0].nombre); return; }
     const personas=unirPersonas(listas); if(!personas.length){ estado.textContent=""; avisos.replaceChildren(...av.map(t=>el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},t)),el("p",{},"No encontré datos para cargar.")); return; }
     pantallaRevision(personas,av,fs.filter(f=>/^image\/|pdf$/i.test(f.type||"")||/\.(pdf|jpe?g|png|webp)$/i.test(f.name)),opts); }
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
-    el("div",{class:"card"},el("h3",{},"📥 Cargar desde foto o archivo"),el("p",{},"Elegí la captura de la historia clínica, la foto del DNI (frente y dorso), el carnet o un archivo con las vacunas. Podés elegir varios juntos."),
+    el("div",{class:"card"},el("h3",{},"📥 Cargar desde foto o archivo"),el("p",{},"Elegí la captura de la historia clínica, la foto del DNI (frente y dorso), el carnet, o una planilla de Excel, Word o PDF con pacientes y vacunas (columnas: apellido, nombre, DNI, nacimiento, vacuna, dosis, fecha, lote, vacunador). Podés elegir varios juntos."),
       el("p",{class:"small"},el("b",{},"Todo se lee en este celular."),", no se envía ninguna foto ni dato a internet. Antes de guardar vas a ver todo lo leído para corregirlo."),
-      el("button",{class:"btn big",onclick:()=>inp.click()},"Elegir foto, captura o archivo")),
+      el("button",{class:"btn big",onclick:()=>inp.click()},"📷 Foto o captura de pantalla"),
+      el("button",{class:"btn big",style:"margin-top:8px",onclick:()=>inpDoc.click()},"📄 Planilla o documento (Excel, CSV, Word, PDF)")),
     el("div",{class:"card small"},el("b",{},"Qué lee bien: "),"capturas de pantalla, texto impreso, PDF con texto, Excel, CSV, Word (.docx) y el código de barras del dorso del DNI.",el("br"),el("b",{},"Qué lee mal: "),"letra a mano, fotos borrosas, torcidas, con sombras o reflejos, y carnets con sellos encima del texto. Si algo no se lee, queda en blanco para que lo completes."),
-    estado,barra,avisos,inp);
+    estado,barra,avisos,inp,inpDoc);
   abrirOverlay("Cargar desde archivo",c); }
 function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{};
   const vistas=[]; let guardarFoto=false;
@@ -3067,7 +3073,7 @@ function parsearLinea(l){
 async function textoListaArchivo(file,prog){ const nom=file.name||"", ext=(nom.split(".").pop()||"").toLowerCase();
   if(/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)){ const cv=await imagenACanvas(file); prog("Leyendo el texto de la imagen (puede tardar)…"); return await ocrDe(cv); }
   if(ext==="pdf"){ const r=await textoDePDF(file,prog); return r.texto; } if(ext==="docx") return await textoDeDocx(file); if(ext==="txt") return await file.text();
-  if(/^(xlsx|xls|csv)$/.test(ext)){ if(!window.XLSX) throw new Error("Para leer Excel hace falta abrir la app una vez con internet."); const u8=new Uint8Array(await file.arrayBuffer()); let wb; if(ext==="csv"){ let tx; try{ tx=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ tx=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(tx,{type:"string",cellDates:true}); } else wb=XLSX.read(u8,{type:"array",cellDates:true}); const out=[];
+  if(/^(xlsx|xls|csv)$/.test(ext)){ await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); let wb; if(ext==="csv"){ let tx; try{ tx=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ tx=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(tx,{type:"string",cellDates:true}); } else wb=XLSX.read(u8,{type:"array",cellDates:true}); const out=[];
     for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true}); let hi=-1; for(let i=0;i<Math.min(A.length,15);i++){ const r=A[i].map(x=>norm(String(x))); const n=Object.values(CLAVES_XLS).filter(al=>r.some(x=>al.includes(x))).length; if(n>=2){ hi=i; break; } }
       if(hi>=0){ const cab=A[hi].map(x=>String(x).trim()); const filas=A.slice(hi+1).filter(r=>r.some(c=>c!=="")).map(r=>{ const o={}; cab.forEach((c,j)=>{ if(c) o[c]=r[j]; }); return o; }); personasDeFilas(filas,cab).forEach(q=>{ const c=q.campos; out.push([c.apellido+(c.nombre?", "+c.nombre:""),c.dni,c.nac?fmt(c.nac):""].filter(Boolean).join(" ")); }); }
       else A.forEach(r=>{ const t=r.filter(c=>c!=="").map(c=>c instanceof Date?fmt(iso(c)):String(c)).join(" "); if(t.trim()) out.push(t); }); }
@@ -3076,14 +3082,15 @@ async function textoListaArchivo(file,prog){ const nom=file.name||"", ext=(nom.s
 function cargarLista(escuela,curso,op){ op=op||{};
   const escs=[...new Set(S.pacientes.map(x=>x.escuela).filter(Boolean))];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
-  const estL=el("div",{class:"small muted"}); const inpL=el("input",{type:"file",hidden:true,multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.docx,.txt",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const partes=[]; for(let i=0;i<fs.length;i++){ try{ estL.textContent="Archivo "+(i+1)+" de "+fs.length+": leyendo…"; partes.push(await textoListaArchivo(fs[i],t=>{ estL.textContent=t; })); }catch(err){ toast("No pude leer "+fs[i].name+": "+err.message); } }
-    const ta=c.querySelector("#cl-txt"), nuevo=partes.join("\n").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join("\n"); if(!nuevo){ estL.textContent="No encontré texto para cargar. Probá con una foto más derecha y con buena luz."; return; } ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+nuevo; estL.textContent="Listo: revisá lo leído abajo (corregí lo que haga falta) y tocá «Revisar lista»."; ta.scrollIntoView({behavior:"smooth"}); }});
+  const estL=el("div",{class:"small muted"}); const alElegirL=async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const partes=[]; for(let i=0;i<fs.length;i++){ try{ estL.textContent="Archivo "+(i+1)+" de "+fs.length+": leyendo…"; partes.push(await textoListaArchivo(fs[i],t=>{ estL.textContent=t; })); }catch(err){ toast("No pude leer "+fs[i].name+": "+err.message); } }
+    const ta=c.querySelector("#cl-txt"), nuevo=partes.join("\n").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join("\n"); if(!nuevo){ estL.textContent="No encontré texto para cargar. Probá con una foto más derecha y con buena luz."; return; } ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+nuevo; estL.textContent="Listo: revisá lo leído abajo (corregí lo que haga falta) y tocá «Revisar lista»."; ta.scrollIntoView({behavior:"smooth"}); };
+  const inpL=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_FOTO,onchange:alElegirL}), inpL2=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_DOC,onchange:alElegirL});
   const form=el("div",{class:"form card"},
     el("label",{},"Escuela",el("input",{id:"cl-esc",list:"cl-escs",value:escuela||"",placeholder:"Ej.: Escuela N° 4.123"})),
     el("datalist",{id:"cl-escs"},escs.map(e=>el("option",{value:e}))),
     el("label",{},"Curso / grado",el("input",{id:"cl-curso",value:curso||"",placeholder:"Ej.: 1° grado A"})),
     el("div",{class:"full card",style:"gap:8px"},el("b",{},"📥 Subir la lista ya hecha"),el("div",{class:"small muted"},"Foto de la planilla, captura, Excel, Word o PDF. Se lee en este celular y queda abajo para que la revises antes de guardar. Los alumnos se cargan con la escuela y el curso de arriba."),
-      el("button",{class:"btn",type:"button",onclick:()=>inpL.click()},"Elegir foto o archivo de la lista"),estL,inpL),
+      el("button",{class:"btn",type:"button",onclick:()=>inpL2.click()},"📄 Planilla o documento (Excel, CSV, Word, PDF)"),el("button",{class:"btn",type:"button",onclick:()=>inpL.click()},"📷 Foto o captura de la lista"),estL,inpL,inpL2),
     el("label",{class:"full"},"Alumnos: uno por renglón",el("textarea",{id:"cl-txt",rows:9,placeholder:"PÉREZ Juan 45123456 15/03/2019\nGÓMEZ, Ana Belén 46222333\nRÍOS Mateo",style:"font-family:inherit"})),
     el("p",{class:"full small muted"},"Escribí o pegá la lista. En cada renglón: apellido y nombre, y si lo tenés, DNI y fecha de nacimiento. Podés copiar la lista desde WhatsApp, un Word o un Excel. En el paso siguiente podés completar domicilio, barrio y teléfono."),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"button",onclick:revisar},"Revisar lista")));
@@ -3107,7 +3114,7 @@ function cargarLista(escuela,curso,op){ op=op||{};
         save(); cerrarOverlay(); setTab("escuelas"); toast(n+" alumnos nuevos, "+a+" ya estaban (actualizados)"); }},"Guardar "+filas.length+" alumnos"))));
     rev.scrollIntoView({behavior:"smooth"});
   }
-  abrirOverlay("Cargar lista del curso",c); if(op.abrir) setTimeout(()=>{ try{ inpL.click(); }catch(e){} },0);
+  abrirOverlay("Cargar lista del curso",c); 
 }
 /* ===================== EXCEL / COPIAS ===================== */
 let downloads=null;
