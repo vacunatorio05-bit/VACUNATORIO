@@ -1838,7 +1838,15 @@ async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; cons
     return res; }
   res.avisos.push("No sé leer archivos «."+ext+"». Probá con foto, captura, PDF, Excel o Word (.docx)."); return res; }
 // Junta lo leído de varios archivos del mismo paciente (frente + dorso del DNI + captura de vacunas)
-function unirPersonas(listas){ const todas=listas.flat(); const hojas=todas.filter(p=>p.vacunas.length&&p.fuentes.length&&p.multi); if(todas.some(p=>p.multi)) return todas; if(!todas.length) return [];
+function sumarPersona(U,p,fijos){ U.sueltas=U.sueltas||[]; U.fuentes=U.fuentes||[]; U.vacunas=U.vacunas||[]; Object.entries(p.campos).forEach(([k,v])=>{ if(v&&!U.campos[k]) U.campos[k]=v; }); if(p.codigo&&p.deCodigo) p.deCodigo.forEach(k=>{ if(p.campos[k]){ U.campos[k]=p.campos[k]; fijos.add(k); } }); p.dudas.forEach(k=>U.dudas.add(k)); p.vacunas.forEach(v=>{ if(!U.vacunas.some(x=>x.vac===v.vac&&x.fecha===v.fecha&&x.dosis===v.dosis)) U.vacunas.push(v); }); U.sueltas.push(...(p.sueltas||[])); U.fuentes.push(...p.fuentes); U.codigo=U.codigo||p.codigo; }
+function unirPersonas(listas){ const todas=listas.flat(); if(!todas.length) return [];
+  if(todas.some(p=>p.multi)){ // planilla con varias personas + otros archivos (captura, DNI): lo suelto se une a la persona que coincide por DNI o nombre
+    const multi=todas.filter(p=>p.multi), sueltos=todas.filter(p=>!p.multi); if(!sueltos.length) return multi;
+    const U={campos:{},dudas:new Set(),vacunas:[],sueltas:[],fuentes:[],codigo:false}, fj=new Set(); sueltos.forEach(p=>sumarPersona(U,p,fj)); fj.forEach(k=>U.dudas.delete(k));
+    const nk=c=>norm(((c.apellido||"")+" "+(c.nombre||"")).replace(/[,]/g," ")).split(" ").filter(Boolean).sort().join(" ");
+    const par=multi.find(m=>U.campos.dni&&m.campos.dni&&m.campos.dni===U.campos.dni)||multi.find(m=>nk(U.campos)&&nk(m.campos)===nk(U.campos));
+    if(par){ const f2=new Set(); sumarPersona(par,U,f2); Object.entries(U.campos).forEach(([k,v])=>{ if(v&&U.dudas.has(k)===false&&f2.has(k)) par.campos[k]=v; }); return multi; }
+    const hay=Object.values(U.campos).some(Boolean)||U.vacunas.length; if(hay){ U.avisoUnir="No encontré a esta persona en la planilla (por DNI ni por nombre): la dejé aparte."; return [...multi,U]; } return multi; }
   const U={campos:{},dudas:new Set(),vacunas:[],sueltas:[],fuentes:[],codigo:false}; const fijos=new Set();
   todas.forEach(p=>{ Object.entries(p.campos).forEach(([k,v])=>{ if(v&&!U.campos[k]) U.campos[k]=v; }); if(p.codigo&&p.deCodigo) p.deCodigo.forEach(k=>{ if(p.campos[k]){ U.campos[k]=p.campos[k]; fijos.add(k); } }); p.dudas.forEach(k=>U.dudas.add(k)); p.vacunas.forEach(v=>{ if(!U.vacunas.some(x=>x.vac===v.vac&&x.fecha===v.fecha&&x.dosis===v.dosis)) U.vacunas.push(v); }); U.sueltas.push(...(p.sueltas||[])); U.fuentes.push(...p.fuentes); U.codigo=U.codigo||p.codigo; });
   fijos.forEach(k=>U.dudas.delete(k));
@@ -1853,7 +1861,7 @@ function botonCarga(opts,txt){ return el("button",{type:"button",class:"btn ghos
 function dialogoCargaArchivo(opts){ opts=opts||{};
   const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"}); const avisos=el("div");
   const alElegir=async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; await procesar(fs); };
-  const inp=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_FOTO,onchange:alElegir}), inpDoc=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_DOC,onchange:alElegir});
+  const inp=el("input",{type:"file",hidden:true,multiple:true,onchange:alElegir}); // sin filtro: así el celular deja elegir fotos, capturas, Excel, Word y PDF juntos
   async function procesar(fs){ const listas=[], av=[], externos=[]; barra.hidden=false; window._ocrProg=p=>{ barra.value=p; };
     for(let i=0;i<fs.length;i++){ const f=fs[i]; estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+f.name; barra.value=0; try{ const r=await leerArchivoCarga(f,t=>{ estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+t; }); r.personas.forEach(p=>p.multi=r.personas.length>1&&!!r.externo===false&&p.fuentes[0]===f.name&&r.personas.length>1&&/xls|csv/i.test(f.name)); listas.push(r.personas); av.push(...r.avisos); if(r.externo) externos.push({...r.externo,nombre:f.name}); }catch(err){ av.push("No pude leer "+f.name+": "+err.message); } }
     barra.hidden=true; window._ocrProg=null; if(listas.flat().some(p=>p.codigo)){ for(let k=av.length-1;k>=0;k--) if(/código de barras del DNI/.test(av[k])) av.splice(k,1); } if(externos.length&&!listas.flat().length){ cerrarOverlay(); importarExterno(externos[0].tipo,externos[0].filas,externos[0].nombre); return; }
@@ -1862,10 +1870,9 @@ function dialogoCargaArchivo(opts){ opts=opts||{};
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
     el("div",{class:"card"},el("h3",{},"📥 Cargar desde foto o archivo"),el("p",{},"Elegí la captura de la historia clínica, la foto del DNI (frente y dorso), el carnet, o una planilla de Excel, Word o PDF con pacientes y vacunas (columnas: apellido, nombre, DNI, nacimiento, vacuna, dosis, fecha, lote, vacunador). Podés elegir varios juntos."),
       el("p",{class:"small"},el("b",{},"Todo se lee en este celular."),", no se envía ninguna foto ni dato a internet. Antes de guardar vas a ver todo lo leído para corregirlo."),
-      el("button",{class:"btn big",onclick:()=>inp.click()},"📷 Foto o captura de pantalla"),
-      el("button",{class:"btn big",style:"margin-top:8px",onclick:()=>inpDoc.click()},"📄 Planilla o documento (Excel, CSV, Word, PDF)")),
+      el("button",{class:"btn big",onclick:()=>inp.click()},"📎 Elegir archivos (foto, captura, Excel, Word, PDF)"),el("p",{class:"small muted",style:"margin:6px 0 0"},"Podés elegir varios a la vez, por ejemplo la captura de la historia clínica y el Excel. La app los lee juntos y los une por DNI o nombre.")),
     el("div",{class:"card small"},el("b",{},"Qué lee bien: "),"capturas de pantalla, texto impreso, PDF con texto, Excel, CSV, Word (.docx) y el código de barras del dorso del DNI.",el("br"),el("b",{},"Qué lee mal: "),"letra a mano, fotos borrosas, torcidas, con sombras o reflejos, y carnets con sellos encima del texto. Si algo no se lee, queda en blanco para que lo completes."),
-    estado,barra,avisos,inp,inpDoc);
+    estado,barra,avisos,inp);
   abrirOverlay("Cargar desde archivo",c); }
 function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{};
   const vistas=[]; let guardarFoto=false;
@@ -1886,7 +1893,7 @@ function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{};
     const sel=el("select",{"aria-label":"Qué hacer con esta persona"},dup?[["sumar","Ya está en la app ("+nombreCompleto(dup)+"): sumarle estas vacunas y completar sus datos vacíos"],["nuevo","Crear una persona nueva igual"],["no","No cargar"]].map(([v,t])=>el("option",{value:v},t)):[["nuevo","Crear paciente nuevo"],["no","No cargar"]].map(([v,t])=>el("option",{value:v},t)));
     sel.addEventListener("change",()=>{ P.accion=sel.value; });
     vistas.push({P,campoEls,vs});
-    return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:10px"},el("h3",{},"Persona "+(pi+1)+(P.fuentes.length?" · "+P.fuentes.join(", "):"")),dup?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},(opts.paciente?"Se suma a: ":"Ese DNI ya está cargado: ")+nombreCompleto(dup)+"."):null,
+    return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:10px"},el("h3",{},"Persona "+(pi+1)+(P.fuentes.length?" · "+P.fuentes.join(", "):"")),dup?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},(opts.paciente?"Se suma a: ":"Ese DNI ya está cargado: ")+nombreCompleto(dup)+"."):null,P.avisoUnir?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},P.avisoUnir):null,
       el("label",{},"Qué hacer",sel),grid,el("b",{},"Vacunas leídas ("+P.vacunas.length+")"),filas,el("button",{type:"button",class:"btn ghost sm",onclick:()=>nuevaFila({})},"➕ Agregar otra vacuna"),
       (P.sueltas&&P.sueltas.length)?el("details",{class:"small"},el("summary",{},"Líneas con vacuna pero sin fecha ("+P.sueltas.length+")"),P.sueltas.slice(0,15).map(t=>el("div",{class:"muted"},t))):null); });
   const fotoCk=archivosImg.length?el("label",{class:"check"},el("input",{type:"checkbox",onchange:e=>{ guardarFoto=e.target.checked; }}),"Guardar también la foto o archivo en la ficha (queda solo en este celular)"):null;
@@ -3084,13 +3091,13 @@ function cargarLista(escuela,curso,op){ op=op||{};
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   const estL=el("div",{class:"small muted"}); const alElegirL=async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const partes=[]; for(let i=0;i<fs.length;i++){ try{ estL.textContent="Archivo "+(i+1)+" de "+fs.length+": leyendo…"; partes.push(await textoListaArchivo(fs[i],t=>{ estL.textContent=t; })); }catch(err){ toast("No pude leer "+fs[i].name+": "+err.message); } }
     const ta=c.querySelector("#cl-txt"), nuevo=partes.join("\n").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join("\n"); if(!nuevo){ estL.textContent="No encontré texto para cargar. Probá con una foto más derecha y con buena luz."; return; } ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+nuevo; estL.textContent="Listo: revisá lo leído abajo (corregí lo que haga falta) y tocá «Revisar lista»."; ta.scrollIntoView({behavior:"smooth"}); };
-  const inpL=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_FOTO,onchange:alElegirL}), inpL2=el("input",{type:"file",hidden:true,multiple:true,accept:ACEPTA_DOC,onchange:alElegirL});
+  const inpL=el("input",{type:"file",hidden:true,multiple:true,onchange:alElegirL});
   const form=el("div",{class:"form card"},
     el("label",{},"Escuela",el("input",{id:"cl-esc",list:"cl-escs",value:escuela||"",placeholder:"Ej.: Escuela N° 4.123"})),
     el("datalist",{id:"cl-escs"},escs.map(e=>el("option",{value:e}))),
     el("label",{},"Curso / grado",el("input",{id:"cl-curso",value:curso||"",placeholder:"Ej.: 1° grado A"})),
     el("div",{class:"full card",style:"gap:8px"},el("b",{},"📥 Subir la lista ya hecha"),el("div",{class:"small muted"},"Foto de la planilla, captura, Excel, Word o PDF. Se lee en este celular y queda abajo para que la revises antes de guardar. Los alumnos se cargan con la escuela y el curso de arriba."),
-      el("button",{class:"btn",type:"button",onclick:()=>inpL2.click()},"📄 Planilla o documento (Excel, CSV, Word, PDF)"),el("button",{class:"btn",type:"button",onclick:()=>inpL.click()},"📷 Foto o captura de la lista"),estL,inpL,inpL2),
+      el("button",{class:"btn",type:"button",onclick:()=>inpL.click()},"📎 Elegir archivos (foto, Excel, Word, PDF)"),estL,inpL),
     el("label",{class:"full"},"Alumnos: uno por renglón",el("textarea",{id:"cl-txt",rows:9,placeholder:"PÉREZ Juan 45123456 15/03/2019\nGÓMEZ, Ana Belén 46222333\nRÍOS Mateo",style:"font-family:inherit"})),
     el("p",{class:"full small muted"},"Escribí o pegá la lista. En cada renglón: apellido y nombre, y si lo tenés, DNI y fecha de nacimiento. Podés copiar la lista desde WhatsApp, un Word o un Excel. En el paso siguiente podés completar domicilio, barrio y teléfono."),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"button",onclick:revisar},"Revisar lista")));
