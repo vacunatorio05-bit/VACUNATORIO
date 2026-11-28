@@ -332,6 +332,8 @@ const CAL = [
   {id:"dtp_esc", vac:"Triple bacteriana celular (DTP)", dosis:"Refuerzo", edad:60, cohorte:5, max:83, grupo:"Ingreso escolar (año en que cumple 5)"},
   {id:"ipv_esc", vac:"IPV (Salk)", dosis:"Refuerzo", edad:60, cohorte:5, max:227, tras:[["ipv3",182],["ipv2",182]], grupo:"Ingreso escolar (año en que cumple 5)"},
   {id:"varic2", vac:"Varicela", dosis:"2ª", edad:60, cohorte:5, tras:[["varic1",28]], nacidoDesde:"2013-10-01", vivo:true, grupo:"Ingreso escolar (año en que cumple 5)"},
+  {id:"dpt_p2", vac:"Triple bacteriana celular (DPT)", dosis:"2ª (1 mes después; 5 a 6 años sin antecedente de vacunación)", edad:60, max:83, tras:[["dtp_esc",28]], requiere:"dtp_esc", omitir:(p,ap)=>!!(ap.quin1||ap.quin2||ap.quin3||ap.quin_ref||ap.dt), grupo:"Ingreso escolar (año en que cumple 5)"},
+  {id:"dpt_p3", vac:"Triple bacteriana celular (DPT)", dosis:"3ª (6 meses después de la 1ª; 5 a 6 años sin antecedente de vacunación)", edad:60, tras:[["dpt_p2",28],["dtp_esc",182]], requiere:"dpt_p2", omitir:(p,ap)=>!!(ap.quin1||ap.quin2||ap.quin3||ap.quin_ref||ap.dt), grupo:"Ingreso escolar (año en que cumple 5)"},
   {id:"dtpa_rec", vac:"Triple bacteriana acelular (dTpa)", dosis:"Recupero (7 años o más sin refuerzo de ingreso escolar)", edad:84, max:131, cubiertoPor:["dtp_esc"], grupo:"7 a 10 años"},
   {id:"hb_adol", vac:"Hepatitis B", dosis:"1ª (desde 5 años, sin esquema completo)", edad:60, cubiertoPor:["quin3"], grupo:"Hepatitis B (5 años y más, embarazadas, adultos)"},
   {id:"hb2", vac:"Hepatitis B", dosis:"2ª", edad:60, tras:[["hb_adol",28]], requiere:"hb_adol", cubiertoPor:["quin3"], grupo:"Hepatitis B (5 años y más, embarazadas, adultos)"},
@@ -833,7 +835,7 @@ function editarPaciente(id, base){
     if(otro){ toast("Guardado: "+nombreCompleto(p)); editarPaciente(null,{escuela:p.escuela,curso:p.curso,domicilio:""}); return; }
     toast("Guardado"); if(base&&base.alGuardar){ base.alGuardar(p); return; } abrirPaciente(p.id);
   });
-  abrirOverlay(id?"Editar paciente":"Nuevo paciente",form);
+  abrirOverlay(id?"Editar paciente":"Nuevo paciente",id?form:el("div",{style:"display:flex;flex-direction:column;gap:12px"},botonCarga({escuela:base&&base.escuela||"",curso:base&&base.curso||"",alTerminar:base&&base.alGuardar},"📥 Cargar los datos desde foto, captura, Excel, Word o PDF"),form));
   if(!id) setTimeout(()=>dniIn.focus(),60);
   cond(); if(p.nac) fechaIn.dispatchEvent(new Event("input")); else pintarVac();
 }
@@ -1288,7 +1290,7 @@ function flujoRegistro(pre){
       (()=>{const r=resumen(p); return r.faltan?el("div",{class:"chips"},[...r.atrasada,...r.pendiente].slice(0,6).map(x=>el("span",{class:"chip "+(r.atrasada.includes(x)?"bad":"warn")},corto(x)))):el("span",{class:"chip ok"},"Al día con el calendario");})(),
       el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>pasoVacuna(p)},"Continuar →"))));
   });
-  c.append(pasos,form,res);
+  c.append(botonCarga({alTerminar:q=>pasoVacuna(q)},"📥 Paciente nuevo: cargarlo desde foto, captura, Excel, Word o PDF"),pasos,form,res);
   abrirOverlay("Registrar aplicación",c);
   setTimeout(()=>{ dni.focus(); if(pre&&pre.dni) form.requestSubmit(); },60);
 }
@@ -1443,7 +1445,7 @@ const GRILLA=[
   ["Hepatitis A","Anti Hepatitis A","Hepatitis A",[["Unica Dosis","hepa hepa_r1"],["2da Dosis","hepa_r2"]]],
   ["Triple Viral","Sarampión, Paperas y Rubéola","Triple Viral",[["1ra Dosis","tv1 tv_ps1"],["2da Dosis","tv2 tv_ps2"],["Unica Dosis","puerp_tv"]],["srp"]],
   ["Varicela","Anti Varicela","AVC",[["1ra Dosis","varic1"],["2da Dosis","varic2"]],["varicela"]],
-  ["Triple Bacteriana Celular","Difteria, Pertussis, Tétanos","DPT",[["Refuerzo","dtp_esc"]]],
+  ["Triple Bacteriana Celular","Difteria, Pertussis, Tétanos","DPT",[["Refuerzo","dtp_esc"],["2da Dosis","dpt_p2"],["3er Dosis","dpt_p3"]]],
   ["Triple Bacteriana Acelular","Difteria, Pertussis, Tétanos acelular","DPTace",[["Refuerzo","dtpa11 emb_dtpa dtpa_rec dtpa_ps dtpa_conv"]],["dtpa"]],
   ["Doble Bacteriana","Difteria, Tétanos","Doble Adulto",[["Refuerzo","dt"],["1er Dosis","dt_p1"],["2da Dosis","dt_p2"],["3er Dosis","dt_p3"]],["doble adulto"]],
   ["VPH Nonavalente","ANTI VPH","HPV",[["Unica Dosis","vph"],["2da Dosis","vph2 vph_i2"],["3er Dosis","vph_i3"]],["vph","hpv"]],
@@ -1850,14 +1852,15 @@ function unirPersonas(listas){ const todas=listas.flat(); const hojas=todas.filt
   return [U]; }
 const CAMPOS_PAC=[["apellido","Apellido"],["nombre","Nombre"],["dni","DNI"],["nac","Fecha de nacimiento (dd/mm/aaaa)"],["sexo","Sexo"],["domicilio","Domicilio y barrio"],["telefono","Teléfono"]];
 function faltantesPaciente(p){ const f=[]; if(!p.nac) f.push("fecha de nacimiento"); if(!p.dni) f.push("DNI"); if(!p.apellido||!p.nombre) f.push("nombre completo"); if(!p.sexo) f.push("sexo"); if(!p.domicilio) f.push("domicilio"); return f; }
-function dialogoCargaArchivo(){
+function botonCarga(opts,txt){ return el("button",{type:"button",class:"btn ghost full",onclick:()=>dialogoCargaArchivo(opts||{})},txt||"📥 Cargar desde foto, captura, Excel, Word o PDF"); }
+function dialogoCargaArchivo(opts){ opts=opts||{};
   const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"}); const avisos=el("div");
   const inp=el("input",{type:"file",hidden:true,multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.docx,.txt",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; await procesar(fs); }});
   async function procesar(fs){ const listas=[], av=[], externos=[]; barra.hidden=false; window._ocrProg=p=>{ barra.value=p; };
     for(let i=0;i<fs.length;i++){ const f=fs[i]; estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+f.name; barra.value=0; try{ const r=await leerArchivoCarga(f,t=>{ estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+t; }); r.personas.forEach(p=>p.multi=r.personas.length>1&&!!r.externo===false&&p.fuentes[0]===f.name&&r.personas.length>1&&/xls|csv/i.test(f.name)); listas.push(r.personas); av.push(...r.avisos); if(r.externo) externos.push({...r.externo,nombre:f.name}); }catch(err){ av.push("No pude leer "+f.name+": "+err.message); } }
     barra.hidden=true; window._ocrProg=null; if(listas.flat().some(p=>p.codigo)){ for(let k=av.length-1;k>=0;k--) if(/código de barras del DNI/.test(av[k])) av.splice(k,1); } if(externos.length&&!listas.flat().length){ cerrarOverlay(); importarExterno(externos[0].tipo,externos[0].filas,externos[0].nombre); return; }
     const personas=unirPersonas(listas); if(!personas.length){ estado.textContent=""; avisos.replaceChildren(...av.map(t=>el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},t)),el("p",{},"No encontré datos para cargar.")); return; }
-    pantallaRevision(personas,av,fs.filter(f=>/^image\/|pdf$/i.test(f.type||"")||/\.(pdf|jpe?g|png|webp)$/i.test(f.name))); }
+    pantallaRevision(personas,av,fs.filter(f=>/^image\/|pdf$/i.test(f.type||"")||/\.(pdf|jpe?g|png|webp)$/i.test(f.name)),opts); }
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
     el("div",{class:"card"},el("h3",{},"📥 Cargar desde foto o archivo"),el("p",{},"Elegí la captura de la historia clínica, la foto del DNI (frente y dorso), el carnet o un archivo con las vacunas. Podés elegir varios juntos."),
       el("p",{class:"small"},el("b",{},"Todo se lee en este celular."),", no se envía ninguna foto ni dato a internet. Antes de guardar vas a ver todo lo leído para corregirlo."),
@@ -1865,10 +1868,10 @@ function dialogoCargaArchivo(){
     el("div",{class:"card small"},el("b",{},"Qué lee bien: "),"capturas de pantalla, texto impreso, PDF con texto, Excel, CSV, Word (.docx) y el código de barras del dorso del DNI.",el("br"),el("b",{},"Qué lee mal: "),"letra a mano, fotos borrosas, torcidas, con sombras o reflejos, y carnets con sellos encima del texto. Si algo no se lee, queda en blanco para que lo completes."),
     estado,barra,avisos,inp);
   abrirOverlay("Cargar desde archivo",c); }
-function pantallaRevision(personas,avisos,archivosImg){
+function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{};
   const vistas=[]; let guardarFoto=false;
   const nombresVac=GRILLA.map(g=>g[0]);
-  const cards=personas.map((P,pi)=>{ const dup=P.campos.dni&&S.pacientes.find(x=>x.dni===P.campos.dni); const campoEls={}; P.accion=dup?"sumar":"nuevo";
+  const cards=personas.map((P,pi)=>{ const dup=(opts.paciente&&pi===0)?S.pacientes.find(x=>x.id===opts.paciente):(P.campos.dni&&S.pacientes.find(x=>x.dni===P.campos.dni)); P.dupId=dup?dup.id:""; const campoEls={}; P.accion=dup?"sumar":"nuevo";
     const grid=el("div",{class:"form",style:"display:grid;grid-template-columns:1fr;gap:8px"},CAMPOS_PAC.map(([k,t])=>{ let inp; if(k==="sexo") inp=el("select",{},["","F","M","X"].map(x=>el("option",{value:x,selected:(P.campos.sexo||"")===x},x||"—"))); else inp=el("input",{value:k==="nac"&&P.campos.nac?fmt(P.campos.nac):(P.campos[k]||""),placeholder:k==="nac"?"dd/mm/aaaa":"",inputmode:(k==="dni"||k==="telefono")?"numeric":"text"});
       const falta=!(P.campos[k]); const dudoso=P.dudas.has(k); if(falta||dudoso) inp.style.outline="2px solid var(--warn)"; campoEls[k]=inp; return el("label",{class:(k==="domicilio"||k==="nac")?"full":"",style:(k==="domicilio"?"grid-column:1/3":"")},t,inp,falta?el("span",{class:"small",style:"color:var(--warn)"},"no se leyó: completá ahora o después"):dudoso?el("span",{class:"small",style:"color:var(--warn)"},"revisá que esté bien leído"):null); }));
     const filas=el("div",{style:"display:flex;flex-direction:column;gap:8px"}); const vs=[];
@@ -1884,22 +1887,23 @@ function pantallaRevision(personas,avisos,archivosImg){
     const sel=el("select",{"aria-label":"Qué hacer con esta persona"},dup?[["sumar","Ya está en la app ("+nombreCompleto(dup)+"): sumarle estas vacunas y completar sus datos vacíos"],["nuevo","Crear una persona nueva igual"],["no","No cargar"]].map(([v,t])=>el("option",{value:v},t)):[["nuevo","Crear paciente nuevo"],["no","No cargar"]].map(([v,t])=>el("option",{value:v},t)));
     sel.addEventListener("change",()=>{ P.accion=sel.value; });
     vistas.push({P,campoEls,vs});
-    return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:10px"},el("h3",{},"Persona "+(pi+1)+(P.fuentes.length?" · "+P.fuentes.join(", "):"")),dup?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},"Ese DNI ya está cargado: "+nombreCompleto(dup)+"."):null,
+    return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:10px"},el("h3",{},"Persona "+(pi+1)+(P.fuentes.length?" · "+P.fuentes.join(", "):"")),dup?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},(opts.paciente?"Se suma a: ":"Ese DNI ya está cargado: ")+nombreCompleto(dup)+"."):null,
       el("label",{},"Qué hacer",sel),grid,el("b",{},"Vacunas leídas ("+P.vacunas.length+")"),filas,el("button",{type:"button",class:"btn ghost sm",onclick:()=>nuevaFila({})},"➕ Agregar otra vacuna"),
       (P.sueltas&&P.sueltas.length)?el("details",{class:"small"},el("summary",{},"Líneas con vacuna pero sin fecha ("+P.sueltas.length+")"),P.sueltas.slice(0,15).map(t=>el("div",{class:"muted"},t))):null); });
   const fotoCk=archivosImg.length?el("label",{class:"check"},el("input",{type:"checkbox",onchange:e=>{ guardarFoto=e.target.checked; }}),"Guardar también la foto o archivo en la ficha (queda solo en este celular)"):null;
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
-    el("button",{class:"btn",onclick:()=>confirmarCarga(vistas,guardarFoto?archivosImg:[])},"✓ Confirmar todo y guardar"),
+    el("button",{class:"btn",onclick:()=>confirmarCarga(vistas,guardarFoto?archivosImg:[],opts)},"✓ Confirmar todo y guardar"),
+    opts.escuela?el("div",{class:"note"},"Se cargan como alumnos de «"+opts.escuela+"»"+(opts.curso?" · "+opts.curso:"")+"."):null,
     el("div",{class:"note",style:"background:var(--accent-soft);color:var(--accent)"},"Revisá lo que leí. Lo marcado en amarillo es dudoso o falta. Podés guardar igual: el paciente queda en «Completar después»."),
     ...avisos.map(t=>el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},t)),...cards,fotoCk,
-    el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>confirmarCarga(vistas,guardarFoto?archivosImg:[])},"✓ Confirmar y guardar"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cancelar")));
+    el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>confirmarCarga(vistas,guardarFoto?archivosImg:[],opts)},"✓ Confirmar y guardar"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cancelar")));
   abrirOverlay("Revisar lo leído",c); }
-async function confirmarCarga(vistas,fotos){
+async function confirmarCarga(vistas,fotos,opts){ opts=opts||{};
   let nuevos=0,act=0,vac=0; const sinRegla=[]; const guardados=[];
   for(const {P,campoEls,vs} of vistas){ if(P.accion==="no") continue; const f={}; CAMPOS_PAC.forEach(([k])=>{ f[k]=(campoEls[k].value||"").trim(); }); f.nac=fechaDesde(f.nac)||""; f.apellido=f.apellido.toUpperCase(); f.dni=f.dni.replace(/\D/g,"");
     if(!f.dni&&!f.apellido&&!f.nombre){ sinRegla.push("Una persona sin nombre ni DNI no se cargó."); continue; }
-    let p=P.accion==="sumar"&&f.dni?S.pacientes.find(x=>x.dni===f.dni):null;
-    if(!p){ p={id:uid(),aplicadas:{},historial:[],embarazada:false,grupos:[],riesgos:[],tipoPac:"area",docente:false,tipodoc:"DNI",cargaRapida:iso(hoy)}; S.pacientes.push(p); nuevos++; } else act++;
+    let p=P.accion==="sumar"?(S.pacientes.find(x=>x.id===P.dupId)||(f.dni?S.pacientes.find(x=>x.dni===f.dni):null)):null;
+    if(!p){ p={id:uid(),aplicadas:{},historial:[],embarazada:false,grupos:[],riesgos:[],tipoPac:"area",docente:false,tipodoc:"DNI",cargaRapida:iso(hoy)}; S.pacientes.push(p); nuevos++; if(opts.escuela){ p.escuela=opts.escuela; p.curso=opts.curso||""; p.tipoPac="alumno"; } } else { act++; if(opts.escuela&&!p.escuela){ p.escuela=opts.escuela; p.curso=opts.curso||""; if(!p.tipoPac||p.tipoPac==="area") p.tipoPac="alumno"; } }
     ["apellido","nombre","dni","nac","sexo","domicilio","telefono"].forEach(k=>{ if(f[k]&&!p[k]) p[k]=f[k]; });
     vs.forEach(r=>{ if(!r.vac||!r.fecha){ sinRegla.push((r.vac||"vacuna sin nombre")+" sin "+(r.vac?"fecha":"elegir")+" (no se cargó)"); return; } const em=p.nac?edadMeses(p.nac,parseISO(r.fecha)):null; const rule=reglaExterna(p,r.vac,"",r.dosis,"",em,r.fecha); if(!rule){ sinRegla.push(r.vac+" "+fmt(r.fecha)+": no encontré la dosis"); return; }
       p.historial=p.historial||[]; if(p.historial.some(h=>h.fecha===r.fecha&&(h.dosis===rule.id||mismaVacuna(h.dosis,rule.id)))) return;
@@ -1911,7 +1915,7 @@ async function confirmarCarga(vistas,fotos){
     sinRegla.length?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},sinRegla.map(t=>el("div",{},t))):null,
     falt.length?el("div",{class:"note",style:"background:var(--accent-soft);color:var(--accent)"},el("b",{},"Quedan en «Completar después»: "),falt.map(x=>el("div",{},nombreCompleto(x.p)+" · falta: "+x.f.join(", ")))):null,
     el("p",{class:"small muted"},"Acordate de cargar también lo aplicado en el sistema oficial."),
-    el("div",{class:"toolbar"},guardados[0]?el("button",{class:"btn",onclick:()=>{ cerrarOverlay(); abrirPaciente(guardados[0].id); }},"Abrir la ficha"):null,el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); render(); }},"Cerrar")));
+    el("div",{class:"toolbar"},guardados[0]?el("button",{class:"btn",onclick:()=>{ if(opts.alTerminar){ opts.alTerminar(guardados[0]); return; } cerrarOverlay(); abrirPaciente(guardados[0].id); }},opts.alTerminar?"Seguir con este paciente":"Abrir la ficha"):null,el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); render(); }},"Cerrar")));
   abrirOverlay("Carga lista",c); }
 function panelCompletar(){ const l=S.pacientes.filter(p=>p.cargaRapida&&faltantesPaciente(p).length); if(!l.length) return null;
   return el("div",{class:"card"},el("h3",{style:"margin:0 0 6px"},"📝 Completar después ("+l.length+")"),el("div",{class:"list"},l.slice(0,8).map(p=>el("button",{class:"row",onclick:()=>editarPaciente(p.id)},el("div",{class:"main"},el("div",{class:"name"},nombreCompleto(p).trim()||("DNI "+p.dni)),el("div",{class:"small muted"},"Falta: "+faltantesPaciente(p).join(", ")))))),l.length>8?el("p",{class:"small muted"},"y "+(l.length-8)+" más en Pacientes."):null); }
@@ -2203,6 +2207,7 @@ function registrarAplicacion(p,rule){
     S.ajustes.vacunador=nuevo.vacunador; S.ajustes.lugar=nuevo.lugar; S.ajustes.establecimiento=nuevo.establecimiento;
     save(); toast("Vacuna registrada"); abrirPaciente(p.id);
   });
+  if(!editando) form.prepend(botonCarga({paciente:p.id,alTerminar:()=>abrirPaciente(p.id)},"📥 Cargar vacunas de este paciente desde foto o archivo"));
   abrirOverlay(editando?"Editar aplicación":"Registrar aplicación",form);
 }
 let FECHA_REG=null;
@@ -2402,6 +2407,7 @@ function nuevaVisita(x, paciente){
       vis.lat!=null&&x?el("a",{class:"btn ghost",href:"https://www.google.com/maps/dir/?api=1&destination="+vis.lat+","+vis.lng,target:"_blank",rel:"noopener"},"Cómo llegar"):null));
   form.addEventListener("submit",e=>{ e.preventDefault(); guardarVis();
     toast(vis.lat==null?"Visita guardada (sin ubicación)":"Visita guardada en el mapa"); TAB="visitas"; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab==="visitas"?"true":"false")); cerrarOverlay(); });
+  if(!x&&!paciente) form.prepend(botonCarga({alTerminar:q=>{ try{ leerForm(); }catch(e){} vis.pacienteId=q.id; vis.personas=nombreCompleto(q); if(!vis.direccion) vis.direccion=q.domicilio||""; nuevaVisita(vis,q); }},"📥 Paciente nuevo: cargarlo desde foto, captura, Excel, Word o PDF"));
   abrirOverlay(x||S.visitas.some(y=>y.id===vis.id)?"Visita":"Nueva visita",form);
   return {adjuntar};
 }
@@ -2847,7 +2853,7 @@ function vEscuelas(v){
   v.append(barraRapida({escuela:ESC.escuela}));
   v.append(el("div",{class:"toolbar"},
     el("button",{class:"btn",onclick:()=>formAlumno(null,ESC.escuela)},"+ Alumno"),
-    el("button",{class:"btn ghost",onclick:()=>cargarLista(ESC.escuela||"")},"+ Lista de alumnos (pegar)"),
+    el("button",{class:"btn ghost",onclick:()=>cargarLista(ESC.escuela||"")},"+ Lista de alumnos (pegar)"),el("button",{class:"btn ghost",onclick:()=>cargarLista(ESC.escuela||"","",{abrir:true})},"📥 Lista desde foto o archivo"),
     el("button",{class:"btn ghost",onclick:()=>formDocente(null)},"+ Docente"),
     el("button",{class:"btn ghost",onclick:()=>formAdjuntar(ESC.escuela,"",false)},"Subir planilla PDF")));
   avisoEjemplos(v);
@@ -2897,7 +2903,7 @@ function vEscuelas(v){
         el("summary",{},c+" · "+(al.length-ff.length)+" de "+al.length+" al día ("+pc+"%)"),
         el("div",{class:"bar-cob",style:"margin-top:6px","aria-hidden":"true"},el("span",{style:"width:"+pc+"%"})),
         ff.length? el("div",{class:"small",style:"margin-top:8px"},el("b",{},"Faltan vacunar: "),ff.map(p=>{ const ed=edadCampania(p); const fc=ed?faltanCampania(p,ed):[]; return nombreCompleto(p)+(fc.length?" ("+fc.map(x=>x.vac.split(" (")[0]).join(", ")+")":""); }).join(" · ")):null,
-        el("div",{class:"toolbar",style:"margin-top:8px"},el("button",{class:"btn ghost sm",onclick:()=>cargarLista(e,c)},"+ Alumnos a este curso"),el("button",{class:"btn ghost sm",onclick:()=>formAdjuntar(e,c,true)},"📷 Foto de la lista"),el("button",{class:"btn ghost sm",onclick:()=>certificadosEscuela(e,c)},"📄 Certificados")),
+        el("div",{class:"toolbar",style:"margin-top:8px"},el("button",{class:"btn ghost sm",onclick:()=>cargarLista(e,c)},"+ Alumnos a este curso"),el("button",{class:"btn ghost sm",onclick:()=>cargarLista(e,c,{abrir:true})},"📥 Lista desde foto o archivo"),el("button",{class:"btn ghost sm",onclick:()=>formAdjuntar(e,c,true)},"📷 Foto de la lista"),el("button",{class:"btn ghost sm",onclick:()=>certificadosEscuela(e,c)},"📄 Certificados")),
         el("div",{class:"chips",style:"margin-top:8px"},el("span",{class:"chip ok"},al.filter(p=>(p.autorizacion||{}).estado==="si").length+" autorizados"),el("span",{class:"chip bad"},al.filter(p=>(p.autorizacion||{}).estado==="no").length+" no autorizaron"),el("span",{class:"chip"},al.filter(p=>!(p.autorizacion||{}).estado||(p.autorizacion||{}).estado==="pendiente").length+" sin autorización")),
         el("div",{class:"list",style:"margin-top:8px"},al.map(p=>filaAlumno(p,c)))));
     });
@@ -2995,7 +3001,7 @@ function formAlumno(id,escuela,curso){
     if(otro){ formAlumno(null,obj.escuela,obj.curso); setTimeout(()=>{ const x=$("#al-apellido"); if(x) x.focus(); },60); }
     else { cerrarOverlay(); ESC.vista="alumnos"; setTab("escuelas"); }
   });
-  abrirOverlay(existe?"Alumno":"Nuevo alumno",form);
+  abrirOverlay(existe?"Alumno":"Nuevo alumno",existe?form:el("div",{style:"display:flex;flex-direction:column;gap:12px"},botonCarga({escuela:p.escuela,curso:p.curso},"📥 Cargar el alumno desde foto, captura, Excel, Word o PDF"),form));
 }
 
 /* ===================== DOCENTES ===================== */
@@ -3065,13 +3071,26 @@ function parsearLinea(l){
   const cap=x=>x.toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase());
   return {apellido:ap.toUpperCase(),nombre:cap(no),dni,nac};
 }
-function cargarLista(escuela,curso){
+async function textoListaArchivo(file,prog){ const nom=file.name||"", ext=(nom.split(".").pop()||"").toLowerCase();
+  if(/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)){ const cv=await imagenACanvas(file); prog("Leyendo el texto de la imagen (puede tardar)…"); return await ocrDe(cv); }
+  if(ext==="pdf"){ const r=await textoDePDF(file,prog); return r.texto; } if(ext==="docx") return await textoDeDocx(file); if(ext==="txt") return await file.text();
+  if(/^(xlsx|xls|csv)$/.test(ext)){ if(!window.XLSX) throw new Error("Para leer Excel hace falta abrir la app una vez con internet."); const u8=new Uint8Array(await file.arrayBuffer()); let wb; if(ext==="csv"){ let tx; try{ tx=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ tx=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(tx,{type:"string",cellDates:true}); } else wb=XLSX.read(u8,{type:"array",cellDates:true}); const out=[];
+    for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true}); let hi=-1; for(let i=0;i<Math.min(A.length,15);i++){ const r=A[i].map(x=>norm(String(x))); const n=Object.values(CLAVES_XLS).filter(al=>r.some(x=>al.includes(x))).length; if(n>=2){ hi=i; break; } }
+      if(hi>=0){ const cab=A[hi].map(x=>String(x).trim()); const filas=A.slice(hi+1).filter(r=>r.some(c=>c!=="")).map(r=>{ const o={}; cab.forEach((c,j)=>{ if(c) o[c]=r[j]; }); return o; }); personasDeFilas(filas,cab).forEach(q=>{ const c=q.campos; out.push([c.apellido+(c.nombre?", "+c.nombre:""),c.dni,c.nac?fmt(c.nac):""].filter(Boolean).join(" ")); }); }
+      else A.forEach(r=>{ const t=r.filter(c=>c!=="").map(c=>c instanceof Date?fmt(iso(c)):String(c)).join(" "); if(t.trim()) out.push(t); }); }
+    return out.join("\n"); }
+  throw new Error("no sé leer archivos «."+ext+"»"); }
+function cargarLista(escuela,curso,op){ op=op||{};
   const escs=[...new Set(S.pacientes.map(x=>x.escuela).filter(Boolean))];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
+  const estL=el("div",{class:"small muted"}); const inpL=el("input",{type:"file",hidden:true,multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.docx,.txt",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const partes=[]; for(let i=0;i<fs.length;i++){ try{ estL.textContent="Archivo "+(i+1)+" de "+fs.length+": leyendo…"; partes.push(await textoListaArchivo(fs[i],t=>{ estL.textContent=t; })); }catch(err){ toast("No pude leer "+fs[i].name+": "+err.message); } }
+    const ta=c.querySelector("#cl-txt"), nuevo=partes.join("\n").split(/\r?\n/).map(x=>x.trim()).filter(Boolean).join("\n"); if(!nuevo){ estL.textContent="No encontré texto para cargar. Probá con una foto más derecha y con buena luz."; return; } ta.value=(ta.value.trim()?ta.value.trim()+"\n":"")+nuevo; estL.textContent="Listo: revisá lo leído abajo (corregí lo que haga falta) y tocá «Revisar lista»."; ta.scrollIntoView({behavior:"smooth"}); }});
   const form=el("div",{class:"form card"},
     el("label",{},"Escuela",el("input",{id:"cl-esc",list:"cl-escs",value:escuela||"",placeholder:"Ej.: Escuela N° 4.123"})),
     el("datalist",{id:"cl-escs"},escs.map(e=>el("option",{value:e}))),
     el("label",{},"Curso / grado",el("input",{id:"cl-curso",value:curso||"",placeholder:"Ej.: 1° grado A"})),
+    el("div",{class:"full card",style:"gap:8px"},el("b",{},"📥 Subir la lista ya hecha"),el("div",{class:"small muted"},"Foto de la planilla, captura, Excel, Word o PDF. Se lee en este celular y queda abajo para que la revises antes de guardar. Los alumnos se cargan con la escuela y el curso de arriba."),
+      el("button",{class:"btn",type:"button",onclick:()=>inpL.click()},"Elegir foto o archivo de la lista"),estL,inpL),
     el("label",{class:"full"},"Alumnos: uno por renglón",el("textarea",{id:"cl-txt",rows:9,placeholder:"PÉREZ Juan 45123456 15/03/2019\nGÓMEZ, Ana Belén 46222333\nRÍOS Mateo",style:"font-family:inherit"})),
     el("p",{class:"full small muted"},"Escribí o pegá la lista. En cada renglón: apellido y nombre, y si lo tenés, DNI y fecha de nacimiento. Podés copiar la lista desde WhatsApp, un Word o un Excel. En el paso siguiente podés completar domicilio, barrio y teléfono."),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"button",onclick:revisar},"Revisar lista")));
@@ -3095,7 +3114,7 @@ function cargarLista(escuela,curso){
         save(); cerrarOverlay(); setTab("escuelas"); toast(n+" alumnos nuevos, "+a+" ya estaban (actualizados)"); }},"Guardar "+filas.length+" alumnos"))));
     rev.scrollIntoView({behavior:"smooth"});
   }
-  abrirOverlay("Cargar lista del curso",c);
+  abrirOverlay("Cargar lista del curso",c); if(op.abrir) setTimeout(()=>{ try{ inpL.click(); }catch(e){} },0);
 }
 /* ===================== EXCEL / COPIAS ===================== */
 let downloads=null;
@@ -3416,7 +3435,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="6ac9e7cdf3";
+window.APP_VER="caf3af915d";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
