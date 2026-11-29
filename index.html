@@ -407,7 +407,7 @@ let S = {pacientes:[], visitas:[], lotes:[], ajustes:{fa:false, dengue:false}, p
 const hoy = new Date(); hoy.setHours(0,0,0,0);
 
 function load(){ try{ const t=localStorage.getItem(KEY); if(t){ S=Object.assign(S, JSON.parse(t)); return true;} }catch(e){} return false; }
-function save(silencio){ try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ if(!silencio) toast("No se pudo guardar en este navegador. Hacé una copia de seguridad."); } }
+function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>location.reload(),1800); return; } } try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ if(!silencio) toast("No se pudo guardar en este navegador. Hacé una copia de seguridad."); } }
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 
 function ejemplos(){
@@ -649,7 +649,7 @@ function vPendientes(v){
 
 /* ===================== PESTAÑA: PACIENTES ===================== */
 function vPacientes(v){
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
+  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
   const q=el("input",{id:"buscar",type:"search",placeholder:"Buscar por apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
   v.append(q);
@@ -745,9 +745,32 @@ function abrirPaciente(id){
     el("button",{class:"btn danger",onclick:()=>confirmarBorrar(p)},"Borrar paciente")));
   abrirOverlay(nombreCompleto(p), cuerpo);
 }
+
+// Borrar pacientes eligiéndolos de una lista con buscador (solo administrador, con confirmación y PIN)
+function borrarPacientes(sel){
+  if(!soloAdmin("borrar pacientes")) return;
+  sel=sel||new Set(); let f="", soloCarga=false;
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const cont=el("div"); const btn=el("button",{class:"btn danger",disabled:true}); const hay=el("p",{class:"small muted"});
+  const lista=()=>{ const q=norm(f), qd=f.replace(/\D/g,""); return S.pacientes.filter(p=>(!soloCarga||p.cargaRapida)&&(!f||norm(p.apellido+" "+p.nombre).includes(q)||(qd.length>=3&&(p.dni||"").includes(qd)))).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b))); };
+  const cuenta=()=>{ btn.disabled=!sel.size; btn.textContent=sel.size?"Borrar "+sel.size+(sel.size===1?" paciente":" pacientes"):"Marcá los que querés borrar"; };
+  function pintar(){ const l=lista(); const vis=l.slice(0,200);
+    cont.replaceChildren(vis.length?el("div",{class:"list"},vis.map(p=>el("label",{class:"row check",style:"cursor:pointer"},el("input",{type:"checkbox",checked:sel.has(p.id),onchange:e=>{ e.target.checked?sel.add(p.id):sel.delete(p.id); cuenta(); }}),el("div",{class:"main"},el("div",{class:"name"},nombreCompleto(p).trim()||"(sin nombre)"),el("div",{class:"small muted"},"DNI "+(p.dni||"—")+(p.nac?" · nac. "+fmt(p.nac):"")+(p.escuela?" · "+p.escuela:"")+(p.cargaRapida?" · cargado por archivo el "+fmt(p.cargaRapida):"")))))):el("p",{class:"muted"},"No hay pacientes que coincidan."));
+    hay.textContent=l.length>200?"Mostrando 200 de "+l.length+". Escribí más letras para achicar la lista.":l.length+" pacientes en la lista"; return l; }
+  const buscador=el("input",{type:"search",placeholder:"Buscar por apellido, nombre o DNI",oninput:e=>{ f=e.target.value; pintar(); }});
+  btn.onclick=()=>{ const quienes=S.pacientes.filter(p=>sel.has(p.id)); const c2=el("div",{class:"card"},el("p",{},"¿Seguro que querés borrar "+(quienes.length===1?"a ":"a estos "+quienes.length+" pacientes? ")+(quienes.length===1?nombreCompleto(quienes[0])+". ":"")+"Se pierden sus vacunas registradas en este celular y no se puede deshacer (si tenés una copia de seguridad, podés recuperarlos de ahí)."),
+      quienes.length>1?el("ul",{class:"small"},quienes.slice(0,10).map(p=>el("li",{},nombreCompleto(p)+" · DNI "+(p.dni||"—"))),quienes.length>10?el("li",{},"y "+(quienes.length-10)+" más"):null):null,
+      el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{ S.pacientes=S.pacientes.filter(p=>!sel.has(p.id)); save(); cerrarOverlay(); toast(quienes.length+(quienes.length===1?" paciente borrado":" pacientes borrados")); },"Borrar pacientes")},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>borrarPacientes(sel)},"Cancelar")));
+    abrirOverlay("Confirmar borrado",c2); };
+  c.append(el("p",{class:"muted"},"Buscá y marcá los pacientes que querés borrar. Antes de borrar te pido confirmar."),buscador,
+    el("label",{class:"check"},el("input",{type:"checkbox",onchange:e=>{ soloCarga=e.target.checked; pintar(); }}),"Mostrar solo los que cargué desde foto, captura o archivo"),
+    el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>{ lista().slice(0,200).forEach(p=>sel.add(p.id)); pintar(); cuenta(); }},"Marcar todos los que se ven"),el("button",{class:"btn ghost sm",onclick:()=>{ sel.clear(); pintar(); cuenta(); }},"Desmarcar todos")),
+    hay,cont,btn);
+  pintar(); cuenta(); abrirOverlay("Borrar pacientes",c);
+}
 function confirmarBorrar(p){
+  if(!soloAdmin("borrar pacientes")) return;
   const c=el("div",{class:"card"},el("p",{},"¿Seguro que querés borrar a "+nombreCompleto(p)+"? Se pierden sus vacunas registradas en este celular."),
-    el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>{S.pacientes=S.pacientes.filter(x=>x.id!==p.id); save(); cerrarOverlay(); toast("Paciente borrado");}},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>abrirPaciente(p.id)},"Cancelar")));
+    el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{S.pacientes=S.pacientes.filter(x=>x.id!==p.id); save(); cerrarOverlay(); toast("Paciente borrado");},"Borrar paciente")},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>abrirPaciente(p.id)},"Cancelar")));
   abrirOverlay("Borrar paciente",c);
 }
 function fechaTexto(inp){ // escribe 15032019 y queda 15/03/2019
@@ -779,6 +802,7 @@ function condPacienteUI(ce,p,alCambiar){
     el("input",{id:"p-riesgoOtro",placeholder:"Otra enfermedad (opcional)",value:p.riesgoOtro||""}));
 }
 function editarPaciente(id, base){
+  if(id&&!soloAdmin("modificar los datos de un paciente ya cargado")) return;
   const p = id? S.pacientes.find(x=>x.id===id) : Object.assign({id:uid(),apellido:"",nombre:"",dni:"",nac:"",sexo:"",domicilio:"",telefono:"",escuela:"",curso:"",embarazada:false,aplicadas:{}},base||{});
   const campo=(k,t,attrs={},full)=>el("label",{class:full?"full":""},t,el("input",Object.assign({id:"p-"+k,value:p[k]||""},attrs)));
   const edadInfo=el("span",{class:"small muted",id:"p-edad"});
@@ -870,7 +894,7 @@ function abrirStock(){
   S.lotes=S.lotes||[];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   const a=alertasStock();
-  c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
+  c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),el("button",{class:"btn ghost sm",onclick:importarStock},"📥 Importar remito o Excel"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
   if(a.vencidos||a.porvencer||a.poco) c.append(el("div",{class:"chips"},a.vencidos?el("span",{class:"chip bad"},a.vencidos+" lotes vencidos con dosis"):null,a.porvencer?el("span",{class:"chip warn"},a.porvencer+" lotes vencen en 30 días"):null,a.poco?el("span",{class:"chip warn"},a.poco+" lotes con menos de 10 dosis"):null));
   c.append(el("p",{class:"small muted"},"El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
   if(!S.lotes.length){ c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis."))); }
@@ -888,6 +912,7 @@ function abrirStock(){
   abrirOverlay("Stock de vacunas",c);
 }
 function formLote(l){
+  if(!soloAdmin("cambiar el stock")) return;
   const nuevo=!l; const d=l||{id:uid(),vacuna:VACUNAS[0],lote:"",vence:"",desde:iso(hoy),movs:[]};
   const st=nuevo?null:stockLote(d);
   const form=el("form",{class:"form card"},
@@ -911,11 +936,12 @@ function formLote(l){
     c.append(el("div",{class:"card"},el("h3",{},"Stock actual: "+st.stock+" dosis"),el("p",{class:"small muted"},"Ingresaron "+st.ingresos+", se aplicaron "+st.usadas+" (registradas con este lote), bajas "+st.bajas+"."),
       el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>movLote(d,"ingreso")},"Sumar dosis"),el("button",{class:"btn danger sm",onclick:()=>movLote(d,"baja")},"Dar de baja dosis"))));
     if(d.movs.length) c.append(el("div",{class:"card"},el("h3",{},"Movimientos"),el("div",{class:"tbl-wrap"},el("table",{},el("tr",{},["Fecha","Tipo","Dosis","Motivo"].map(h=>el("th",{},h))),d.movs.slice().reverse().map(m=>el("tr",{},[fmt(m.fecha),m.tipo==="ingreso"?"Ingreso":"Baja",m.cant,m.motivo||""].map(x=>el("td",{},x)))))),
-      el("div",{class:"toolbar"},el("button",{class:"btn danger sm",onclick:()=>{ if(st.usadas){toast("No se puede borrar: tiene aplicaciones registradas");return;} S.lotes=S.lotes.filter(x=>x!==d); save(); abrirStock(); toast("Lote borrado"); }},"Borrar lote"))));
+      el("div",{class:"toolbar"},el("button",{class:"btn danger sm",onclick:()=>{ if(st.usadas){toast("No se puede borrar: tiene aplicaciones registradas");return;} pedirPinAdmin(()=>{ S.lotes=S.lotes.filter(x=>x!==d); save(); abrirStock(); toast("Lote borrado"); },"Borrar lote"); }},"Borrar lote"))));
   }
   abrirOverlay(nuevo?"Ingreso de lote":d.vacuna+" · "+d.lote,c);
 }
 function movLote(l,tipo){
+  if(!soloAdmin("cambiar el stock")) return;
   const form=el("form",{class:"form card"},
     el("label",{},"Dosis",el("input",{id:"m-cant",type:"number",min:1,required:true,inputmode:"numeric"})),
     el("label",{},"Fecha",el("input",{id:"m-fecha",type:"date",value:iso(hoy),max:iso(hoy)})),
@@ -926,6 +952,79 @@ function movLote(l,tipo){
   abrirOverlay((tipo==="baja"?"Dar de baja · ":"Sumar dosis · ")+l.lote,form);
 }
 function exportarStock(){ exportarFilas((S.lotes||[]).map(l=>{const st=stockLote(l),e=estadoLote(l); return {Vacuna:l.vacuna,Lote:l.lote,Vencimiento:fmt(l.vence),Ingresaron:st.ingresos,Aplicadas:st.usadas,Bajas:st.bajas,Stock:st.stock,Estado:e.t};}),"stock_vacunas_"+iso(hoy)); }
+// ---- Importar stock: remitos (PDF, Word, foto) y Excel del stock diario ----
+const CLAVES_STOCK={vac:["vacuna","vacunas","producto","descripcion","detalle","articulo","insumo","biologico","denominacion"],lote:["lote","nro lote","n lote","numero de lote","nº lote","lote n","nro de lote"],vence:["vencimiento","vence","fecha de vencimiento","fecha vencimiento","vto","fecha vto","venc","fecha de vto"],
+  ingreso:["ingreso","ingresos","ingreso dosis","recibidas","recibido","cantidad recibida","entrada","entradas","cantidad","dosis recibidas","cant","dosis","unidades"],stock:["stock","saldo","existencia","existencias","disponible","stock actual","stock final","saldo final"],fecha:["fecha","fecha de ingreso","fecha ingreso","fecha de remito","fecha remito"]};
+function venceDesde(v){ if(v==null||v==="") return ""; if(v instanceof Date||typeof v==="number") return fechaDesde(v); const s=String(v).trim(); let m=/^(\d{1,2})[\/\-.](\d{4})$/.exec(s); if(m) return iso(new Date(+m[2],+m[1],0)); m=/^(\d{1,2})[\/\-.](\d{2})$/.exec(s); if(m) return iso(new Date(2000+ +m[2],+m[1],0)); return fechaDesde(s); }
+const MAPA_STOCK=[[/triple viral|srp/,"Triple viral (SRP)"],[/doble viral|\bsr\b/,"Doble viral (SR)"],[/hepatitis b/,"Hepatitis B"],[/hepatitis a/,"Hepatitis A"],[/doble bacteriana|\bdt\b/,"Doble adultos (dT)"],[/triple bacteriana acelular|dtpa/,"Triple bacteriana acelular (dTpa)"],[/triple bacteriana|dtp/,"Triple bacteriana celular (DTP)"],[/quintuple|pentavalente/,"Quíntuple (pentavalente)"],[/neumo/,"Neumococo conjugada"],[/mening/,"Meningococo ACWY"],[/ipv|salk|polio/,"IPV (Salk)"],[/antigripal|gripe|influenza/,"Antigripal"],[/bcg/,"BCG"],[/rotavirus/,"Rotavirus"],[/varicela/,"Varicela"],[/dengue/,"Dengue"],[/fiebre amarilla/,"Fiebre amarilla"],[/vph|papiloma/,"VPH"],[/vsr|sincicial/,"VSR (virus sincicial)"]];
+function vacDeTextoStock(n){ const rv=vacResolver(n); const base=norm(rv.vac||(rv.cands&&rv.cands[0])||""); if(!base) return {vac:"",nota:""}; const m=MAPA_STOCK.find(x=>x[0].test(base)); let v=m?m[1]:""; if(v&&!VACUNAS.includes(v)) v=""; return {vac:v,nota:rv.vac&&v?"":(v?"revisá cuál es la vacuna":"")}; }
+function numeroStock(x){ const s=String(x==null?"":x).replace(/\./g,"").replace(/,/g,".").replace(/[^\d.\-]/g,""); const n=parseFloat(s); return isNaN(n)?0:Math.round(n); }
+function filasStockDeTabla(A,ref){ let hi=-1,mapa;
+  for(let i=0;i<Math.min(A.length,20);i++){ const r=A[i].map(x=>norm(String(x))); const m={}; Object.entries(CLAVES_STOCK).forEach(([k,al])=>{ const j=r.findIndex(h=>h&&al.some(a=>h===a||h.startsWith(a+" "))); if(j>=0) m[k]=j; }); if(m.lote!=null&&(m.vac!=null||m.ingreso!=null||m.stock!=null)){ hi=i; mapa=m; break; } }
+  if(hi<0) return null; const g=new Map();
+  A.slice(hi+1).forEach(r=>{ if(!r.some(c=>c!=="")) return; const lote=String(r[mapa.lote]==null?"":r[mapa.lote]).trim().toUpperCase(); const vt=mapa.vac!=null?String(r[mapa.vac]||""):""; if(!lote) return; const rv=vacDeTextoStock(norm(vt)); const k=rv.vac+"|"+lote; let o=g.get(k); if(!o){ o={vac:rv.vac,lote,vence:"",cant:0,modo:"sumar",fecha:"",nota:rv.nota||(rv.vac?"":(vt?"no reconocí «"+vt+"»":"falta la vacuna")),ref}; g.set(k,o); }
+    const vc=mapa.vence!=null?venceDesde(r[mapa.vence]):""; if(vc) o.vence=vc; const fe=mapa.fecha!=null?fechaDesde(r[mapa.fecha]):""; if(fe) o.fecha=fe;
+    const st=mapa.stock!=null&&r[mapa.stock]!==""&&r[mapa.stock]!=null?numeroStock(r[mapa.stock]):null; const ing=mapa.ingreso!=null&&r[mapa.ingreso]!==""?numeroStock(r[mapa.ingreso]):0;
+    if(st!=null){ o.modo="ajustar"; o.cant=st; } else if(o.modo==="sumar") o.cant+=ing; });
+  return [...g.values()]; }
+function filasStockDeTexto(t,ref){ const L=t.split(/\n/).map(x=>x.trim()).filter(Boolean); const out=[],vistos=new Set();
+  for(let i=0;i<L.length;i++){ const rv=vacDeTextoStock(norm(L[i])); if(!rv.vac) continue; const win=L[i]+" "+(L[i+1]||"");
+    let lote=""; let m=/lote\s*(?:n[°ºo.]*)?\s*[:\-]?\s*([A-Za-z0-9][A-Za-z0-9\-\/]{2,})/i.exec(win); if(m) lote=m[1]; else { const tk=(L[i].match(/\b(?=[A-Za-z0-9\-]*\d)(?=[A-Za-z0-9\-]*[A-Za-z])[A-Za-z0-9\-]{4,14}\b/g)||[]).filter(x=>!/^\d+[\/\-]\d+/.test(x)); lote=tk[tk.length-1]||""; }
+    lote=lote.toUpperCase(); if(!lote) continue;
+    let vence=""; m=/(?:vto|venc\w*|vence|expira\w*)\.?\s*[:\-]?\s*(\d{1,2}[\/\-.]\d{2,4}(?:[\/\-.]\d{2,4})?)/i.exec(win); if(m) vence=venceDesde(m[1]);
+    else { const ds=(win.match(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{1,2}[\/\-.]\d{4}\b/g)||[]).map(venceDesde).filter(Boolean); vence=ds.sort().pop()||""; }
+    let cant=0; m=/(\d[\d.]*)\s*(?:dosis|dos\b|unid\w*|u\b|frascos?|viales?|jer\w*)/i.exec(win)||/(?:cantidad|cant\.?|recibid\w*)\s*[:\-]?\s*(\d[\d.]*)/i.exec(win); if(m) cant=numeroStock(m[1]);
+    else { const sin=L[i].replace(lote,"").replace(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b|\b\d{1,2}[\/\-.]\d{4}\b/g,""); const ns=(sin.match(/\b\d{1,5}\b/g)||[]).map(Number).filter(x=>x>0); if(ns.length) cant=ns[ns.length-1]; }
+    const k=rv.vac+"|"+lote; if(vistos.has(k)) continue; vistos.add(k);
+    out.push({vac:rv.vac,lote,vence,cant,modo:"sumar",fecha:"",nota:(/frasco|vial/i.test(win)?"dice frascos/viales: poné la cantidad en DOSIS":"")||rv.nota||(cant?"":"no encontré la cantidad"),ref}); }
+  return out; }
+async function leerStockArchivo(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={filas:[],avisos:[]};
+  if(/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)){ prog("Leyendo la foto del remito…"); const cv=await imagenACanvas(file); const t=await ocrDe(cv); res.filas=filasStockDeTexto(t,nom); res.avisos.push("Leí la foto con el lector de imágenes: revisá bien lotes, fechas y cantidades."); return res; }
+  if(ext==="pdf"){ const r=await textoDePDF(file,prog); if(r.ocr) res.avisos.push("El PDF era una imagen: lo leí con el lector de imágenes, revisalo bien."); res.filas=filasStockDeTexto(r.texto,nom); return res; }
+  if(ext==="docx"){ res.filas=filasStockDeTexto(await textoDeDocx(file),nom); return res; }
+  if(ext==="txt"){ res.filas=filasStockDeTexto(await file.text(),nom); return res; }
+  if(/^(xlsx|xls|csv)$/.test(ext)){ await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); let wb; if(ext==="csv"){ let tx; try{ tx=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ tx=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(tx,{type:"string",cellDates:true}); } else wb=XLSX.read(u8,{type:"array",cellDates:true});
+    for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true}); let f=filasStockDeTabla(A,nom); if(!f){ f=filasStockDeTexto(A.map(r=>r.filter(c=>c!=="").map(c=>c instanceof Date?fmt(iso(c)):String(c)).join(" ")).join("\n"),nom); } res.filas.push(...f); }
+    return res; }
+  res.avisos.push("No sé leer archivos «."+ext+"». Probá con Excel, PDF, Word o una foto."); return res; }
+function importarStock(){
+  if(!soloAdmin("cambiar el stock")) return;
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const est=el("div",{class:"note",hidden:true});
+  const inp=el("input",{type:"file",multiple:true,hidden:true,accept:".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const filas=[],avisos=[]; est.hidden=false;
+    for(const f of fs){ try{ const r=await leerStockArchivo(f,m=>{ est.textContent=m; }); est.textContent="Leí "+f.name; filas.push(...r.filas); avisos.push(...r.avisos); if(!r.filas.length) avisos.push("No encontré lotes en "+f.name+". Para Excel necesito columnas «Vacuna», «Lote», «Vencimiento» y «Cantidad» (o «Stock»)."); }catch(err){ avisos.push("No pude leer "+f.name+": "+(err&&err.message||err)); } }
+    est.hidden=true; revisarStock(filas,avisos); }});
+  c.append(el("p",{},"Elegí uno o varios archivos: el remito en PDF (o Word o foto) y/o el Excel donde llevás el stock día a día. Yo leo vacuna, lote, vencimiento y cantidad, y antes de guardar vos revisás todo."),
+    el("button",{class:"btn",onclick:()=>inp.click()},"📥 Elegir archivos (PDF, Excel, Word, foto)"),inp,est,
+    el("p",{class:"small muted"},"Excel con columna «Stock» o «Saldo»: el stock de ese lote queda en esa cantidad. Remito o columna «Ingreso/Cantidad»: se suman esas dosis. Los archivos se leen en el celular, no se suben a ningún lado."));
+  abrirOverlay("Importar stock",c);
+}
+function revisarStock(filas,avisos){
+  S.lotes=S.lotes||[]; const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  filas.forEach(r=>{ r.on=true; const ex=S.lotes.find(x=>x.vacuna===r.vac&&x.lote===r.lote); r.ex=!!ex; if(ex&&r.modo==="sumar"&&(ex.movs||[]).some(m=>m.tipo==="ingreso"&&m.ref===r.ref&&m.cant===r.cant)){ r.on=false; r.nota="ya se cargó antes de este archivo"; } if(!r.vac||!r.lote||!(r.cant>=0)) r.on=false; });
+  if(avisos.length) c.append(el("div",{class:"note"},avisos.map(a=>el("div",{},a))));
+  if(!filas.length){ c.append(el("button",{class:"btn",onclick:importarStock},"Probar con otro archivo")); abrirOverlay("Importar stock",c); return; }
+  const filasUI=filas.map(r=>{ const chk=el("input",{type:"checkbox",checked:r.on,onchange:e=>{ r.on=e.target.checked; cuenta(); }});
+    return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:6px"},
+      el("label",{class:"check"},chk,el("b",{},r.ex?"Lote que ya tenés":"Lote nuevo"),r.nota?el("span",{class:"small muted"}," · "+r.nota):null),
+      el("div",{class:"form"},
+        el("label",{class:"full"},"Vacuna",el("select",{onchange:e=>{ r.vac=e.target.value; }},[el("option",{value:""},"— elegir —"),...VACUNAS.map(v=>el("option",{value:v,selected:r.vac===v},v))])),
+        el("label",{},"Lote",el("input",{value:r.lote,autocapitalize:"characters",onchange:e=>{ r.lote=e.target.value.trim().toUpperCase(); }})),
+        el("label",{},"Vencimiento",el("input",{type:"date",value:r.vence||"",onchange:e=>{ r.vence=e.target.value; }})),
+        el("label",{},"Dosis",el("input",{type:"number",min:0,inputmode:"numeric",value:r.cant,onchange:e=>{ r.cant=parseInt(e.target.value,10)||0; }})),
+        el("label",{},"Qué hago con esa cantidad",el("select",{onchange:e=>{ r.modo=e.target.value; }},[["sumar","Sumarla al stock (ingreso)"],["ajustar","Dejar el stock en esa cantidad"]].map(o=>el("option",{value:o[0],selected:r.modo===o[0]},o[1]))))));});
+  const btn=el("button",{class:"btn"},"Guardar"); const cuenta=()=>{ btn.textContent="Guardar "+filas.filter(r=>r.on).length+" lotes"; }; cuenta();
+  btn.onclick=()=>{ const ok=filas.filter(r=>r.on); const mal=ok.find(r=>!r.vac||!r.lote); if(mal){ toast("Falta la vacuna o el lote en alguna fila"); return; } const res=aplicarStock(ok); cerrarOverlay(); toast("Stock actualizado: "+res.nuevos+" lotes nuevos, "+res.sumas+" con ingreso, "+res.ajustes+" ajustados"); abrirStock(); };
+  c.append(el("p",{class:"small muted"},"Revisá cada fila. Destildá las que no quieras cargar."),...filasUI,el("div",{class:"toolbar"},btn,el("button",{class:"btn ghost",onclick:abrirStock},"Cancelar")));
+  abrirOverlay("Revisar stock ("+filas.length+")",c);
+}
+function aplicarStock(rows){ const res={nuevos:0,sumas:0,ajustes:0};
+  rows.forEach(r=>{ const f=r.fecha||iso(hoy); let ex=S.lotes.find(x=>x.vacuna===r.vac&&x.lote===r.lote);
+    if(!ex){ ex={id:uid(),vacuna:r.vac,lote:r.lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.cant>0) ex.movs.push({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""}); return; }
+    if(r.vence&&!ex.vence) ex.vence=r.vence;
+    if(r.modo==="ajustar"){ const d=r.cant-stockLote(ex).stock; if(d>0) ex.movs.push({tipo:"ingreso",cant:d,fecha:f,motivo:"Ajuste al stock del Excel",ref:r.ref||""}); else if(d<0) ex.movs.push({tipo:"baja",cant:-d,fecha:f,motivo:"Otro",ref:r.ref||""}); if(d) res.ajustes++; }
+    else if(r.cant>0){ ex.movs.push({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""}); res.sumas++; } });
+  save(); return res; }
 
 
 /* ===================== DOSIS ANTES DE TIEMPO Y CONTRAINDICACIONES ===================== */
@@ -1241,6 +1340,7 @@ function vacunadosEn(lista,desde,hasta){ return lista.filter(p=>(p.historial||[]
 
 /* ===================== UNIR DATOS DE OTRO CELULAR ===================== */
 function unirCopia(d){
+  if(!soloAdmin("unir copias")) throw new Error("solo admin");
   const res={nuevos:0,actualizados:0,vacunas:0,visitas:0,lotes:0};
   const clave=p=>p.dni?("dni:"+p.dni):("id:"+p.id);
   (d.pacientes||[]).forEach(q=>{
@@ -2223,7 +2323,7 @@ function registrarAplicacion(p,rule){
     el("label",{class:"check full"},el("input",{type:"checkbox",id:"a-esavi",checked:!!v.esavi}),"Hubo un efecto adverso (ESAVI). Recordá notificarlo por la vía oficial."),
     el("div",{class:"full toolbar"},
       el("button",{class:"btn",type:"submit"},"Guardar"),
-      editando? el("button",{class:"btn danger",type:"button",onclick:()=>{ p.historial=p.historial.filter(x=>x!==r); recalcular(p,rule.id); save(); toast("Registro quitado"); abrirPaciente(p.id); }},"Quitar esta vacuna") : null));
+      editando? el("button",{class:"btn danger",type:"button",onclick:()=>{ if(!soloAdmin("quitar vacunas ya registradas")) return; p.historial=p.historial.filter(x=>x!==r); recalcular(p,rule.id); save(); toast("Registro quitado"); abrirPaciente(p.id); }},"Quitar esta vacuna") : null));
   form.addEventListener("submit",e=>{
     e.preventDefault();
     const g=k=>form.querySelector("#a-"+k);
@@ -2271,7 +2371,7 @@ function mapaDisponible(){ return !!(window.L && navigator.onLine!==undefined); 
 function vVisitas(v){
   S.visitas=S.visitas||[];
   v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Visitas"),el("button",{class:"btn",onclick:()=>nuevaVisita(null)},"+ Nueva visita")));
-  v.append(el("div",{class:"toolbar"},el("label",{class:"btn ghost sm"},"⬆ Subir visitas (Excel o KML)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.kml,application/vnd.google-earth.kml+xml",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) leerArchivo(f); }})),el("button",{class:"btn ghost sm",onclick:()=>exportarMapa(S.visitas.filter(x=>!x.ejemplo))},"🗺 Mapas para Google My Maps")));
+  v.append(el("div",{class:"toolbar"},el("label",{class:"btn ghost sm"},"⬆ Subir visitas (Excel)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.kml,.kmz,application/vnd.google-earth.kml+xml",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) leerArchivo(f); }})),botonImportarMapa(),el("button",{class:"btn ghost sm",onclick:()=>exportarMapa(S.visitas.filter(x=>!x.ejemplo))},"🗺 Bajar mapas para Google My Maps")));
   v.append(barraRapida({visita:{adjuntar:f=>{ const x=nuevaVisita(null); setTimeout(()=>x&&x.adjuntar(f),50); }}}));
   const lista=S.visitas.filter(x=>(filtroVis==="todas"||(hoy-parseISO(x.fecha))/86400000<=+filtroVis)&&(filtroTipo==="todos"||(x.tipo||"vacunacion")===filtroTipo)).sort((a,b)=>(b.fecha+b.hora)<(a.fecha+a.hora)?-1:1);
   const porRes={}; lista.forEach(x=>porRes[x.resultado]=(porRes[x.resultado]||0)+1);
@@ -2337,13 +2437,23 @@ function exportarMapa(lista){
       el("div",{class:"toolbar"},
         el("button",{class:"btn sm",onclick:()=>guardarArchivo(base+(completa?"_COMPLETO_":"_")+iso(hoy)+".kml",armarKML(l,tit,ix===0?{completa,area:conArea,capasVacias:true}:{completa,area:conArea,solo:TIPOS_VIS[ix-1][0]}),"application/vnd.google-earth.kml+xml")},"KML (capas y colores)"),
         el("button",{class:"btn ghost sm",onclick:()=>guardarArchivo(base+(completa?"_COMPLETO_":"_")+iso(hoy)+".csv",aCSVcoma(filasMapa(l,completa)))},"CSV (dirección / coordenadas)"))))); }
-  c.append(el("p",{class:"muted"},"En Google My Maps: «Crear un mapa nuevo» → «Importar» → elegí el archivo KML. Sale con el mismo esquema que tu mapa DENGUE 2024: una capa por tipo, con su color."),
+  c.append(botonImportarMapa("ghost"),el("p",{class:"small muted"},"Para traer un mapa de My Maps: en My Maps tocá los tres puntitos del mapa → «Exportar a KML/KMZ» → acá «Importar mapa». Los puntos que ya tenés no se duplican."),el("p",{class:"muted"},"Para llevar tu mapa a Google My Maps: «Crear un mapa nuevo» → «Importar» → elegí el archivo KML. Sale con el mismo esquema que tu mapa DENGUE 2024: una capa por tipo, con su color."),
     el("div",{class:"toolbar"},el("button",{id:"mp-sin",class:"btn sm",onclick:()=>{ completa=false; pintar(); }},"Sin datos personales"),el("button",{id:"mp-comp",class:"btn ghost sm",onclick:()=>{ completa=true; pintar(); }},"Completa (para mi mapa privado)")),cuerpo);
   pintar(); abrirOverlay("Para Google My Maps",c);
 }
 // Importar un KML de My Maps como visitas (capa → tipo; campos DNI, EDAD, TELEFONO, DOMICILIO, NOTIFICACION, OBSERVACION)
 function tipoDeCapa(n){ n=norm(n); if(/positiv/.test(n)) return "dengue_pos"; if(/sospech/.test(n)) return "dengue"; if(/foco|aedes/.test(n)) return "foco"; if(/riesgo|social/.test(n)) return "riesgo"; if(/visita|vacun/.test(n)) return "vacunacion"; return "notificado"; }
+
+async function textoDeKMZ(file){ const buf=new Uint8Array(await file.arrayBuffer()); const dv=new DataView(buf.buffer); let p=0;
+  while(p+30<buf.length&&dv.getUint32(p,true)===0x04034b50){ const flag=dv.getUint16(p+6,true), met=dv.getUint16(p+8,true); let csz=dv.getUint32(p+18,true); const nl=dv.getUint16(p+26,true), ex=dv.getUint16(p+28,true); const name=new TextDecoder().decode(buf.slice(p+30,p+30+nl)); const ini=p+30+nl+ex;
+    if(flag&8&&!csz){ let q=ini; while(q+4<buf.length&&!(dv.getUint32(q,true)===0x08074b50||dv.getUint32(q,true)===0x04034b50||dv.getUint32(q,true)===0x02014b50)) q++; csz=q-ini; }
+    if(/\.kml$/i.test(name)){ const data=buf.slice(ini,ini+csz); if(met===0) return new TextDecoder().decode(data); const ds=new DecompressionStream("deflate-raw"); const w=ds.writable.getWriter(); w.write(data); w.close(); return await new Response(ds.readable).text(); }
+    p=ini+csz; if(flag&8) p+=(dv.getUint32(p,true)===0x08074b50?16:12); }
+  throw new Error("El KMZ no tiene un mapa adentro"); }
+function leerMapa(file){ if(!soloAdmin("importar mapas")) return; (/\.kmz$/i.test(file.name)?textoDeKMZ(file):file.text()).then(t=>importarKML(t,file.name)).catch(e=>toast("No pude leer el mapa: "+(e&&e.message||e))); }
+function botonImportarMapa(cls){ return el("label",{class:"btn "+(cls||"ghost sm")},"⬆ Importar mapa de My Maps (KML o KMZ)",el("input",{type:"file",accept:".kml,.kmz,application/vnd.google-earth.kml+xml,application/vnd.google-earth.kmz",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) leerMapa(f); }})); }
 function importarKML(texto,nombre){
+  if(!soloAdmin("importar mapas")) return;
   const doc=new DOMParser().parseFromString(texto,"application/xml"); if(doc.querySelector("parsererror")){ toast("El archivo KML no se pudo leer"); return; }
   S.visitas=S.visitas||[]; let n=0,dup=0,sin=0,area=false;
   doc.querySelectorAll("Placemark").forEach(pm=>{
@@ -2352,12 +2462,14 @@ function importarKML(texto,nombre){
     const pt=pm.querySelector("Point coordinates"); if(!pt) return; const [lo,la]=pt.textContent.trim().split(",").map(parseFloat); if(isNaN(la)||isNaN(lo)){ sin++; return; }
     const nom=((pm.querySelector(":scope>name")||{}).textContent||"").trim(); const tipo=tipoDeCapa(capa);
     let nt=get("NOTIFICACION"); const fnot=fechaDesde(nt)||""; const dni=(get("N° DE DNI")||get("DNI")).replace(/\D/g,"");
-    const v={id:uid(),tipo,detalle:capa,fecha:fnot||iso(hoy),hora:"",lat:+la.toFixed(6),lng:+lo.toFixed(6),direccion:get("DOMICILIO"),resultado:"otro",personas:nom,vacunas:"",vacunador:"",obs:[get("OBSERVACION"),(!fnot&&nt)?"Notificación: "+nt:""].filter(Boolean).join(" · "),dni,edad:get("EDAD"),telefono:get("TELEFONO"),notificacion:fnot,importado:true};
+    const rEt=get("RESULTADO"); const rKey=(RESULTADOS.find(r=>r[1]===rEt)||[])[0]||"otro"; const fVis=fechaDesde(get("FECHA DE VISITA")); const nomPers=/·\s*\d{2}\/\d{2}\/\d{4}$/.test(nom)&&rEt?"":nom;
+    const v={id:uid(),tipo,detalle:get("DETALLE")||capa,fecha:fnot||fVis||iso(hoy),hora:"",lat:+la.toFixed(6),lng:+lo.toFixed(6),direccion:get("DOMICILIO"),resultado:rKey,personas:nomPers,vacunas:"",vacunador:"",obs:[get("OBSERVACION"),(!fnot&&nt)?"Notificación: "+nt:""].filter(Boolean).join(" · "),dni,edad:get("EDAD"),telefono:get("TELEFONO"),notificacion:fnot,importado:true};
     if(S.visitas.some(x=>x.tipo===v.tipo&&x.lat===v.lat&&x.lng===v.lng&&(x.personas||"")===v.personas)){ dup++; return; }
     S.visitas.push(v); n++; });
   save(); render(); toast("KML: "+n+" puntos importados"+(dup?", "+dup+" ya estaban":"")+(area?", área de responsabilidad guardada":"")+(sin?", "+sin+" sin coordenadas":""));
 }
 function nuevaVisita(x, paciente){
+  if(x&&!soloAdmin("modificar visitas ya cargadas")) return;
   S.visitas=S.visitas||[];
   const ahora=new Date();
   const vis=x?Object.assign({},x):{id:uid(),fecha:iso(ahora),hora:String(ahora.getHours()).padStart(2,"0")+":"+String(ahora.getMinutes()).padStart(2,"0"),lat:null,lng:null,precision:null,direccion:paciente?paciente.domicilio||"":"",resultado:"vacunado",personas:paciente?nombreCompleto(paciente):"",vacunas:"",vacunador:S.ajustes.vacunador||"",obs:""};
@@ -2796,18 +2908,69 @@ function consultaAnonima(p){
   abrirOverlay("Consulta sin identificar",c);
 }
 
+
+/* ===================== SEGURIDAD: PIN con sal, bloqueo por intentos, cierre por inactividad, invitado de solo agregar ===================== */
+const LKEY="vtc_bloqueo";
+const lkGet=()=>{ try{ return JSON.parse(localStorage.getItem(LKEY))||{n:0,hasta:0}; }catch(e){ return {n:0,hasta:0}; } };
+const lkSet=o=>{ try{ localStorage.setItem(LKEY,JSON.stringify(o)); }catch(e){} };
+function esperaSeg(){ return Math.max(0,Math.ceil((lkGet().hasta-Date.now())/1000)); }
+function falloPin(){ const o=lkGet(); o.n=(o.n||0)+1; if(o.n>=5){ const esc=[30,60,300,900,3600]; o.hasta=Date.now()+1000*esc[Math.min(o.n-5,4)]; } lkSet(o); }
+function okPin(){ try{ localStorage.removeItem(LKEY); }catch(e){} }
+const aHex=u=>[...new Uint8Array(u)].map(x=>x.toString(16).padStart(2,"0")).join("");
+const deHex=h=>new Uint8Array((h.match(/../g)||[]).map(x=>parseInt(x,16)));
+async function derivarPin(t,salt){ const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(t),"PBKDF2",false,["deriveBits"]); return aHex(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt,iterations:150000},k,256)); }
+async function hashPin(t){ try{ const salt=crypto.getRandomValues(new Uint8Array(16)); return "pb1:"+aHex(salt)+":"+await derivarPin(t,salt); }catch(e){ return hash(t); } }
+async function pinOk(t,guardado){ if(!guardado) return false; if(guardado.startsWith("pb1:")){ const [,sal,h]=guardado.split(":"); try{ return (await derivarPin(t,deHex(sal)))===h; }catch(e){ return false; } } return (await hash(t))===guardado; }
+function pinDebil(v){ return /^(\d)\1+$/.test(v)||"01234567890".includes(v)||"09876543210".includes(v)||["1212","2580","1122","4321"].includes(v); }
+let PIN_OK_HASTA=0;
+function pedirPinAdmin(accion,titulo){ if(!S.pinHash||Date.now()<PIN_OK_HASTA){ accion(); return; }
+  const inp=el("input",{type:"password",inputmode:"numeric",autocomplete:"off",placeholder:"Tu PIN de administrador",id:"pin-confirm"}); const msg=el("p",{class:"small"});
+  const ok=async()=>{ const e=esperaSeg(); if(e>0){ msg.textContent="Demasiados intentos. Esperá "+e+" segundos."; return; } if(await pinOk(inp.value,S.pinHash)){ okPin(); PIN_OK_HASTA=Date.now()+60000; accion(); } else { falloPin(); inp.value=""; msg.textContent="PIN incorrecto"; } };
+  inp.onkeydown=e=>{ if(e.key==="Enter") ok(); };
+  abrirOverlay(titulo||"Confirmá con tu PIN",el("div",{class:"card"},el("p",{},"Por seguridad, para esta acción tenés que poner de nuevo tu PIN de administrador."),inp,msg,el("div",{class:"toolbar"},el("button",{class:"btn",onclick:ok},"Confirmar"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cancelar")))); setTimeout(()=>inp.focus(),50); }
+function soloAdmin(que){ if(esAdmin()) return true; toast("Solo el administrador puede "+(que||"hacer eso")); return false; }
+// El invitado solo puede AGREGAR: pacientes nuevos, vacunas nuevas, visitas nuevas. Lo que ya estaba cargado al entrar no se puede borrar ni cambiar.
+function snapInvitado(){ const b={pa:new Map(),vi:new Map(),lotes:JSON.stringify(S.lotes||[]),aj:{},adj:new Set((S.adjuntos||[]).map(a=>a&&a.id)),pin:S.pinHash};
+  S.pacientes.forEach(p=>{ const r=JSON.parse(JSON.stringify(p)); const h=new Set((p.historial||[]).map(x=>JSON.stringify(x))); delete r.historial; delete r.aplicadas; b.pa.set(p.id,{r,s:JSON.stringify(r),h}); });
+  (S.visitas||[]).forEach(v=>b.vi.set(v.id,JSON.stringify(v)));
+  CLAVES_AJ_ADMIN.forEach(k=>{ b.aj[k]=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); }); return b; }
+const CLAVES_AJ_ADMIN=["area","logo","pinInvitado","establecimiento","lugar","matricula","fa","dengue"];
+function cambioPermitido(b,n){ if(b==null||b===""||b===false) return true; if(Array.isArray(b)) return Array.isArray(n)&&b.every(x=>n.some(y=>JSON.stringify(y)===JSON.stringify(x))); if(typeof b==="object") return !!n&&typeof n==="object"&&Object.keys(b).every(k=>cambioPermitido(b[k],n[k])); return b===n; }
+function violacionInvitado(){ const b=window.__invBase; if(!b) return "";
+  if(S.pinHash!==b.pin) return "cambiar el PIN";
+  const cur=new Map(S.pacientes.map(p=>[p.id,p]));
+  for(const [id,o] of b.pa){ const p=cur.get(id); if(!p) return "borrar pacientes"; const r=Object.assign({},p); delete r.historial; delete r.aplicadas; if(JSON.stringify(r)!==o.s&&!cambioPermitido(o.r,JSON.parse(JSON.stringify(r)))) return "modificar los datos de un paciente que ya estaba cargado";
+    const hs=new Set((p.historial||[]).map(x=>JSON.stringify(x))); for(const h of o.h) if(!hs.has(h)) return "quitar ni cambiar vacunas ya registradas"; }
+  const vi=new Map((S.visitas||[]).map(v=>[v.id,JSON.stringify(v)])); for(const [id,j] of b.vi) if(vi.get(id)!==j) return "borrar ni modificar visitas ya cargadas";
+  if(JSON.stringify(S.lotes||[])!==b.lotes) return "modificar el stock de vacunas";
+  for(const k of CLAVES_AJ_ADMIN){ const act=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); if(act!==b.aj[k]&&(k==="pinInvitado"||!cambioPermitido(JSON.parse(b.aj[k]),JSON.parse(act)))) return "cambiar los ajustes del centro"; }
+  const ad=new Set((S.adjuntos||[]).map(a=>a&&a.id)); for(const id of b.adj) if(!ad.has(id)) return "borrar archivos adjuntos";
+  return ""; }
+function mostrarLock(){ const lk=$("#lock"); lk.hidden=false; const inp=$("#lock-pin"), msg=$("#lock-msg"), ok=$("#lock-ok"); inp.value=""; setTimeout(()=>inp.focus(),50); let ult="";
+  const pintar=()=>{ const e=esperaSeg(); if(e>0){ ok.disabled=true; inp.disabled=true; msg.textContent="Demasiados intentos fallidos. Esperá "+(e>=60?Math.ceil(e/60)+" min":e+" s")+" para probar de nuevo."; ult="espera"; } else { ok.disabled=false; inp.disabled=false; if(ult==="espera"){ msg.textContent=""; inp.focus(); ult=""; } } };
+  const tm=setInterval(pintar,1000); pintar();
+  const entrar=()=>{ clearInterval(tm); lk.hidden=true; render(); aplicarRol(); if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); };
+  const probar=async()=>{ if(esperaSeg()>0){ pintar(); return; } const t=inp.value; if(await pinOk(t,S.pinHash)){ okPin(); ROL="admin"; if(!S.pinHash.startsWith("pb1:")){ S.pinHash=await hashPin(t); save(true); } entrar(); }
+    else if(S.ajustes.pinInvitado&&await pinOk(t,S.ajustes.pinInvitado)){ okPin(); ROL="invitado"; window.__invBase=snapInvitado(); entrar(); }
+    else { falloPin(); inp.value=""; const r=5-lkGet().n; msg.textContent=esperaSeg()>0?"":"PIN incorrecto"+(r>0&&r<=3?" (te quedan "+r+" intentos antes de esperar)":""); pintar(); if(esperaSeg()>0) pintar(); } };
+  ok.onclick=probar; inp.onkeydown=e=>{ if(e.key==="Enter") probar(); }; }
+// Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 2 minutos en segundo plano
+let ULT_TOQUE=Date.now(), OCULTO_DESDE=0;
+["pointerdown","keydown","touchstart","scroll"].forEach(ev=>addEventListener(ev,()=>{ ULT_TOQUE=Date.now(); },{passive:true,capture:true}));
+setInterval(()=>{ if(S.pinHash&&$("#lock").hidden&&Date.now()-ULT_TOQUE>5*60000) location.reload(); },15000);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) OCULTO_DESDE=Date.now(); else if(S.pinHash&&OCULTO_DESDE&&Date.now()-OCULTO_DESDE>2*60000&&$("#lock").hidden) location.reload(); });
 /* ===================== USUARIOS: administrador e invitados (PIN en este celular) ===================== */
 function cardUsuarios(){
   const inv=el("input",{type:"password",id:"pin-inv",inputmode:"numeric",placeholder:"PIN para invitados (4 a 8 números)",autocomplete:"new-password",style:"width:100%;box-sizing:border-box"});
   return el("div",{class:"card"},el("h3",{},"Usuarios de este celular"),
-    el("p",{class:"small muted"},"Vos sos el administrador: ves y hacés todo. Los compañeros entran con otro PIN como Invitados: registran dosis, cargan pacientes y consultan, pero no pueden borrar ni restaurar copias."),
+    el("p",{class:"small muted"},"Vos sos el administrador: ves y hacés todo. Los compañeros entran con otro PIN como Invitados: registran dosis, cargan pacientes nuevos y consultan, pero NO pueden borrar ni modificar lo que ya estaba cargado, ni tocar el stock, ni restaurar copias."),
     !S.pinHash?el("div",{class:"note"},"Primero poné tu PIN de administrador (abajo)."):null,
     S.ajustes.pinInvitado?el("p",{class:"small"},"✓ El PIN de invitados está activo."):null,
     S.pinHash?inv:null,
-    S.pinHash?el("div",{class:"toolbar"},el("button",{class:"btn",style:"min-height:48px",onclick:async()=>{ const v=inv.value.trim(); if(!/^\d{4,8}$/.test(v)){ toast("El PIN tiene que tener de 4 a 8 números"); return; } const h=await hash(v); if(h===S.pinHash){ toast("Tiene que ser distinto al tuyo"); return; } S.ajustes.pinInvitado=h; save(); render(); toast("PIN de invitados guardado"); }},S.ajustes.pinInvitado?"Cambiar PIN de invitados":"Crear PIN de invitados"),
+    S.pinHash?el("div",{class:"toolbar"},el("button",{class:"btn",style:"min-height:48px",onclick:async()=>{ const v=inv.value.trim(); if(!/^\d{4,8}$/.test(v)){ toast("El PIN tiene que tener de 4 a 8 números"); return; } if(pinDebil(v)){ toast("Ese PIN es muy fácil de adivinar. Elegí otro."); return; } if(await pinOk(v,S.pinHash)){ toast("Tiene que ser distinto al tuyo"); return; } S.ajustes.pinInvitado=await hashPin(v); save(); render(); toast("PIN de invitados guardado"); }},S.ajustes.pinInvitado?"Cambiar PIN de invitados":"Crear PIN de invitados"),
       S.ajustes.pinInvitado?el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>{ delete S.ajustes.pinInvitado; save(); render(); toast("PIN de invitados quitado"); }},"Quitar PIN de invitados"):null,
       el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>location.reload()},"🔒 Bloquear ahora")):null,
-    el("p",{class:"small muted"},"Cada celular tiene sus propios PIN. Es un control para uso en equipo, no reemplaza la seguridad del celular."));
+    el("div",{class:"note"},el("b",{},"Qué protege y qué no. "),"Protege: la app pide PIN al abrir y después de 5 minutos sin tocarla; tras 5 PIN incorrectos obliga a esperar (cada vez más); el invitado solo puede AGREGAR (no borra ni cambia lo que ya estaba cargado); borrar pacientes, restaurar copias y quitar el PIN piden tu PIN de nuevo. No protege: si alguien tiene tu celular desbloqueado y sabe tu PIN, o si tiene el celular y sabe usar herramientas técnicas del navegador. Por eso: bloqueá el celular con huella o patrón, y no compartas tu PIN."),el("p",{class:"small muted"},"Cada celular tiene sus propios PIN."));
 }
 
 /* Groq se quitó: solo Gemini. Si quedó una clave de Groq guardada en el celular, se borra sola. */
@@ -3249,7 +3412,7 @@ async function filasDePDF(file){
   return {filas};
 }
 function leerArchivo(file){
-  if(/\.kml$/i.test(file.name)){ file.text().then(t=>importarKML(t,file.name)); return; }
+  if(/\.(kml|kmz)$/i.test(file.name)){ leerMapa(file); return; }
   if(/\.pdf$/i.test(file.name)||file.type==="application/pdf"){
     toast("Leyendo el PDF…");
     filasDePDF(file).then(r=>{ if(r.sinTexto){ toast("Este PDF es una foto o está escaneado: no tiene texto para leer. Subilo como foto en Escuelas y yo lo transcribo."); return; }
@@ -3289,6 +3452,7 @@ function leerArchivo(file){
   if(esCSV) rd.readAsText(file,"utf-8"); else rd.readAsArrayBuffer(file);
 }
 function vistaImport(){
+  if(!soloAdmin("importar planillas que actualizan pacientes")) return;
   const I=IMPORT; const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   c.append(el("p",{},I.filas.length+" filas en «"+I.nombre+"». Revisá qué columna corresponde a cada dato:"));
   const form=el("div",{class:"form card"});
@@ -3372,21 +3536,21 @@ function vDatos(v){
     el("p",{class:"small muted"},"Los datos se guardan solo en este celular. Hacé una copia seguido y guardala en un lugar seguro. «Unir copia de otro celular» suma los datos de otro equipo sin borrar nada de este. «Restaurar copia» reemplaza todo lo de este celular."),
     el("div",{class:"toolbar"},
       el("button",{class:"btn",onclick:async()=>{ await guardarArchivo("Copias_"+iso(hoy)+".json",await armarCopia()); S.ultimaCopia=iso(hoy); save(); }},"Hacer copia"),
-      el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!Array.isArray(d.pacientes)) throw 0; const r=unirCopia(d); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" actualizados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes, "+(r.adjuntos||0)+" planillas"); }catch(_){ toast("Ese archivo no es una copia válida"); } }; rd.readAsText(f); e.target.value=""; }})),
-      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Restaurar copia",el("input",{type:"file",id:"f-restore",accept:".json,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!Array.isArray(d.pacientes)) throw 0; S.pacientes=d.pacientes; if(Array.isArray(d.visitas)) S.visitas=d.visitas; if(Array.isArray(d.lotes)) S.lotes=d.lotes; if(Array.isArray(d.adjuntos)){ S.adjuntos=d.adjuntos; guardarArchivosDeCopia(d); } if(d.logo) S.ajustes.logo=d.logo; save(); pintarLogo(); render(); toast(d.pacientes.length+" pacientes restaurados"); }catch(_){ toast("Ese archivo no es una copia válida"); } }; rd.readAsText(f); }})))));
+      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!Array.isArray(d.pacientes)) throw 0; const r=unirCopia(d); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" actualizados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes, "+(r.adjuntos||0)+" planillas"); }catch(_){ toast("Ese archivo no es una copia válida"); } }; rd.readAsText(f); e.target.value=""; }})),
+      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Restaurar copia",el("input",{type:"file",id:"f-restore",accept:".json,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; pedirPinAdmin(()=>{ const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!Array.isArray(d.pacientes)) throw 0; S.pacientes=d.pacientes; if(Array.isArray(d.visitas)) S.visitas=d.visitas; if(Array.isArray(d.lotes)) S.lotes=d.lotes; if(Array.isArray(d.adjuntos)){ S.adjuntos=d.adjuntos; guardarArchivosDeCopia(d); } if(d.logo) S.ajustes.logo=d.logo; save(); pintarLogo(); render(); toast(d.pacientes.length+" pacientes restaurados"); }catch(_){ toast("Ese archivo no es una copia válida"); } }; rd.readAsText(f); }); }})))));
   const nEj=S.pacientes.filter(p=>p.ejemplo).length;
   if(nEj&&esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Pacientes de ejemplo"),el("p",{class:"small muted"},"Hay "+nEj+" pacientes inventados para mostrar la app."),el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>{S.pacientes=S.pacientes.filter(p=>!p.ejemplo); S.visitas=(S.visitas||[]).filter(x=>!x.ejemplo); save(); render(); toast("Ejemplos borrados");}},"Borrar ejemplos"))));
   // PIN
   const pinIn=el("input",{type:"password",id:"pin-new",inputmode:"numeric",placeholder:"PIN de 4 a 8 números",autocomplete:"new-password"});
-  if(!esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Sesión: Invitado"),el("p",{class:"small muted"},"Podés registrar dosis, cargar pacientes y consultar. No podés borrar ni restaurar copias: eso lo hace el administrador."),el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>location.reload()},"🔒 Bloquear ahora")));
+  if(!esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Sesión: Invitado"),el("p",{class:"small muted"},"Podés registrar dosis, cargar pacientes nuevos y consultar. No podés borrar ni modificar lo que ya estaba cargado, ni tocar el stock: eso lo hace el administrador."),el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>location.reload()},"🔒 Bloquear ahora")));
   if(esAdmin()) v.append(cardUsuarios());
   if(esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"PIN del administrador"),
     el("p",{class:"small muted"},S.pinHash?"La app pide PIN al abrirse.":"Poné un PIN para que nadie más vea los datos si dejás el celular."),
     pinIn,
     el("div",{class:"toolbar"},
-      el("button",{class:"btn",onclick:async()=>{ const v=pinIn.value.trim(); if(!/^\d{4,8}$/.test(v)){toast("El PIN tiene que tener de 4 a 8 números");return;} S.pinHash=await hash(v); save(); render(); toast("PIN guardado"); }},S.pinHash?"Cambiar PIN":"Poner PIN"),
-      S.pinHash? el("button",{class:"btn ghost",onclick:()=>{S.pinHash=null; save(); render(); toast("PIN quitado");}},"Quitar PIN"):null)));
-  v.append(el("div",{class:"card"},el("h3",{},"Logo del centro de salud"),
+      el("button",{class:"btn",onclick:async()=>{ const v=pinIn.value.trim(); if(!/^\d{4,8}$/.test(v)){toast("El PIN tiene que tener de 4 a 8 números");return;} if(pinDebil(v)){ toast("Ese PIN es muy fácil de adivinar (1234, 0000…). Elegí otro, mejor de 6 números."); return; } S.pinHash=await hashPin(v); save(); render(); toast("PIN guardado"); }},S.pinHash?"Cambiar PIN":"Poner PIN"),
+      S.pinHash? el("button",{class:"btn ghost",onclick:()=>pedirPinAdmin(()=>{S.pinHash=null; delete S.ajustes.pinInvitado; save(); render(); toast("PIN quitado");},"Quitar el PIN")},"Quitar PIN"):null)));
+  if(esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Logo del centro de salud"),
     logoActual()?el("img",{src:logoActual(),alt:"Logo actual",style:"max-width:120px;max-height:120px;border-radius:12px;background:#fff;padding:4px;border:1px solid var(--line)"}):el("p",{class:"small muted"},"Subí una foto o imagen del logo. Aparece arriba en la app y en el carnet PDF."),
     el("div",{class:"toolbar"},el("label",{class:"btn"},logoActual()?"Cambiar logo":"Subir logo",el("input",{type:"file",id:"f-logo",accept:"image/*",hidden:true,onchange:e=>{ if(e.target.files[0]) subirLogo(e.target.files[0]); e.target.value=""; }})),
       S.ajustes.logo&&esAdmin()?el("button",{class:"btn ghost",onclick:()=>{ delete S.ajustes.logo; save(); pintarLogo(); render(); }},"Quitar logo"):null)));
@@ -3456,18 +3620,14 @@ async function iniciar(){
       {id:uid(),fecha:d(1),hora:"10:40",lat:-24.7712,lng:-65.3918,direccion:"EJEMPLO: Los Jazmines 250",resultado:"nadie",personas:"",vacunas:"",vacunador:"",obs:"Dejar aviso",ejemplo:true},
       {id:uid(),fecha:d(3),hora:"11:05",lat:-24.7689,lng:-65.3925,direccion:"EJEMPLO: Las Rosas 75",resultado:"volver",personas:"EJEMPLO Vargas, Rosa",vacunas:"",vacunador:"",obs:"Volver el martes",ejemplo:true}];
     save(true); }
-  if(S.pinHash){
-    const sp=$("#splash"); if(sp) sp.remove(); const lk=$("#lock"); lk.hidden=false; const inp=$("#lock-pin"); setTimeout(()=>inp.focus(),50);
-    const probar=async()=>{ const h=await hash(inp.value); if(h===S.pinHash||(S.ajustes.pinInvitado&&h===S.ajustes.pinInvitado)){ ROL=h===S.pinHash?"admin":"invitado"; lk.hidden=true; render(); aplicarRol(); if(ROL==="invitado") toast("Entraste como Invitado"); } else { $("#lock-msg").textContent="PIN incorrecto"; inp.value=""; } };
-    $("#lock-ok").onclick=probar; inp.onkeydown=e=>{ if(e.key==="Enter") probar(); };
-  } else render();
+  if(S.pinHash){ const sp=$("#splash"); if(sp) sp.remove(); mostrarLock(); } else render();
   setTimeout(avisoDiario,1500);
 }
 iniciar();
 </script>
 
 <script>
-window.APP_VER="0843dab1c2";
+window.APP_VER="7bf62f79f9";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
