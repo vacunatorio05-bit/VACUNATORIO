@@ -2774,25 +2774,35 @@ function datosPersonales(t){
   for(const p of S.pacientes){ for(const campo of [p.apellido,p.nombre]){ for(const w of toks(campo)){ if(palabras.has(w)&&!libres.has(w)) return "«"+w+"» coincide con un apellido o nombre cargado en la app"; } } }
   return ""; }
 const RESUMEN_MANUAL="Resumen fijo del Manual de Vacunación Salta 2025 (principal) y manuales 2008, 2011 y 2013 (solo si no contradicen): Todas las vacunas 2 a 8 °C; congelación daña vacunas con aluminio. Vivas inyectables (triple/doble viral, varicela, fiebre amarilla, dengue): mismo día o 28 días de intervalo; el resto sin restricción; esquema interrumpido no se reinicia. Vías: IM 90° (23 G), SC 45° (25 G), BCG intradérmica 15° (27 G), rotavirus oral; menores de 12 meses o sin caminar: muslo. Multidosis abiertas 28 días (DPT, dT, hepatitis B); BCG y fiebre amarilla reconstituidas 6 h. Falsas contraindicaciones: fiebre leve, antibióticos, lactancia, convivir con embarazada, alergia leve, convulsión febril, desnutrición, corticoides en dosis bajas. Precaución: enfermedad aguda moderada o grave. Embarazo: dTpa desde la semana 20, antigripal, VSR 32 a 36,6; vivas contraindicadas. Inmunocomprometidos: sin vivas, sí inactivadas. Prematuros: edad cronológica; neumococo con 1800 g. Anafilaxia: adrenalina IM 0,01 ml/kg de 1:1000, máx 0,3 a 0,5 ml. ESAVI: graves 48 h, no graves 7 días, notificar en SISA. Si algo depende de circulares 2026 o no figura, decir que se confirme en el manual.\n";
-function resumenCalendario(){ return RESUMEN_MANUAL+CAL.filter(r=>!r.zona||true).map(r=>"- "+r.vac+" · "+r.dosis+" ("+(r.grupo||"")+")").join("\n"); }
+function resumenCalendario(){ const v=new Map(); CAL.forEach(r=>{ (v.get(r.vac)||v.set(r.vac,[]).get(r.vac)).push(r.dosis); }); return RESUMEN_MANUAL+[...v].map(([k,d])=>"- "+k+": "+[...new Set(d)].join(", ")).join("\n"); }
 async function preguntarGemini(pregunta,op={}){
   const c=gemConfig(); if(!c.key) throw new Error("Falta la clave: pegala en Registro → Consulta con IA (Gemini).");
   if(navigator.onLine===false) throw new Error("No hay internet. Probá con el bot sin internet.");
   const sistema="Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en este orden: 1) Manual de Vacunación de Salta 2025 (manda siempre); 2) Calendario Nacional y normativas 2026, solo donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada, y avisalo. Si dos fuentes chocan, gana la de número más bajo. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario();
-  const llamar=async(modelo,web)=>{ const ac=new AbortController(); GEM_AC=ac; const ms=window.GEM_TEST_MS||(web?30000:40000); const tm=setTimeout(()=>{ ac.timedOut=true; ac.abort(); },ms);
-    try{ return await llamarReal(modelo,web,ac.signal); }catch(e){ return {ok:false,status:ac.cancelado?"cancelado":ac.timedOut?"tiempo":"red",json:async()=>({})}; } finally{ clearTimeout(tm); } };
-  const llamarReal=(modelo,web,signal)=>fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":generateContent",{method:"POST",signal,headers:{"Content-Type":"application/json","x-goog-api-key":c.key},
-    body:JSON.stringify(Object.assign({systemInstruction:{parts:[{text:(op.sistema||sistema)+(web?"\nPodés buscar en la web fuentes oficiales (Ministerio de Salud de la Nación, Ministerio de Salud de Salta, circulares y alertas vigentes) para lo que no esté en el calendario. Citá la fuente y la fecha si la encontrás.":"")}]},contents:[{role:"user",parts:[{text:pregunta}]}],generationConfig:{temperature:0.2,maxOutputTokens:op.max||1200}},web?{tools:[{google_search:{}}]}:{}))});
+  const usaPens=m=>/flash|lite/i.test(m)&&!/pro/i.test(m);
+  const extraerSSE=buf=>{ let t="",err=null; buf.split("\n").forEach(l=>{ if(!/^data:/.test(l)) return; try{ const j=JSON.parse(l.slice(5)); if(j.error) err=j; const ps=((((j.candidates||[])[0]||{}).content||{}).parts)||[]; t+=ps.map(x=>x.text||"").join(""); }catch(e){} }); return {t,err}; };
+  // Respuesta en vivo (streaming): si no llega NADA en unos segundos se corta y se prueba otro modelo; si llega, se va mostrando el texto a medida que sale.
+  const llamar=async(modelo,web,sinPens)=>{ const ac=new AbortController(); GEM_AC=ac; const ms=window.GEM_TEST_MS||(web?25000:15000); const corte=()=>{ ac.timedOut=true; ac.abort(); }; let tm=setTimeout(corte,ms); const tope=setTimeout(corte,window.GEM_TEST_MS||70000);
+    try{ op.estado&&op.estado(modelo,web); const resp=await llamarReal(modelo,web,ac.signal,sinPens); if(!resp.ok) return resp; if(!(resp.body&&resp.body.getReader)) return resp;
+      const rd=resp.body.getReader(), dec=new TextDecoder(); let buf="";
+      for(;;){ const x=await rd.read(); if(x.done) break; clearTimeout(tm); tm=setTimeout(corte,window.GEM_TEST_MS||20000); buf+=dec.decode(x.value,{stream:true}); if(op.progreso&&/^\s*data:/.test(buf)){ const e=extraerSSE(buf); if(e.t) op.progreso(e.t); } }
+      if(/^\s*data:/.test(buf)){ const e=extraerSSE(buf); if(e.err) return {ok:false,status:(e.err.error&&e.err.error.code)||500,json:async()=>e.err}; return {ok:true,status:200,json:async()=>({candidates:[{content:{parts:[{text:e.t}]}}]})}; }
+      let j={}; try{ j=JSON.parse(buf); }catch(e){} return {ok:true,status:200,json:async()=>j};
+    }catch(e){ return {ok:false,status:ac.cancelado?"cancelado":ac.timedOut?"tiempo":"red",json:async()=>({})}; } finally{ clearTimeout(tm); clearTimeout(tope); } };
+  const llamarReal=(modelo,web,signal,sinPens)=>fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":streamGenerateContent?alt=sse",{method:"POST",signal,headers:{"Content-Type":"application/json","x-goog-api-key":c.key},
+    body:JSON.stringify(Object.assign({systemInstruction:{parts:[{text:(op.sistema||sistema)+(web?"\nPodés buscar en la web fuentes oficiales (Ministerio de Salud de la Nación, Ministerio de Salud de Salta, circulares y alertas vigentes) para lo que no esté en el calendario. Citá la fuente y la fecha si la encontrás.":"")}]},contents:[{role:"user",parts:[{text:pregunta}]}],generationConfig:Object.assign({temperature:0.2,maxOutputTokens:op.max||1200},usaPens(modelo)&&!sinPens?{thinkingConfig:{thinkingBudget:0}}:{})},web?{tools:[{google_search:{}}]}:{}))});
+  // Si el modelo no acepta apagar el «pensar», se repite sin ese ajuste
+  const llamarOk=async(m,web)=>{ let r=await llamar(m,web,false); if(r.status===400&&usaPens(m)) r=await llamar(m,web,true); return r; };
   // Prueba el modelo elegido y, si ya no existe, el alias «gemini-flash-latest». Si falla la búsqueda web, reintenta sin ella.
   let r=null, usado={m:"",web:false}, avisoWeb="", demanda=false; const elegido=gemModelo(c); const quiereWeb=op.web!==undefined?!!op.web:!!c.web;
-  const modelos=[...new Set([elegido].concat(GEM_PRIORIDAD,c.lista&&c.lista.length?gemOrden(c.lista).slice(0,5):[GEM_MODELOS[0][0],"gemini-2.5-flash-lite","gemini-2.5-flash",GEM_MODELOS[1][0]]))].slice(0,9); const limite=Date.now()+100000;
+  const modelos=[...new Set([elegido].concat(GEM_PRIORIDAD,c.lista&&c.lista.length?gemOrden(c.lista).slice(0,5):[GEM_MODELOS[0][0],"gemini-2.5-flash-lite","gemini-2.5-flash",GEM_MODELOS[1][0]]))].slice(0,9); const limite=Date.now()+60000;
   const dormir=ms=>new Promise(ok=>setTimeout(ok,window.GEM_TEST_MS?50:ms));
   const saturado=(st,j)=>st===503||st===500||st===502||st===504||/high demand|overloaded|UNAVAILABLE/i.test(JSON.stringify(j||{}));
   buscar: for(const m of modelos){ let reint=0;
     for(const web of (quiereWeb?[true,false]:[false])){
       if(Date.now()>limite) break buscar;
-      r=await llamar(m,web); usado={m,web};
-      if(r.status===503||r.status===500||r.status===502||r.status===504){ demanda=true; if(reint<1&&!(m!==elegido&&false)){ reint++; await dormir(4000); r=await llamar(m,web); usado={m,web}; } }
+      r=await llamarOk(m,web); usado={m,web};
+      if(r.status===503||r.status===500||r.status===502||r.status===504){ demanda=true; if(reint<1&&!(m!==elegido&&false)){ reint++; await dormir(1500); r=await llamarOk(m,web); usado={m,web}; } }
       if(r.ok){ if(web===false&&quiereWeb) avisoWeb="Esta respuesta salió SIN búsqueda en la web (no hubo cupo o no se pudo)."; if(m!==elegido){ avisoWeb=(avisoWeb?avisoWeb+" ":"")+"Respondió el modelo «"+m+"» porque «"+elegido+"» no estaba disponible."; if(!demanda){ const n=gemConfig(); n.modelo=m; n.modeloManual=""; gemGuardar(n); } } break buscar; }
       if(r.status==="cancelado") break buscar;
       if(r.status===404) break;
@@ -2800,7 +2810,7 @@ async function preguntarGemini(pregunta,op={}){
       if(r.status==="tiempo"||r.status==="red"){ if(!web||r.status==="red") break buscar; continue; }
       if(r.status!==400&&r.status!==429) break buscar; if(r.status===429&&!web) break buscar; } }
   if(r.status==="cancelado") throw new Error("Cancelaste la consulta.");
-  if(r.status==="tiempo") throw new Error("Gemini tardó más de 40 segundos y corté la consulta. Probá de nuevo, apagá «Buscar en la web» o elegí un modelo más liviano (Flash-Lite). [Modelo: "+usado.m+(usado.web?", con búsqueda web":", sin búsqueda web")+"]");
+  if(r.status==="tiempo") throw new Error("Gemini no respondió a tiempo y corté la consulta. Probá de nuevo, apagá «Buscar en la web» o elegí un modelo más liviano (Flash-Lite). [Modelo: "+usado.m+(usado.web?", con búsqueda web":", sin búsqueda web")+"]");
   if(r.status==="red") throw new Error("No pude conectar con Google. Revisá tu internet y probá de nuevo.");
   const j=await r.json().catch(()=>({}));
   if(!r.ok){ const m=((j.error&&j.error.message)||("Error "+r.status)).replace(/\s+/g," "); const espera=(/retryDelay"?:\s*"?(\d+)/.exec(JSON.stringify(j))||[])[1];
@@ -2819,10 +2829,10 @@ function abrirGemini(){
   const res=el("div",{class:"card",hidden:true,style:"white-space:pre-wrap"}); const aviso=el("div",{class:"note bad",hidden:true});
   const btn=el("button",{class:"btn",type:"button",style:"min-height:48px",onclick:async()=>{
     const t=q.value.trim(); if(!t) return; const m=datosPersonales(t); aviso.hidden=!m; if(m){ aviso.textContent="No lo envié: "+m+". Reescribilo sin datos de personas (por ejemplo «una nena de 6 años»)."; res.hidden=true; return; }
-    btn.disabled=true; btn.textContent="Consultando… (puede tardar hasta 1 minuto)"; cancel.hidden=false; res.hidden=false; res.textContent="Consultando a Gemini…";
-    try{ const op={}; const a=await preguntarIA(t,op); res.textContent=(op.aviso?"("+op.aviso+")\n\n":"")+a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); res.append(el("div",{class:"small muted",style:"margin-top:10px"},"✨ Respuesta de IA. Puede equivocarse: confirmá en el Manual de Vacunación 2025.")); }
+    btn.disabled=true; cancel.hidden=false; res.hidden=false; res.textContent="Consultando a Gemini…"; const t0=Date.now(); let modTxt=""; const pint=()=>{ btn.textContent="Consultando"+(modTxt?" ("+modTxt+")":"")+"… "+Math.round((Date.now()-t0)/1000)+" s"; }; pint(); const reloj=setInterval(pint,1000);
+    try{ const op={estado:(m,w)=>{ modTxt=m+(w?", con web":""); pint(); },progreso:tx=>{ res.textContent=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); }}; const a=await preguntarIA(t,op); res.textContent=(op.aviso?"("+op.aviso+")\n\n":"")+a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); res.append(el("div",{class:"small muted",style:"margin-top:10px"},"✨ Respuesta de IA. Puede equivocarse: confirmá en el Manual de Vacunación 2025.")); }
     catch(e){ res.textContent="⚠ "+((e&&e.message)||"Algo salió mal. Probá de nuevo."); }
-    finally{ btn.disabled=false; btn.textContent="Preguntar a Gemini"; cancel.hidden=true; } }},"Preguntar a Gemini");
+    finally{ clearInterval(reloj); btn.disabled=false; btn.textContent="Preguntar a Gemini"; cancel.hidden=true; } }},"Preguntar a Gemini");
   const cancel=el("button",{class:"btn ghost",type:"button",hidden:true,style:"min-height:48px",onclick:()=>{ if(GEM_AC){ GEM_AC.cancelado=true; GEM_AC.abort(); } }},"Cancelar consulta");
   cont.append(q,aviso,btn,cancel,res,el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>abrirAsistente()},"Volver al bot sin internet"));
   abrirOverlay("Consulta con IA (Gemini)",cont);
@@ -2889,7 +2899,7 @@ function consultaAnonima(p){
   if(!g.key){ c.append(el("button",{class:"btn",style:"min-height:48px",onclick:()=>{ cerrarOverlay(); setTab("datos"); setTimeout(()=>document.querySelector("#gem-card")?.scrollIntoView(),80); }},"Primero cargá una clave de IA")); abrirOverlay("Consulta sin identificar",c); return; }
   const btn=el("button",{class:"btn",style:"min-height:48px",onclick:async()=>{ const m=datosPersonales(area.value); aviso.hidden=!m; if(m){ aviso.textContent="No lo envié: "+m+". Sacalo del texto."; return; }
     btn.disabled=true; btn.textContent="Consultando… (puede tardar hasta 1 minuto y medio)"; cancel.hidden=false; res.hidden=false; res.textContent="Consultando a Gemini…";
-    try{ const op={max:1500,web:true}; const a=await preguntarIA("Datos de la persona (sin identificar):\n"+area.value+"\n\nPedido: 1) Según el Calendario Nacional de Argentina y las normas vigentes de Salta, ¿qué vacunas le faltan o están atrasadas y cuáles le corresponden ahora? 2) ¿Hay alguna circular, campaña o alerta vigente (2025-2026) que le aplique y no esté en el manual? 3) Si necesitás un dato más (por ejemplo un intervalo o una fecha) decí cuál. Respondé con una lista corta.",op);
+    try{ const op={max:1500,web:!!gemConfig().web}; const a=await preguntarIA("Datos de la persona (sin identificar):\n"+area.value+"\n\nPedido: 1) Según el Calendario Nacional de Argentina y las normas vigentes de Salta, ¿qué vacunas le faltan o están atrasadas y cuáles le corresponden ahora? 2) ¿Hay alguna circular, campaña o alerta vigente (2025-2026) que le aplique y no esté en el manual? 3) Si necesitás un dato más (por ejemplo un intervalo o una fecha) decí cuál. Respondé con una lista corta.",op);
       res.textContent=(op.aviso?"("+op.aviso+")\n\n":"")+a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); res.append(el("div",{class:"small muted",style:"margin-top:10px"},"✨ Respuesta de IA con búsqueda en la web. Puede equivocarse: confirmala con el manual y la historia clínica. La decisión es del equipo de salud.")); }
     catch(e){ res.textContent="⚠ "+((e&&e.message)||"Algo salió mal. Probá de nuevo."); } finally{ btn.disabled=false; btn.textContent="Enviar a Gemini"; cancel.hidden=true; } }},"Enviar a Gemini");
   const cancel=el("button",{class:"btn ghost",type:"button",hidden:true,style:"min-height:48px",onclick:()=>{ if(GEM_AC){ GEM_AC.cancelado=true; GEM_AC.abort(); } }},"Cancelar consulta");
