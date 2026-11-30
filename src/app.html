@@ -3426,7 +3426,7 @@ async function bibAbrir(f){
   if(/pdf$|^image\//.test(t.mime)){ const u=URL.createObjectURL(blob); const w=window.open(u,"_blank"); if(!w) guardarArchivo(t.nombre,blob); } else guardarArchivo(t.nombre,blob);
 }
 function bibTam(n){ return n>=1048576?(n/1048576).toFixed(1)+" MB":n>=1024?Math.round(n/1024)+" KB":(n||0)+" B"; }
-function abrirBiblioteca(){
+function abrirBibliotecaDrive(){
   const C=bibCfg(); let carpeta=C.raiz?C.raiz.id:null, q=""; const ruta=[];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const msg=el("div",{class:"note",hidden:true});
   const decir=t=>{ msg.hidden=!t; msg.textContent=t||""; };
@@ -3447,7 +3447,7 @@ function abrirBiblioteca(){
       L.length?el("div",{class:"list"},...L.map(fila)):el("div",{class:"note"},"No hay nada acá.")].filter(Boolean)); const cnt=c.querySelector("#bib-cnt"); if(cnt) cnt.textContent=Object.keys(C.off||{}).length+" en el celular"; }
   function pintar(){ const hay=!!(C.idx&&C.idx.length);
     c.replaceChildren(...[msg,
-      !C.clientId?el("div",{class:"card"},el("h3",{style:"margin:0 0 6px"},"Falta un paso para conectar Google Drive"),el("p",{class:"small muted"},"Hay que crear (una sola vez) un «ID de cliente» gratis en Google Cloud. Los pasos están en «Cómo configurarlo»."),el("button",{class:"btn",onclick:config},"Cómo configurarlo / pegar el ID")):null,
+      !C.clientId?el("div",{class:"card"},el("h3",{style:"margin:0 0 6px"},"Google Drive (avanzado)"),el("p",{class:"small muted"},"Necesita un ID de cliente de Google. Si no lo tenés, usá «Agregar archivos» en la Biblioteca."),el("button",{class:"btn",onclick:config},"Pegar el ID de cliente")):null,
       C.clientId?el("div",{class:"toolbar"},el("button",{class:"btn",onclick:conectar},hay?"🔄 Actualizar desde Drive":"🔗 Conectar con Google Drive"),hay?el("button",{class:"btn ghost",onclick:bajarTodo},"⬇ Bajar todo"):null,el("button",{class:"btn ghost sm",onclick:config},"⚙")):null,
       hay?el("div",{class:"small muted"},"Lista del "+fmt(C.fecha)+" · "+C.idx.filter(f=>f.m!==MIME_CARPETA).length+" archivos · ",el("span",{id:"bib-cnt"},Object.keys(C.off||{}).length+" en el celular")):null,
       hay?el("div",{class:"toolbar",style:"flex-wrap:nowrap"},mic):null, hay?zona:null,
@@ -3457,17 +3457,80 @@ function abrirBiblioteca(){
   function config(){
     const ci=el("input",{type:"text",value:C.clientId||"",placeholder:"Pegá acá el ID de cliente (termina en .apps.googleusercontent.com)"}); const li=el("input",{type:"text",value:"",placeholder:"(Opcional) enlace de la carpeta de Drive"});
     const f=el("form",{class:"form"},
-      el("ol",{class:"small",style:"padding-left:18px;margin:0"},
-        el("li",{},"Entrá a console.cloud.google.com con la cuenta del Centro y creá un proyecto («Vacunatorio»)."),
-        el("li",{},"Menú «APIs y servicios» → «Biblioteca» → buscá «Google Drive API» → Habilitar."),
-        el("li",{},"«Pantalla de consentimiento OAuth» → Externo → nombre «Vacunatorio» → en «Usuarios de prueba» agregá la cuenta del Centro."),
-        el("li",{},"«Credenciales» → Crear credenciales → «ID de cliente de OAuth» → tipo «Aplicación web»."),
-        el("li",{},"En «Orígenes autorizados de JavaScript» poné: https://vacunatorio05-bit.github.io"),
-        el("li",{},"Crear y copiar el «ID de cliente»; pegalo abajo.")),
+      el("p",{class:"small muted",style:"margin:0"},"Opción avanzada: solo para quien ya tenga un ID de cliente de Google. No hace falta para usar la Biblioteca."),
       el("label",{},"ID de cliente",ci),el("label",{},"Enlace de la carpeta (solo si no la encuentra sola)",li),
       el("div",{class:"toolbar"},el("button",{class:"btn",type:"submit"},"Guardar"),C.clientId?el("button",{class:"btn ghost",type:"button",onclick:()=>{ BIB.tok=null; delete C.clientId; save(); cerrarSheet(); pintar(); }},"Quitar"):null));
     f.addEventListener("submit",e=>{ e.preventDefault(); const v=ci.value.trim(); if(v&&!/\.apps\.googleusercontent\.com$/.test(v)){ toast("Ese ID no parece correcto"); return; } C.clientId=v; const id=bibIdDeLink(li.value); if(li.value.trim()&&!id){ toast("No entendí el enlace de la carpeta"); return; } if(id){ C.raiz={id,name:"Vacunatorio Tres Cerritos"}; C.idx=[]; carpeta=id; } save(); cerrarSheet(); pintar(); toast("Guardado"); });
     abrirSheet("Conectar Google Drive",f); }
+  pintar(); abrirOverlay("Biblioteca · Drive",c);
+}
+
+/* ===================== BIBLIOTECA LOCAL: archivos y ZIP, cifrados en el celular ===================== */
+const MIME_EXT={pdf:"application/pdf",jpg:"image/jpeg",jpeg:"image/jpeg",png:"image/png",webp:"image/webp",gif:"image/gif",txt:"text/plain",csv:"text/csv",xlsx:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",xls:"application/vnd.ms-excel",docx:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",doc:"application/msword",pptx:"application/vnd.openxmlformats-officedocument.presentationml.presentation",kml:"application/vnd.google-earth.kml+xml",json:"application/json",rar:"application/vnd.rar"};
+const mimeDeNombre=n=>MIME_EXT[(n.split(".").pop()||"").toLowerCase()]||"application/octet-stream";
+const rd16=(d,o)=>d[o]|d[o+1]<<8, rd32=(d,o)=>(d[o]|d[o+1]<<8|d[o+2]<<16|d[o+3]<<24)>>>0;
+function nombreZip(b,utf8){ let t=new TextDecoder("utf-8").decode(b); if(!utf8&&t.includes("�")) t=new TextDecoder("latin1").decode(b); return t; }
+async function descomprimirRaw(datos){ const ds=new DecompressionStream("deflate-raw"); const w=ds.writable.getWriter(); w.write(datos); w.close(); return new Uint8Array(await new Response(ds.readable).arrayBuffer()); }
+async function leerZip(file,alArchivo){
+  const buf=new Uint8Array(await file.arrayBuffer()); let e=-1; for(let i=buf.length-22;i>=Math.max(0,buf.length-65600);i--){ if(rd32(buf,i)===0x06054b50){ e=i; break; } }
+  if(e<0) throw new Error("No parece un ZIP válido."); const n=rd16(buf,e+10); let o=rd32(buf,e+16); if(n===0xFFFF||o===0xFFFFFFFF) throw new Error("ZIP demasiado grande (formato ZIP64). Dividilo en partes.");
+  const ents=[]; for(let k=0;k<n;k++){ if(rd32(buf,o)!==0x02014b50) throw new Error("ZIP dañado."); const fl=rd16(buf,o+8),met=rd16(buf,o+10),cs=rd32(buf,o+20),us=rd32(buf,o+24),nl=rd16(buf,o+28),el_=rd16(buf,o+30),cl=rd16(buf,o+32),lo=rd32(buf,o+42); const nom=nombreZip(buf.subarray(o+46,o+46+nl),!!(fl&2048)); ents.push({nom,met,cs,us,lo,enc:fl&1}); o+=46+nl+el_+cl; }
+  let hechos=0,omit=0; const lista=ents.filter(x=>!x.nom.endsWith("/")&&!/(^|\/)(__MACOSX\/|\.DS_Store$|Thumbs\.db$)/.test(x.nom));
+  for(const x of lista){ try{ if(x.enc||x.us>BIB_MAX||(x.met!==0&&x.met!==8)){ omit++; continue; } const l=x.lo; const dat=buf.subarray(l+30+rd16(buf,l+26)+rd16(buf,l+28),l+30+rd16(buf,l+26)+rd16(buf,l+28)+x.cs); const out=x.met===0?dat:await descomprimirRaw(dat); await alArchivo(x.nom,new Blob([out],{type:mimeDeNombre(x.nom)}),hechos+1,lista.length); hechos++; }catch(err){ omit++; } }
+  return {hechos,omit};
+}
+async function bibLocalGuardar(ruta,blob,fecha){ const C=bibCfg(); C.loc=C.loc||[]; const partes=ruta.replace(/\\/g,"/").split("/").filter(Boolean); const nombre=partes.pop(); const p=partes.join("/");
+  if(blob.size>BIB_MAX) throw new Error("«"+nombre+"» pesa más de 60 MB."); const ex=C.loc.find(f=>f.n===nombre&&f.p===p); const id=ex?ex.id:uid(); const d=await leerComoDataURL(blob); await ADJ.put("bl_"+id,d);
+  const reg={id,n:nombre,p,s:blob.size,m:mimeDeNombre(nombre),f:fecha||iso(new Date())}; if(ex) Object.assign(ex,reg); else C.loc.push(reg); return reg; }
+async function bibLocalAbrir(f){ let d=null; try{ d=await ADJ.get("bl_"+f.id); }catch(e){} if(!d){ toast("No se encontró el archivo en este celular"); return; } let blob=dataURLaBlob(d); if(f.m&&blob.type!==f.m) blob=new Blob([blob],{type:f.m});
+  if(/pdf$|^image\/|^text\//.test(f.m)){ const u=URL.createObjectURL(blob); const w=window.open(u,"_blank"); if(!w) guardarArchivo(f.n,blob); } else guardarArchivo(f.n,blob); }
+
+const bibWeb=()=>{ const C=bibCfg(); return C.web||(C.web={}); };
+async function bibWebLlamar(par){ const W=bibWeb(); if(!W.url||!W.clave) throw new Error("Falta pegar la dirección y la clave del Drive del Centro."); if(navigator.onLine===false) throw new Error("Sin internet.");
+  const u=W.url+(W.url.includes("?")?"&":"?")+new URLSearchParams(Object.assign({k:W.clave},par)).toString(); let r; try{ r=await fetch(u); }catch(e){ throw new Error("No se pudo conectar. Revisá la dirección pegada."); }
+  let j; try{ j=await r.json(); }catch(e){ throw new Error("La dirección no responde como corresponde (¿se publicó como «Cualquier persona»?)."); }
+  if(!j.ok) throw new Error(j.error==="clave"?"La clave no coincide con la del script.":j.error==="carpeta"?"No se encontró la carpeta «Vacunatorio Tres Cerritos» en ese Drive.":j.error==="grande"?"El archivo es muy grande (más de 25 MB).":"Error: "+j.error); return j; }
+function b64ABlob(b64,mime){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:mime||"application/octet-stream"}); }
+async function bibWebSincronizar(){ const j=await bibWebLlamar({a:"lista"}); const C=bibCfg(); C.nube=(j.archivos||[]).map(x=>({id:x.id,n:x.n,p:x.p||"",m:x.m,s:x.s||0,f:x.f||""})); C.nubeFecha=iso(new Date()); save(); return C.nube.length; }
+async function bibWebBajar(x){ const C=bibCfg(); const j=await bibWebLlamar({a:"archivo",id:x.id}); const blob=b64ABlob(j.b64,j.mime); const reg=await bibLocalGuardar((x.p?x.p+"/":"")+j.nombre,blob,x.f); reg.src=x.id; reg.mod=x.f; return reg; }
+function abrirBiblioteca(){
+  const C=bibCfg(); C.loc=C.loc||[]; let ruta="", q="";
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const msg=el("div",{class:"note",hidden:true}); const decir=t=>{ msg.hidden=!t; msg.textContent=t||""; };
+  const mic=el("input",{type:"search",placeholder:"Buscar por nombre…",style:"flex:1;min-height:46px"}); mic.addEventListener("input",()=>{ q=mic.value; lista(); });
+  const zona=el("div",{}), cabeza=el("div",{});
+  async function agregar(files){ files=[...files]; if(!files.length) return; let ok=0,mal=0,omit=0;
+    for(const f of files){ try{
+      if(/\.zip$/i.test(f.name)){ const r=await leerZip(f,async(nom,blob,i,t)=>{ decir("Descomprimiendo "+f.name+": "+i+" de "+t); await bibLocalGuardar((ruta?ruta+"/":"")+nom,blob,iso(new Date(f.lastModified||Date.now()))); }); ok+=r.hechos; omit+=r.omit; }
+      else { decir("Guardando "+f.name+"…"); await bibLocalGuardar((ruta?ruta+"/":"")+(f.webkitRelativePath||f.name),f,iso(new Date(f.lastModified||Date.now()))); ok++; }
+    }catch(e){ mal++; decir(e.message); } }
+    save(); decir(""); toast(ok+" archivos guardados"+(mal||omit?" · "+(mal+omit)+" no se pudieron (cifrados, muy grandes o dañados)":"")); pintar(); }
+  const sel=(attrs,txt,cls)=>el("label",{class:"btn "+(cls||"")},txt,el("input",Object.assign({type:"file",hidden:true,onchange:e=>{ const fs=e.target.files; agregar(fs).then(()=>{ e.target.value=""; }); }},attrs)));
+  function fila(f){ if(f.nube) return el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},(q.trim()&&f.p?"📁 "+f.p+" · ":"")+bibTam(f.s)+" · "+fmt(f.f)+" · ☁ en el Drive del Centro"),el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn sm",onclick:async()=>{ try{ decir("Bajando "+f.n+"…"); const r=await bibWebBajar(f); save(); decir(""); pintar(); bibLocalAbrir(r); }catch(e){ decir(e.message); } }},"Abrir y guardar"))));
+    return el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},(q.trim()&&f.p?"📁 "+f.p+" · ":"")+bibTam(f.s)+" · "+fmt(f.f)+(f.src?" · ✅ en el celular":"")),
+      el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn sm",onclick:()=>bibLocalAbrir(f)},"Abrir"),
+        el("button",{class:"btn ghost sm",onclick:async ev=>{ if(!ev.target.dataset.s){ ev.target.dataset.s="1"; ev.target.textContent="Tocá de nuevo para borrar"; return; } try{ await ADJ.del("bl_"+f.id); }catch(e){} C.loc=C.loc.filter(x=>x!==f); save(); pintar(); }},"Borrar")))); }
+  const todos=()=>{ const loc=C.loc; return loc.concat((C.nube||[]).filter(x=>!loc.some(f=>(f.src===x.id)||(f.n===x.n&&f.p===x.p))).map(x=>Object.assign({},x,{nube:true}))); };
+  function lista(){ const I=todos(); let L,carp=[];
+    if(q.trim()){ const t=norm(q); L=I.filter(f=>norm(f.n+" "+f.p).includes(t)).slice(0,100); }
+    else { L=I.filter(f=>f.p===ruta).sort((a,b)=>a.n.localeCompare(b.n,"es",{numeric:true})); const pre=ruta?ruta+"/":""; carp=[...new Set(I.filter(f=>f.p.startsWith(pre)&&f.p!==ruta).map(f=>f.p.slice(pre.length).split("/")[0]))].sort((a,b)=>a.localeCompare(b,"es",{numeric:true})); }
+    zona.replaceChildren(...[
+      !q.trim()&&ruta?el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ ruta=ruta.split("/").slice(0,-1).join("/"); lista(); }},"← Subir ("+ruta+")"):null,
+      q.trim()?el("div",{class:"small muted"},L.length+" resultados"):null,
+      (carp.length||L.length)?el("div",{class:"list"},...carp.map(n=>el("button",{class:"row",type:"button",onclick:()=>{ ruta=(ruta?ruta+"/":"")+n; lista(); }},el("span",{class:"qa-ic",style:"background:#f29a1f"},"📁"),el("div",{class:"main"},el("div",{class:"name"},n)),el("span",{class:"muted"},"›"))),...L.map(fila)):el("div",{class:"note"},"No hay nada acá.")].filter(Boolean)); }
+  async function sincronizar(bajar){ try{ decir("Consultando el Drive del Centro…"); const n=await bibWebSincronizar(); if(bajar){ const falta=C.nube.filter(x=>{ const l=C.loc.find(f=>f.src===x.id||(f.n===x.n&&f.p===x.p)); return !l||(l.src&&l.mod!==x.f); }); let ok=0,mal=0; for(const x of falta){ decir("Bajando "+(ok+mal+1)+" de "+falta.length+": "+x.n); try{ const old=C.loc.find(f=>f.src===x.id); await bibWebBajar(x); ok++; }catch(e){ mal++; if(/clave|conectar|Sin internet/.test(e.message)){ decir(e.message); break; } } } save(); decir(""); toast(ok+" archivos bajados"+(mal?" · "+mal+" no se pudieron":"")); } else { decir(""); toast(n+" archivos en el Drive del Centro"); } pintar(); }catch(e){ decir(e.message); } }
+  function configWeb(){ const W=bibWeb(); const ui=el("input",{type:"text",value:W.url||"",placeholder:"Dirección del script (https://script.google.com/macros/s/…/exec)"}); const ci=el("input",{type:"text",value:W.clave||"",placeholder:"La clave que pusiste en el script"});
+    const f=el("form",{class:"form"},el("label",{},"Dirección (URL de la aplicación web)",ui),el("label",{},"Clave",ci),el("div",{class:"toolbar"},el("button",{class:"btn",type:"submit"},"Guardar y conectar"),W.url?el("button",{class:"btn ghost",type:"button",onclick:()=>{ C.web={}; C.nube=[]; save(); cerrarSheet(); pintar(); }},"Quitar"):null));
+    f.addEventListener("submit",e=>{ e.preventDefault(); const u=ui.value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)){ toast("La dirección tiene que empezar con https://script.google.com/"); return; } if(ci.value.trim().length<8){ toast("La clave es muy corta"); return; } C.web={url:u,clave:ci.value.trim()}; save(); cerrarSheet(); sincronizar(false); }); abrirSheet("Drive del Centro",f); }
+  function pintar(){ const hay=C.loc.length+(C.nube||[]).length; const W=C.web&&C.web.url;
+    c.replaceChildren(...[msg,
+      el("div",{class:"toolbar"},W?el("button",{class:"btn",onclick:()=>sincronizar(false)},"☁ Actualizar lista"):null,W?el("button",{class:"btn ghost",onclick:()=>sincronizar(true)},"⬇ Bajar todo"):null,el("button",{class:"btn "+(W?"ghost sm":""),onclick:configWeb},W?"⚙":"☁ Conectar Drive del Centro")),
+      el("div",{class:"toolbar"},sel({multiple:true},"➕ Agregar archivos"),sel({accept:".zip,application/zip,application/x-zip-compressed"},"📦 Agregar ZIP","ghost"),sel({multiple:true,webkitdirectory:true},"📁 Carpeta","ghost")),
+      el("p",{class:"small muted",style:"margin:0"},"Tip: en el selector de archivos del celular podés elegir «Drive» y traer los archivos de tu carpeta. Un ZIP se abre solo y conserva las carpetas."+(ruta?" Se agregan dentro de «"+ruta+"».":"")),
+      hay?el("div",{class:"small muted"},C.loc.length+" en el celular ("+bibTam(C.loc.reduce((a,f)=>a+f.s,0))+", cifrados)"+(C.nubeFecha?" · lista del Drive: "+fmt(C.nubeFecha):"")):null,
+      hay?el("div",{class:"toolbar",style:"flex-wrap:nowrap"},mic):null, hay?zona:el("div",{class:"note"},"Todavía no hay archivos. Conectá el Drive del Centro o tocá «Agregar archivos» / «Agregar ZIP»."),
+      el("button",{class:"btn ghost sm",style:"align-self:flex-start",onclick:abrirBibliotecaDrive},"Avanzado: Google Drive (con ID de cliente)"),
+      el("p",{class:"small muted"},"🔒 Los archivos quedan cifrados en este celular, funcionan sin internet y no se suben a ningún lado.")].filter(Boolean));
+    if(hay) lista(); }
   pintar(); abrirOverlay("Biblioteca",c);
 }
 function vMas(v){
