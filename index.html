@@ -335,6 +335,16 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 }
 @media (max-width:430px){.net.on b{display:none}.net.on{padding:8px}header h1{font-size:.95rem!important}}
 @media (prefers-reduced-motion:reduce){.sheet,.sheet-panel{animation:none}}
+
+/* BOTONES PAISAJE */
+.pais{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:12px 0}
+.pais.dos{grid-template-columns:repeat(2,1fr)}
+.pais-b{position:relative;overflow:hidden;border:0;border-radius:20px;min-height:104px;padding:0;font:inherit;color:#fff;cursor:pointer;box-shadow:0 3px 10px rgba(15,92,110,.25);display:flex;flex-direction:column;align-items:center;justify-content:space-between;text-decoration:none;background:#2f8fd8 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='xMidYMax slice'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0' stop-color='%231f6fcf'/%3E%3Cstop offset='1' stop-color='%23a9defa'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='100' height='100' fill='url(%23g)'/%3E%3Ccircle cx='80' cy='24' r='9' fill='%23ffe69a'/%3E%3Cpath d='M0 70L22 44l16 18 18-26 24 34 20-12v52H0z' fill='%236da6d8'/%3E%3Cpath d='M0 80c20-12 40-10 58-2 18 8 30 4 42-4v26H0z' fill='%2340a863'/%3E%3Cpath d='M0 90c24-8 46-6 100 0v10H0z' fill='%232c8a4c'/%3E%3C/svg%3E") center/cover no-repeat}
+.pais-b:active{transform:scale(.97)}
+.pais-b svg{width:38px;height:38px;margin-top:12px;stroke:#fff;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 1px 2px rgba(0,40,80,.45))}
+.pais-b span{width:100%;padding:5px 4px 7px;font-size:.74rem;font-weight:800;text-align:center;line-height:1.1;background:linear-gradient(0deg,rgba(10,60,50,.55),rgba(10,60,50,0));text-shadow:0 1px 2px rgba(0,0,0,.5)}
+.pais.dos .pais-b{min-height:112px}
+@media (max-width:340px){.pais{grid-template-columns:repeat(2,1fr)}}
 </style>
 
 <header>
@@ -873,16 +883,23 @@ function vPendientes(v){
   const tile=(k,bg,t,fn)=>el("button",{class:"tile",onclick:fn},ico(k,bg),t);
   const tileA=(k,bg,t,u)=>el("a",{class:"tile",href:u,target:"_blank",rel:"noopener noreferrer"},ico(k,bg),t);
   const camIn=el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; const a=await guardarAdjunto(f,"","","Foto desde el inicio"); if(a){ ESC.vista="planillas"; setTab("escuelas"); toast("Foto guardada en Planillas"); } }});
+  v.append(el("div",{class:"pais"},
+    tilePais("vac","Aplicar vacuna",()=>flujoRegistro()),
+    tilePais("pac","Pacientes",()=>setTab("pacientes")),
+    tilePais("reg","Registros",()=>{ setTab("datos"); setTimeout(()=>document.querySelector("#reg-dia")?.scrollIntoView(),50); }),
+    tilePais("stock","Stock",abrirStock),
+    tilePais("inf","Informes",abrirInforme),
+    tilePais("rep","Reportes",exportarTodo),
+    tilePais("cfg","Configuración",()=>setTab("datos")),
+    tilePais("seg","Seguridad",()=>irADatos("Seguridad y usuarios")),
+    tilePais("esc","Escuelas",()=>setTab("escuelas"))));
   v.append(el("div",{class:"tiles"},
-    tile("vac","linear-gradient(135deg,#0b5fc4,#0a4fa8)","Registrar vacuna",()=>flujoRegistro()),
     tile("per","linear-gradient(135deg,#7a3fd1,#5b2bb0)","Nuevo paciente",()=>editarPaciente(null)),
     tile("xls","linear-gradient(135deg,#7a3fd1,#4b2a9c)","Cargar desde foto",()=>dialogoCargaArchivo()),
     tile("esc","linear-gradient(135deg,#0e9f8f,#0b7a6e)","Alumno",()=>formAlumno(null)),
     tile("map","linear-gradient(135deg,#e0532c,#bf3b18)","Visita",()=>nuevaVisita(null)),
     tile("cam","linear-gradient(135deg,#2a7bd6,#1a5fae)","Cámara",()=>camIn.click()),
-    tile("xls","linear-gradient(135deg,#8a5a2b,#6b4420)","Registro del día",()=>{ setTab("datos"); setTimeout(()=>document.querySelector("#reg-dia")?.scrollIntoView(),50); }),
     tile("vac","linear-gradient(135deg,#5b4bb5,#43368f)","Consultas",()=>abrirAsistente()),
-    tile("xls","linear-gradient(135deg,#1fa356,#0e7a37)","Exportar Excel",exportarTodo),
     tileA("ext","linear-gradient(135deg,#334a66,#1d2f45)","SISA NomiVac",ENLACES_FIJOS[0][1]),
     tileA("ext","linear-gradient(135deg,#0b8fb0,#086f8a)","Acuario",ENLACES_FIJOS[1][1]),camIn));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
@@ -3473,19 +3490,22 @@ function consultaAnonima(p){
 /* ===================== REDISEÑO: vistas "Más", estado de red, alertas de Gerónimo, bottom sheet, tablas como tarjetas ===================== */
 function alternarTema(){ if(!VAULT.dk) return; const o=["auto","light","dark"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%3]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro"})[S.ajustes.tema]); }
 function irADatos(titulo){ setTab("datos"); setTimeout(()=>{ const h=[...document.querySelectorAll("#view h3")].find(x=>x.textContent===titulo); if(h) h.scrollIntoView({block:"start"}); },60); }
+
+const ICP={vac:'<path d="M14 4l6 6M17 7l-9 9-3 1 1-3 9-9M10 10l4 4M4 20l2-2"/>',pac:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-4 3.5-6 6.5-6s5.7 2 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.5.2 4 2 4.5 5"/>',reg:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 12h7M8.5 16h7"/>',stock:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/>',inf:'<path d="M5 20V11M12 20V4M19 20v-7"/>',rep:'<path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/>',cfg:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',seg:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',esc:'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/>',res:'<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 14h8v7H8z"/>',nor:'<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>',gui:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',luna:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',blq:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'};
+function tilePais(k,t,fn){ const b=el("button",{class:"pais-b",type:"button",onclick:fn}); b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+ICP[k]+'</svg>'; b.append(el("span",{},t)); return b; }
 function vMas(v){
   v.append(el("h2",{},"Más"));
   const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
-  v.append(el("div",{class:"list"},
-    it("🏫","Escuelas","Campaña escolar, alumnos, docentes y planillas",()=>setTab("escuelas")),
-    it("📅","Esquema","Calendario de vacunas por edad",()=>setTab("calendario")),
-    it("🧮","Calculadora de esquema","Qué está atrasado según lo que ya recibió",calculadoraEsquema),
-    it("💾","Respaldos","Copia cifrada, restaurar y unir copias",()=>irADatos("Copia de seguridad")),
-    it("🔐","Seguridad","PIN, huella, invitados y clave de recuperación",()=>irADatos("Seguridad y usuarios")),
-    it("📚","Normativas y circulares","Manual 2025 y circulares 2026",()=>abrirNormas()),
-    it("📖","Guía de vacunas","Fichas de cada vacuna",()=>abrirGuia()),
-    it("◐","Modo claro / oscuro","Cambia el aspecto de la app",alternarTema),
-    it("🔒","Bloquear ahora","Vuelve a pedir el PIN o la huella",()=>bloquear())));
+  v.append(el("div",{class:"pais dos"},
+    tilePais("esc","Escuelas",()=>setTab("escuelas")),
+    tilePais("cal","Esquema",()=>setTab("calendario")),
+    tilePais("calc","Calculadora",calculadoraEsquema),
+    tilePais("res","Respaldos",()=>irADatos("Copia de seguridad")),
+    tilePais("seg","Seguridad",()=>irADatos("Seguridad y usuarios")),
+    tilePais("nor","Normativas",()=>abrirNormas()),
+    tilePais("gui","Guía de vacunas",()=>abrirGuia()),
+    tilePais("blq","Bloquear ahora",()=>bloquear())));
+  v.append(el("div",{class:"list"},it("◐","Modo claro / oscuro","Cambia el aspecto de la app",alternarTema)));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
@@ -4369,7 +4389,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="38efb7e1b9";
+window.APP_VER="c9b3eadc64";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
