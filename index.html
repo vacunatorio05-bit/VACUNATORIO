@@ -737,6 +737,7 @@ function abrirPaciente(id){
   cuerpo.append(el("div",{class:"toolbar"},
     el("button",{class:"btn ghost",onclick:()=>editarPaciente(p.id)},"Editar datos"),
     el("button",{class:"btn ghost",onclick:()=>nuevaVisita(null,p)},"Registrar visita"),
+    el("button",{class:"btn ghost",onclick:()=>guiaPacienteSisa(p)},"👤 Datos para NomiVac"),
     (()=>{ const pe=(p.historial||[]).filter(h=>(!h.pasado||!h.pasadoAcu)&&!(h.obs||"").startsWith("Importado")).sort((x,y)=>x.fecha<y.fecha?1:-1)[0]; return pe?el("button",{class:"btn",style:"min-height:48px",onclick:()=>guiaCarga(p,pe.fecha,pe.pasado?"acu":"sisa")},"📋 Cargar en NomiVac / Acuario"):null; })(),
     el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>revisionPaciente(p)},"🔎 Revisar y cruzar datos"),
     el("button",{class:"btn ghost",onclick:()=>carnetPDF(p)},"📄 Carnet de vacunación (PDF)"),
@@ -1585,6 +1586,7 @@ function guiaCarga(p,fecha,sistema){ sistema=sistema||"sisa";
   if(sistema==="sisa"){
     c.append(el("div",{class:"note"},el("b",{},"Pasos en NomiVac: "),"① entrá a SISA con tu usuario (botón de abajo) → Registros → Registro Federal de Vacunación Nominalizado → «+ Agregar». ② Pegá el DNI en «Número de documento» y «Buscar». ③ Tocá la flecha verde del ciudadano → pestaña «Aplicación de vacuna». ④ Completá cada campo con lo de abajo, en este orden."));
     c.append(el("a",{class:"btn ghost",href:ENLACES_FIJOS[0][1],target:"_blank",rel:"noopener"},"Abrir SISA / NomiVac ↗"));
+    c.append(el("button",{class:"btn ghost sm",onclick:()=>guiaPacienteSisa(p)},"👤 Datos del paciente para crear o corregir su ficha"));
     c.append(el("div",{class:"card"},el("b",{},"Paso ②: buscar al ciudadano"),filaCopiar("Número de documento",p.dni||""),filaCopiar("Apellido y nombre (para controlar)",[(p.apellido||"").toUpperCase(),(p.nombre||"").toUpperCase()].filter(Boolean).join(" ")),filaCopiar("Fecha de nacimiento (para controlar)",p.nac?fechaGuion(p.nac):"")));
     grupo.forEach((h,i)=>{ const r=regla(h.dosis)||{id:h.dosis,vac:h.dosis,dosis:""}; const lt=(S.lotes||[]).find(l=>l.lote===h.lote&&l.vacuna===vacDe(h.dosis));
       c.append(el("div",{class:"card"},el("div",{class:"toolbar",style:"justify-content:space-between"},el("b",{},"Paso ④ · Vacuna "+(i+1)+" de "+grupo.length+": "+nombreSisa(r,p,h.fecha)),el("span",{class:"chip "+(h.pasado?"ok":"warn")},h.pasado?"Ya cargada":"Falta")),
@@ -1607,6 +1609,32 @@ function guiaCarga(p,fecha,sistema){ sistema=sistema||"sisa";
   c.append(el("p",{class:"small muted"},"Lo que cargás en la app también hay que cargarlo en NomiVac (es el registro legal). Esta pantalla solo te muestra los datos para copiar: no entra a SISA ni a Acuario por vos."));
   abrirOverlay("Cargar en "+(sistema==="sisa"?"NomiVac":"Acuario"),c);
 }
+/* ===== Visita domiciliaria en Acuario y datos del paciente para NomiVac (datos para copiar, en el orden de cada pantalla) ===== */
+function guiaVisitaAcuario(v){
+  const t=tipoInfo(v.tipo), r=resInfo(v.resultado);
+  const sug=v.tipo==="riesgo"?"Visita Flia. Riesgo":(v.tipo==="vacunacion"?"Cobertura Ext.":"Busqueda Activa");
+  const txt=["Visita del "+fmt(v.fecha)+(v.hora?" "+v.hora:""),"Resultado: "+r[1],v.direccion?"Domicilio: "+v.direccion:"",v.personas?"Personas: "+v.personas:"",v.vacunas?"Vacunas: "+v.vacunas:"",v.detalle&&v.tipo!=="vacunacion"?"Tipo: "+t[3]:"",v.obs?"Obs.: "+v.obs:""].filter(Boolean).join(". ");
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  c.append(el("div",{class:"note"},el("b",{},"Pasos en Acuario: "),"① entrá a Acuario con tu usuario (botón de abajo) y abrí al paciente por DNI. ② Tildá «Visita Domiciliaria». ③ Elegí una opción (Visita Flia. Riesgo, Búsqueda Activa o Cobertura Ext.). ④ Pegá el texto en «Datos Comunidad Médica» y guardá."));
+  c.append(el("a",{class:"btn ghost",href:ENLACES_FIJOS[1][1],target:"_blank",rel:"noopener"},"Abrir Acuario ↗"));
+  c.append(el("div",{class:"card"},el("div",{class:"toolbar",style:"justify-content:space-between"},el("b",{},"Visita del "+fmt(v.fecha)),el("span",{class:"chip "+(v.pasadoAcu?"ok":"warn")},v.pasadoAcu?"Ya cargada":"Falta")),
+    filaCopiar("Documento de la persona",v.dni||"","Si la visita es a una familia, usá el DNI de quien figure en Acuario"),
+    filaCopiar("Opción a elegir",sug,"Sugerida según el tipo de visita: elegí la que corresponda"),
+    filaCopiar("Datos Comunidad Médica (texto)",txt),
+    v.pasadoAcu?null:el("button",{class:"btn sm",onclick:()=>{ v.pasadoAcu=iso(hoy); save(); guiaVisitaAcuario(v); toast("Marcada como cargada en Acuario"); }},"✓ Ya la cargué en Acuario")));
+  c.append(el("p",{class:"small muted"},"Esta pantalla solo te muestra los datos para copiar: no entra a Acuario por vos."));
+  abrirOverlay("Visita para Acuario",c); }
+function guiaPacienteSisa(p){
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  c.append(el("div",{class:"note"},el("b",{},"Si el DNI no aparece en NomiVac: "),"en «Alta de prestación» buscá por «Número de documento». Si no lo encuentra, tocá «Crear nueva ficha de ciudadano». Si lo encuentra pero hay datos para corregir, entrá a la ficha (flecha verde) y modificá. Copiá los datos de acá, en este orden."));
+  c.append(el("a",{class:"btn ghost",href:ENLACES_FIJOS[0][1],target:"_blank",rel:"noopener"},"Abrir SISA / NomiVac ↗"));
+  c.append(el("div",{class:"card"},el("b",{},"Datos personales"),
+    filaCopiar("Nombre",(p.nombre||"").toUpperCase()),filaCopiar("Apellido",(p.apellido||"").toUpperCase()),filaCopiar("Documento (número)",p.dni||"","Tipo: "+(p.tipodoc||"DNI")),
+    filaCopiar("Sexo legal",p.sexo||"","M, F o X"),filaCopiar("Fecha de nacimiento (DD-MM-AAAA)",p.nac?fechaGuion(p.nac):"")));
+  c.append(el("div",{class:"card"},el("b",{},"Información de contacto personal"),filaCopiar("Teléfono celular",p.telefono||"","Con código de área, sin el 15")));
+  c.append(el("div",{class:"card"},el("b",{},"Domicilio"),filaCopiar("Domicilio",[p.domicilio,p.barrio&&!String(p.domicilio||"").toLowerCase().includes(String(p.barrio).toLowerCase())?"B° "+p.barrio:""].filter(Boolean).join(" · "),"Provincia: Salta · Localidad: la que corresponda")));
+  c.append(el("p",{class:"small muted"},"Solo van los datos más importantes. Esta pantalla no entra a SISA por vos."));
+  abrirOverlay("Datos del paciente para NomiVac",c); }
 function nombreSisa(rule,p,fecha){ const x=GR_DE[rule.id]; if(!x) return rule.vac;
   if(x.g[0]==="Antigripal"){ const m=p&&p.nac?edadMeses(p.nac,parseISO(fecha||iso(hoy))):null; if(m!=null&&m<36) return "Antigripal Trivalente Pediátrica"; if(m!=null&&m>=780) return "Antigripal Adyuvantada"; return "Antigripal Trivalente Adultos"; }
   return x.g[0]; }
@@ -2587,6 +2615,7 @@ function nuevaVisita(x, paciente){
       el("button",{class:"btn ghost",type:"button",onclick:()=>{ const p=pacSel(); if(!p){ toast("Elegí primero el paciente del padrón (o cargalo en Pacientes)"); pacIn.focus(); return; } guardarVis();
         vacunarVarias(p,{lugar:"Visita domiciliaria",volver:()=>nuevaVisita(vis),alGuardar:nombres=>{ vis.vacunas=[vis.vacunas,...nombres].filter(Boolean).join(", "); vis.resultado="vacunado"; if(!vis.personas.includes(nombreCompleto(p))) vis.personas=[vis.personas,nombreCompleto(p)].filter(Boolean).join("; "); save(); nuevaVisita(vis); }}); }},"💉 Vacunar en la visita"),
       el("button",{class:"btn ghost",type:"button",onclick:()=>{ leerForm(); constanciaVisitaPDF(vis); }},"📄 Constancia de visita (PDF)"),
+      x?el("button",{class:"btn",type:"button",onclick:()=>guiaVisitaAcuario(x)},"📋 Cargar en Acuario"):null,
       x?el("button",{class:"btn danger",type:"button",onclick:()=>{ S.visitas=S.visitas.filter(y=>y.id!==x.id); save(); cerrarOverlay(); toast("Visita borrada"); }},"Borrar"):null,
       vis.lat!=null&&x?el("a",{class:"btn ghost",href:"https://www.google.com/maps/dir/?api=1&destination="+vis.lat+","+vis.lng,target:"_blank",rel:"noopener"},"Cómo llegar"):null));
   form.addEventListener("submit",e=>{ e.preventDefault(); guardarVis();
@@ -2981,10 +3010,11 @@ function pedirPinAdmin(accion,titulo){ if(!S.pinHash||Date.now()<PIN_OK_HASTA){ 
   abrirOverlay(titulo||"Confirmá con tu PIN",el("div",{class:"card"},el("p",{},"Por seguridad, para esta acción tenés que poner de nuevo tu PIN de administrador."),inp,msg,el("div",{class:"toolbar"},el("button",{class:"btn",onclick:ok},"Confirmar"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cancelar")))); setTimeout(()=>inp.focus(),50); }
 function soloAdmin(que){ if(esAdmin()) return true; toast("Solo el administrador puede "+(que||"hacer eso")); return false; }
 // El invitado solo puede AGREGAR: pacientes nuevos, vacunas nuevas, visitas nuevas. Lo que ya estaba cargado al entrar no se puede borrar ni cambiar.
+const vKey=x=>{ const o=Object.assign({},x); delete o.pasadoAcu; return JSON.stringify(o); };
 const hKey=x=>{ const o=Object.assign({},x); delete o.pasado; delete o.pasadoAcu; return JSON.stringify(o); };
 function snapInvitado(){ const b={pa:new Map(),vi:new Map(),lotes:JSON.stringify(S.lotes||[]),aj:{},adj:new Set((S.adjuntos||[]).map(a=>a&&a.id)),pin:S.pinHash};
   S.pacientes.forEach(p=>{ const r=JSON.parse(JSON.stringify(p)); const h=new Set((p.historial||[]).map(hKey)); delete r.historial; delete r.aplicadas; b.pa.set(p.id,{r,s:JSON.stringify(r),h}); });
-  (S.visitas||[]).forEach(v=>b.vi.set(v.id,JSON.stringify(v)));
+  (S.visitas||[]).forEach(v=>b.vi.set(v.id,vKey(v)));
   CLAVES_AJ_ADMIN.forEach(k=>{ b.aj[k]=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); }); return b; }
 const CLAVES_AJ_ADMIN=["area","logo","pinInvitado","establecimiento","lugar","matricula","fa","dengue"];
 function cambioPermitido(b,n){ if(b==null||b===""||b===false) return true; if(Array.isArray(b)) return Array.isArray(n)&&b.every(x=>n.some(y=>JSON.stringify(y)===JSON.stringify(x))); if(typeof b==="object") return !!n&&typeof n==="object"&&Object.keys(b).every(k=>cambioPermitido(b[k],n[k])); return b===n; }
@@ -2993,7 +3023,7 @@ function violacionInvitado(){ const b=window.__invBase; if(!b) return "";
   const cur=new Map(S.pacientes.map(p=>[p.id,p]));
   for(const [id,o] of b.pa){ const p=cur.get(id); if(!p) return "borrar pacientes"; const r=Object.assign({},p); delete r.historial; delete r.aplicadas; if(JSON.stringify(r)!==o.s&&!cambioPermitido(o.r,JSON.parse(JSON.stringify(r)))) return "modificar los datos de un paciente que ya estaba cargado";
     const hs=new Set((p.historial||[]).map(hKey)); for(const h of o.h) if(!hs.has(h)) return "quitar ni cambiar vacunas ya registradas"; }
-  const vi=new Map((S.visitas||[]).map(v=>[v.id,JSON.stringify(v)])); for(const [id,j] of b.vi) if(vi.get(id)!==j) return "borrar ni modificar visitas ya cargadas";
+  const vi=new Map((S.visitas||[]).map(v=>[v.id,vKey(v)])); for(const [id,j] of b.vi) if(vi.get(id)!==j) return "borrar ni modificar visitas ya cargadas";
   if(JSON.stringify(S.lotes||[])!==b.lotes) return "modificar el stock de vacunas";
   for(const k of CLAVES_AJ_ADMIN){ const act=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); if(act!==b.aj[k]&&(k==="pinInvitado"||!cambioPermitido(JSON.parse(b.aj[k]),JSON.parse(act)))) return "cambiar los ajustes del centro"; }
   const ad=new Set((S.adjuntos||[]).map(a=>a&&a.id)); for(const id of b.adj) if(!ad.has(id)) return "borrar archivos adjuntos";
@@ -3679,7 +3709,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="a0a3c4e0db";
+window.APP_VER="424edc62ca";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
