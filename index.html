@@ -948,7 +948,7 @@ function vPendientes(v){
 
 /* ===================== PESTAÑA: PACIENTES ===================== */
 function vPacientes(v){
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
+  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
   const q=el("input",{id:"buscar",type:"search",placeholder:"Buscar por apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
   v.append(q);
@@ -1211,7 +1211,7 @@ function abrirStock(){
         el("div",{class:"chips"},el("span",{class:"chip "+e.c},e.t))),el("span",{class:"badge "+(e.c||"ok")},Math.max(0,e.st)))); });
     c.append(list);
   });
-  abrirOverlay("Stock de vacunas",c);
+  c.prepend(btnDocs("stock")); abrirOverlay("Stock de vacunas",c);
 }
 function formLote(l){
   if(!soloAdmin("cambiar el stock")) return;
@@ -1393,7 +1393,7 @@ function abrirInforme(){
     c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>exportarFilas(lista.map(f=>{const o={Vacuna:f.vac,Dosis:f.dosis}; GRUPOS_EDAD.forEach((g,i)=>o[g[0]]=f.g[i]); o.Total=f.t; return o;}).concat([{}],Object.entries(conds).map(([k,n])=>({Vacuna:"Condición: "+k,Total:n}))),"informe_"+MES_INF)},"Descargar informe en Excel")));
   }
   c.append(el("p",{class:"small muted"},"Cuenta las aplicaciones registradas en esta app (con fecha en el mes elegido). La edad es la que tenía el paciente el día de la aplicación."));
-  abrirOverlay("Informe mensual",c);
+  c.prepend(btnDocs("informes")); abrirOverlay("Informe mensual",c);
 }
 
 /* ===================== CARNET PDF ===================== */
@@ -2433,7 +2433,7 @@ function fichaNorma(x,corta){ return el("div",{class:"card",style:"padding:10px;
   corta&&(x.p.length>4||x.ojo)?el("button",{class:"btn ghost sm",type:"button",onclick:()=>abrirNorma(x.id)},"Ver completa"):null); }
 function abrirNorma(id){ const x=NORMAS.find(y=>y.id===id); if(x) abrirOverlay(x.t,el("div",{style:"display:flex;flex-direction:column;gap:10px"},fichaNorma(x,false),el("p",{class:"small muted"},"Resumen de la circular. Ante la duda, leé el original en la carpeta de normativas del proyecto."))); }
 function abrirNormas(){ const L=[...NORMAS].sort((a,b)=>b.f.localeCompare(a.f));
-  abrirOverlay("Normativas y circulares",el("div",{style:"display:flex;flex-direction:column;gap:10px"},
+  abrirOverlay("Normativas y circulares",el("div",{style:"display:flex;flex-direction:column;gap:10px"},btnDocs("normativas"),
     el("p",{class:"small muted"},"Lo que aprendió el bot de las circulares cargadas. Lo más nuevo arriba. Manda el Manual 2025, salvo donde una circular más nueva lo cambia (eso está marcado con ⚠)."),
     el("div",{class:"list"},L.map(x=>el("button",{class:"row",type:"button",style:"min-height:56px",onclick:()=>abrirNorma(x.id)},el("div",{class:"main"},el("div",{class:"name"},x.t),el("div",{class:"small muted"},(x.f?fmt(x.f):"sin fecha")+" · "+x.fte+(x.ojo?" · ⚠ cambió":"")))))),
     el("p",{class:"small muted"},NORMAS_VIEJAS))); }
@@ -2785,6 +2785,40 @@ function anonCaso(p){ try{ const r=resumen(p); const m=edadMeses(p.nac,hoy); con
 // Resuelve en el celular lo que es de personas o de gestión. Devuelve {nodos,loc} o null si es una duda general (va a la IA).
 
 /* ===================== ASISTENTE: índice de la Biblioteca + búsqueda por relevancia ===================== */
+
+/* ===================== DOCUMENTOS POR CATEGORÍA (vincula la Biblioteca con las secciones) ===================== */
+const CATS=[["normativas","Normativas y esquema"],["stock","Stock y remitos"],["escuelas","Escuelas"],["frio","Cadena de frío"],["informes","Informes y reportes"],["turnos","Turnos"],["pacientes","Pacientes (guías)"],["contacto","Contacto"]];
+const catNombre=id=>(CATS.find(c=>c[0]===id)||[0,id])[1];
+let CAT_CTX="";
+// Carpetas y archivos con datos de pacientes: nunca se bajan, ni se leen para Gerónimo.
+function bibSensible(path,nombre){ if(/\b(carnets?|sisa|acuario|respaldos?|pacientes?|padron|nominal|nomivac|backup)\b/.test(normBase(path||""))) return true; return nombre?/(carnet|respaldo|padron|nominal|copia antes|backup)/.test(normBase(nombre)):false; }
+const bibBloq=(C,f)=>bibExcluida(C,f.p||"")||bibSensible("",f.n);
+const CAT_RE=[["stock",/\b(stock|remitos?|pedidos?|f4|formulario 4|lotes?|vencimientos?|insumos)\b/],["escuelas",/\b(escuelas?|escolar|colegios?|alumnos?|docentes?|aulas?)\b/],["frio",/\b(frio|heladeras?|termometros?|temperatura|contingencia)\b/],["informes",/\b(informes?|reportes?|estadisticas?|coberturas?|mensual|indicadores)\b/],["turnos",/\b(turnos?|agenda)\b/],["contacto",/\b(contactos?|directorio|telefonos?|autoridades)\b/],["pacientes",/\b(guias?|afiches?|folletos?|flyers?|material|educativ\w+|consentimientos?)\b/],["normativas",/\b(normativ\w*|circulares?|manuales?|calendario|esquemas?|lineamientos?|radiogramas?|memorandos?|resoluciones?|disposicion|vacunacion|boletin)\b/]];
+function bibCatsAuto(f){ const t=normBase((f.p||"")+" "+f.n); const out=CAT_RE.filter(([c,re])=>re.test(t)).map(x=>x[0]); if(f.catTxt&&!out.includes(f.catTxt)) out.push(f.catTxt); return out; }
+const bibCats=f=>{ const C=bibCfg(); return (C.cat&&(C.cat[f.id]||(f.src&&C.cat[f.src])))||bibCatsAuto(f); };
+const bibEsLocal=(C,x)=>(C.loc||[]).some(f=>f.src===x.id||(f.n===x.n&&f.p===x.p));
+const bibNubeCats=x=>{ const C=bibCfg(); return (C.cat&&C.cat[x.id])||bibCatsAuto({n:x.n,p:x.p}); };
+const nubeSolo=(C,cat)=>(C.nube||[]).filter(x=>!bibEsLocal(C,x)&&!bibExcluida(C,x.p)&&!bibSensible("",x.n)&&(!cat||bibNubeCats(x).includes(cat)));
+const nuevosPend=(C,cat)=>nubeSolo(C,cat).filter(x=>(C.nuevos||[]).includes(x.id));
+function catPorTexto(txt){ const t=normBase(txt); const R={stock:/\b(remito|lote|stock|insumos|pedido de vacunas)\b/g,frio:/\b(cadena de frio|heladera|termometro)\b/g,escuelas:/\b(escuela|alumno|docente|campana escolar)\b/g,informes:/\b(informe|cobertura|estadistica)\b/g,normativas:/\b(circular|radiograma|calendario|esquema|manual de vacunacion|resolucion)\b/g}; let best="",n=0; for(const [c,re] of Object.entries(R)){ const k=(t.match(re)||[]).length; if(k>n){ n=k; best=c; } } return n>=3?best:""; }
+function categoriaActual(){ try{ const o=document.querySelector("#overlay:not([hidden]) .bar h2"); const t=normBase(o?o.textContent:""); if(t){ if(/stock|lote/.test(t)) return "stock"; if(/frio/.test(t)) return "frio"; if(/turno/.test(t)) return "turnos"; if(/informe|report/.test(t)) return "informes"; if(/contacto/.test(t)) return "contacto"; if(/normativ|circular/.test(t)) return "normativas"; if(/escuela/.test(t)) return "escuelas"; }
+  return ({escuelas:"escuelas",pacientes:"pacientes",calendario:"normativas"})[TAB]||""; }catch(e){ return ""; } }
+function catDePregunta(q){ const n=normBase(q); const m=/\b(?:dentro de|en la seccion de|en la seccion|en el apartado de|en)\s+(?:la\s+|el\s+|los\s+|las\s+)?(stock|remitos?|escuelas?|normativas?|circulares?|cadena de frio|heladera|informes?|reportes?|turnos?|contacto|guias?)\b/.exec(n); if(!m) return ""; const w=m[1]; if(/^(stock|remito)/.test(w)) return "stock"; if(/^escuela/.test(w)) return "escuelas"; if(/^(normativ|circular)/.test(w)) return "normativas"; if(/frio|heladera/.test(w)) return "frio"; if(/^(informe|reporte)/.test(w)) return "informes"; if(/^turno/.test(w)) return "turnos"; if(/^contacto/.test(w)) return "contacto"; if(/^guia/.test(w)) return "pacientes"; return ""; }
+const docsDeCat=cat=>{ const C=bibCfg(); return (C.loc||[]).filter(f=>!bibBloq(C,f)&&bibCats(f).includes(cat)); };
+function btnDocs(cat){ const C=bibCfg(); const nv=nuevosPend(C,cat).length; const b=el("button",{class:"btn ghost sm",type:"button",style:"align-self:flex-start",onclick:()=>abrirDocs(cat)},"📎 Documentos ("+docsDeCat(cat).length+")"+(nv?" · 🆕 "+nv:"")); bibRevisarNuevos().then(n=>{ if(n>=0&&b.isConnected){ const k=nuevosPend(C,cat).length; b.textContent="📎 Documentos ("+docsDeCat(cat).length+")"+(k?" · 🆕 "+k:""); } }); return b; }
+function asignarA(f,despues){ const C=bibCfg(); C.cat=C.cat||{}; const act=new Set(bibCats(f)); const cb=CATS.map(([id,n])=>{ const i=el("input",{type:"checkbox",checked:act.has(id)}); i.dataset.id=id; return [i,n]; });
+  const form=el("div",{class:"form"},el("p",{class:"small muted",style:"margin:0"},f.n),...cb.map(([i,n])=>el("label",{class:"check",style:"min-height:44px"},i,n)),el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ C.cat[f.id]=cb.filter(([i])=>i.checked).map(([i])=>i.dataset.id); save(); BIBIX.sucio=true; BUSC.cache=null; cerrarSheet(); toast("Guardado"); despues&&despues(); }},"Guardar"),el("button",{class:"btn ghost",type:"button",onclick:()=>{ delete C.cat[f.id]; save(); BIBIX.sucio=true; BUSC.cache=null; cerrarSheet(); toast("Vuelve a la categoría automática"); despues&&despues(); }},"Volver a automático")));
+  abrirSheet("Asignar a…",form); }
+function abrirDocs(cat){ const C=bibCfg(); let q=""; const zona=el("div",{});
+  const inp=el("input",{type:"search",placeholder:"Buscar en estos documentos…",style:"min-height:46px;width:100%;box-sizing:border-box"}); inp.addEventListener("input",()=>{ q=inp.value; pintar(); });
+  function fila(f,extra){ return el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},(f.p?"📁 "+f.p+" · ":"")+bibTam(f.s)),el("div",{class:"toolbar",style:"margin-top:6px"},extra||[el("button",{class:"btn sm",type:"button",onclick:()=>bibLocalAbrir(f)},"Abrir"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>asignarA(f,()=>abrirDocs(cat))},"Asignar a…"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ C.cat=C.cat||{}; C.cat[f.id]=bibCats(f).filter(x=>x!==cat); save(); BIBIX.sucio=true; BUSC.cache=null; pintar(); toast("Quitado de esta categoría (sigue en la Biblioteca)"); }},"Quitar")]))); }
+  function pintar(){ const t=normBase(q); const L=docsDeCat(cat).filter(f=>!t||normBase(f.n+" "+f.p).includes(t)).sort((a,b)=>a.n.localeCompare(b.n,"es",{numeric:true}));
+    const N=nubeSolo(C,cat).filter(x=>!t||normBase(x.n+" "+x.p).includes(t)).sort((a,b)=>((C.nuevos||[]).includes(b.id)-(C.nuevos||[]).includes(a.id))||a.n.localeCompare(b.n,"es",{numeric:true})); const nv=nuevosPend(C,cat);
+    const filaN=x=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},x.n),el("div",{class:"small muted"},((C.nuevos||[]).includes(x.id)?"🆕 Nuevo · ":"")+(x.p?"📁 "+x.p+" · ":"")+bibTam(x.s)+" · ☁ solo en el Drive"),el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn sm",type:"button",onclick:async()=>{ try{ toast("Bajando…"); const r=await bibWebBajar(x); save(); pintar(); bibLocalAbrir(r); }catch(e){ toast(e.message); } }},"⬇ Bajar y abrir"))));
+    zona.replaceChildren(...[nv.length?el("div",{class:"note",style:"display:flex;flex-direction:column;gap:6px"},"🆕 "+nv.length+" archivos nuevos en el Drive para esta categoría",el("button",{class:"btn",type:"button",onclick:async()=>{ let k=0; for(const x of nv){ try{ toast("Bajando "+(k+1)+" de "+nv.length+"…"); await bibWebBajar(x); k++; }catch(e){ toast(e.message); break; } } save(); pintar(); toast(k+" archivos bajados"); }},"⬇ Bajar los nuevos")):null,N.length?el("div",{class:"list"},...N.map(filaN)):null,L.length?el("div",{class:"list"},...L.map(f=>fila(f))):(N.length?null:el("div",{class:"note"},C.loc&&C.loc.length?"Todavía no hay documentos en esta categoría. Se asignan solos por el nombre de la carpeta o del archivo; también podés agregarlos a mano.":"Todavía no bajaste archivos: andá a Más → Biblioteca → Sincronizar todo."))]); }
+  function agregar(){ let qq=""; const z=el("div",{class:"list"}); const i2=el("input",{type:"search",placeholder:"Buscar en la Biblioteca…",style:"min-height:46px;width:100%;box-sizing:border-box"}); const pz=()=>{ const t=normBase(qq); const L=(C.loc||[]).filter(f=>!bibBloq(C,f)&&!bibCats(f).includes(cat)&&(!t||normBase(f.n+" "+f.p).includes(t))).slice(0,40); z.replaceChildren(...(L.length?L:[null]).map(f=>f?el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},f.p||"")),el("button",{class:"btn sm",type:"button",onclick:()=>{ C.cat=C.cat||{}; C.cat[f.id]=[...bibCats(f),cat]; save(); BIBIX.sucio=true; BUSC.cache=null; abrirDocs(cat); }},"Agregar")):el("div",{class:"note"},"No hay más archivos para agregar."))); }; i2.addEventListener("input",()=>{ qq=i2.value; pz(); }); pz(); abrirSheet("Agregar a «"+catNombre(cat)+"»",el("div",{style:"display:flex;flex-direction:column;gap:10px"},i2,z)); }
+  const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("div",{class:"toolbar"},el("button",{class:"btn sm",type:"button",onclick:agregar},"➕ Agregar de la Biblioteca"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>abrirAsistente("",cat)},"💬 Preguntarle a Gerónimo")),inp,zona);
+  pintar(); abrirSheet("📎 Documentos · "+catNombre(cat),cuerpo); bibRevisarNuevos().then(n=>{ if(n>=0&&zona.isConnected) pintar(); }); }
 const BIBIX={lista:null,sucio:true};
 function chunkLimpio(t){ t=String(t||""); if(t.length<80) return false; const letras=(t.match(/[a-záéíóúñüA-ZÁÉÍÓÚÑÜ]/g)||[]).length; if(letras/t.length<0.62) return false; const ws=t.split(/\s+/).filter(Boolean); if(ws.length<12) return false; const cortas=ws.filter(w=>w.length===1).length/ws.length; if(cortas>0.22) return false; const prom=ws.reduce((a,w)=>a+w.length,0)/ws.length; if(prom<3.2||prom>11) return false; if(/(.)\1{6,}/.test(t)) return false; const vocales=(t.match(/[aeiouáéíóú]/gi)||[]).length; if(vocales/letras<0.28||vocales/letras>0.7) return false; return true; }
 function bibChunks(texto,pg){ const out=[]; const pars=String(texto).replace(/\r/g,"").split(/\n{2,}|(?<=[.!?:])\s*\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(x=>x.length>2); let cur="";
@@ -2800,9 +2834,9 @@ async function bibExtraer(reg,blob){
   else if(/^(txt|md|kml|json)$/.test(ext)){ ch=bibChunks(await blob.text(),0); }
   else return null; return ch.slice(0,4000); }
 async function bibIndexar(reg,blob){ try{ if(!blob){ const d=await ADJ.get("bl_"+reg.id); if(!d) return; blob=dataURLaBlob(d); } const ch=await bibExtraer(reg,blob); if(ch===null){ reg.ix=-2; return; }
-    if(!ch.length){ reg.ix=-1; return; } await ADJ.put("bi_"+reg.id,JSON.stringify(ch)); reg.ix=ch.length; BIBIX.sucio=true; }catch(e){ reg.ix=undefined; } }
-async function bibIndexarPendientes(prog){ const C=bibCfg(); let n=0; const L=(C.loc||[]).filter(f=>f.ix===undefined); for(const f of L){ prog&&prog("Leyendo "+f.n+" ("+(++n)+" de "+L.length+")…"); await bibIndexar(f); } save(); return L.filter(f=>f.ix>0).length; }
-async function bibIxCargar(){ if(BIBIX.lista&&!BIBIX.sucio) return BIBIX.lista; const out=[]; const vistosIx=new Set(); for(const f of (bibCfg().loc||[])){ if(!(f.ix>0)||bibExcluida(bibCfg(),f.p)) continue; try{ const raw=await ADJ.get("bi_"+f.id); if(!raw) continue; JSON.parse(raw).filter(c=>chunkLimpio(c.t)&&!vistosIx.has(c.t.slice(0,120))&&vistosIx.add(c.t.slice(0,120))).forEach(c=>out.push({titulo:f.n+(c.pg?" · pág. "+c.pg:""),texto:c.t,fuente:(f.p?f.p+"/":"")+f.n+(c.pg?", pág. "+c.pg:""),tipo:"biblioteca",ref:f.id})); }catch(e){} } BIBIX.lista=out; BIBIX.sucio=false; BUSC.cache=null; return out; }
+    if(!ch.length){ reg.ix=-1; return; } await ADJ.put("bi_"+reg.id,JSON.stringify(ch)); reg.ix=ch.length; reg.catTxt=catPorTexto(ch.slice(0,5).map(c=>c.t).join(" ")); BIBIX.sucio=true; }catch(e){ reg.ix=undefined; } }
+async function bibIndexarPendientes(prog){ const C=bibCfg(); let n=0; const L=(C.loc||[]).filter(f=>f.ix===undefined&&!bibBloq(C,f)); for(const f of L){ prog&&prog("Leyendo "+f.n+" ("+(++n)+" de "+L.length+")…"); await bibIndexar(f); } save(); return L.filter(f=>f.ix>0).length; }
+async function bibIxCargar(){ if(BIBIX.lista&&!BIBIX.sucio) return BIBIX.lista; const out=[]; const vistosIx=new Set(); for(const f of (bibCfg().loc||[])){ if(!(f.ix>0)||bibBloq(bibCfg(),f)) continue; try{ const raw=await ADJ.get("bi_"+f.id); if(!raw) continue; JSON.parse(raw).filter(c=>chunkLimpio(c.t)&&!vistosIx.has(c.t.slice(0,120))&&vistosIx.add(c.t.slice(0,120))).forEach(c=>out.push({cats:bibCats(f),titulo:f.n+(c.pg?" · pág. "+c.pg:""),texto:c.t,fuente:(f.p?f.p+"/":"")+f.n+(c.pg?", pág. "+c.pg:""),tipo:"biblioteca",ref:f.id})); }catch(e){} } BIBIX.lista=out; BIBIX.sucio=false; BUSC.cache=null; return out; }
 
 const BUSC={cache:null,SW:new Set("para como cual cuales cuando donde tiene tienen hace hacer hago hay esta este esto estos entre sobre desde hasta que una uno unos unas los las del con por segun puede pueden puedo debe deben debo hacerle quiero quiere pasa pasar siempre solo solamente despues antes todos todas algun alguna alguno ahora este esta ese esos tambien muy mas menos otra otro otros cada como son era fue ser estar tener dar dan dio dame decime decir ver vez veces cosa cosas".split(" ")),
   canon(t){ t=normBase(t); return t.replace(/\btriple viral\b|\bsrp\b|\bsarampion rubeola paperas\b/g,"tripleviral").replace(/\bhepatitis ([ab])\b/g,"hepatitis$1").replace(/\bfiebre amarilla\b/g,"fiebreamarilla").replace(/\bdoble viral\b/g,"dobleviral").replace(/\bcadena de frio\b/g,"cadenafrio").replace(/\b(salk)\b/g,"ipv").replace(/\b(antigripal|influenza|gripal)\b/g,"gripe").replace(/\b(embarazada|embarazadas|embarazo|embarazos|gestante|gestantes|gestacion|gravida)\b/g,"embarazo").replace(/\b(heladera|heladeras|refrigerador|nevera|freezer)\b/g,"heladera").replace(/\b(papiloma|hpv|vph)\b/g,"vph").replace(/\b(pentavalente|quintuple|quintuples)\b/g,"pentavalente").replace(/\b(neumococo|neumococica|neumococos|prevenar|vcn13|vcn20|vcn)\b/g,"neumococo").replace(/\b(esavi|eventos adversos|evento adverso|efecto adverso|efectos adversos|reaccion adversa)\b/g,"esavi").replace(/\b(dtpa|tdap|triple bacteriana acelular)\b/g,"dtpa"); },
@@ -2815,9 +2849,9 @@ const BUSC={cache:null,SW:new Set("para como cual cuales cuando donde tiene tien
     const all=base.concat(lib||[]); let tot=0; const df=new Map();
     all.forEach(d=>{ const tt=this.toks(d.titulo), tx=this.toks(d.texto); d.tf=new Map(); [...tt,...tt,...tx].forEach(w=>d.tf.set(w,(d.tf.get(w)||0)+1)); d.len=tt.length*2+tx.length; tot+=d.len; d.tf.forEach((_,w)=>df.set(w,(df.get(w)||0)+1)); });
     return {docs:all,df,N:all.length,avg:tot/Math.max(1,all.length)}; },
-  async buscar(q,max){ const lib=await bibIxCargar(); if(!this.cache) this.cache=this.corpus(lib); const C=this.cache; const qs=[...new Set([...this.toks(q),...this.expandir(this.canon(q))])]; if(!qs.length) return [];
-    const k1=1.3,b=.6; const sc=[]; C.docs.forEach(d=>{ let s=0,m=0; qs.forEach(w=>{ const f=d.tf.get(w); if(!f) return; m++; const idf=Math.log(1+(C.N-C.df.get(w)+.5)/(C.df.get(w)+.5)); s+=idf*(f*(k1+1))/(f+k1*(1-b+b*d.len/C.avg)); }); if(s>0) sc.push({d,puntos:s*(1+m/qs.length)*(d.bonus||1)}); });
-    sc.sort((a,b)=>b.puntos-a.puntos); const tope=sc.length?sc[0].puntos*0.4:0; const out=[],porTit={},vistos=new Set(); for(const x of sc){ if(x.puntos<tope) break; const k=x.d.texto.slice(0,60); if(vistos.has(k)) continue; if((porTit[x.d.titulo]||0)>=2) continue; vistos.add(k); porTit[x.d.titulo]=(porTit[x.d.titulo]||0)+1; out.push({puntos:Math.round(x.puntos*10)/10,titulo:x.d.titulo,texto:x.d.texto,fuente:x.d.fuente,tipo:x.d.tipo}); if(out.length>=(max||8)) break; } return out; }
+  async buscar(q,max,opt){ opt=opt||{}; const lib=await bibIxCargar(); if(!this.cache) this.cache=this.corpus(lib); const C=this.cache; const qs=[...new Set([...this.toks(q),...this.expandir(this.canon(q))])]; if(!qs.length) return [];
+    const k1=1.3,b=.6; const sc=[]; C.docs.forEach(d=>{ let s=0,m=0; qs.forEach(w=>{ const f=d.tf.get(w); if(!f) return; m++; const idf=Math.log(1+(C.N-C.df.get(w)+.5)/(C.df.get(w)+.5)); s+=idf*(f*(k1+1))/(f+k1*(1-b+b*d.len/C.avg)); }); if(s>0){ let bo=d.bonus||1; if(opt.cat){ if(d.tipo==="biblioteca"){ if((d.cats||[]).includes(opt.cat)) bo*=1.7; else if(opt.estricto) return; } else if(opt.estricto) return; } sc.push({d,puntos:s*(1+m/qs.length)*bo}); } });
+    sc.sort((a,b)=>b.puntos-a.puntos); const tope=sc.length?sc[0].puntos*0.4:0; const out=[],porTit={},vistos=new Set(); for(const x of sc){ if(x.puntos<tope) break; const k=x.d.texto.slice(0,60); if(vistos.has(k)) continue; if((porTit[x.d.titulo]||0)>=2) continue; vistos.add(k); porTit[x.d.titulo]=(porTit[x.d.titulo]||0)+1; out.push({puntos:Math.round(x.puntos*10)/10,titulo:x.d.titulo,texto:x.d.texto,fuente:x.d.fuente,tipo:x.d.tipo,enCat:!!(opt.cat&&(x.d.cats||[]).includes(opt.cat))}); if(out.length>=(max||8)) break; } return out; }
 };
 // Pregunta informal con un caso (edad + "solo le dieron las de los N meses"): la app calcula con su calendario qué falta, sin ningún dato de persona.
 function casoDeTexto(q){ const n=normBase(q); if(!/\b(nen[ea]|nino|nina|ninos|chic[oa]|bebe|hij[oa]|pibe|adolescente|persona|paciente|adult[oa]|joven)\b/.test(n)) return null;
@@ -2844,10 +2878,10 @@ function chatLocal(q,n){
   const hk=herramientasHark(q,n); if(hk) return {nodos:hk,loc:!(STOCK_RE.test(n)||/\bcampan\w*/.test(n)||TURNOS_RE.test(n))};
   return null; }
 function historialParaIA(ex){ const out=[]; chatHistory.filter(m=>m!==ex&&!m.loc&&!m.pend&&m.t&&!datosPersonales(m.t)).slice(-10).forEach(m=>{ const t=m.t.slice(0,1200); const u=out[out.length-1]; if(u&&u.r===m.r) u.t+="\n"+t; else out.push({r:m.r,t}); }); while(out.length&&out[0].r!=="u") out.shift(); return out; }
-async function fragmentosPara(q){ const ult=[...chatHistory].reverse().find(m=>m.r==="u"&&!m.loc); const ampliada=q.split(/\s+/).length<6&&ult?q+" "+ult.t:q; let cand=[]; try{ cand=await BUSC.buscar(ampliada,40); }catch(e){ return buscarBase(ampliada,6); }
+async function fragmentosPara(q){ const ult=[...chatHistory].reverse().find(m=>m.r==="u"&&!m.loc); const ampliada=q.split(/\s+/).length<6&&ult?q+" "+ult.t:q; const catQ=catDePregunta(q), cat=catQ||CAT_CTX; let cand=[]; try{ if(catQ){ cand=await BUSC.buscar(ampliada,40,{cat:catQ,estricto:true}); } if(!cand.length) cand=await BUSC.buscar(ampliada,40,{cat}); }catch(e){ return buscarBase(ampliada,6); }
   const base=cand.filter(x=>x.tipo!=="biblioteca"), lib=cand.filter(x=>x.tipo==="biblioteca"); const topB=base.length?base[0].puntos:0;
-  const out=base.slice(0,4); const minLib=Math.max(topB*0.7,6); const porDoc={}; for(const x of lib){ if(out.length>=7) break; if(x.puntos<minLib) break; const d=x.fuente.split(", pág")[0]; if((porDoc[d]||0)>=1) continue; porDoc[d]=1; out.push(x); }
-  let tot=0; return out.filter(x=>{ x.texto=x.texto.slice(0,600); tot+=x.texto.length; return tot<=3600; }); }
+  const out=base.slice(0,catQ&&lib.length?2:4); const minLib=Math.max(topB*(cat?0.45:0.7),6); const porDoc={}; for(const x of lib){ if(out.length>=(cat?8:7)) break; if(x.puntos<minLib) break; const d=x.fuente.split(", pág")[0]; if((porDoc[d]||0)>=(x.enCat?2:1)) continue; porDoc[d]=(porDoc[d]||0)+1; out.push(x); }
+  let tot=0; return out.filter(x=>{ x.texto=x.texto.slice(0,600); tot+=x.texto.length; return tot<=3800; }); }
 function burbuja(m){ const d=el("div",{class:"hk-m "+(m.r==="u"?"hk-u":"hk-a")+(m.loc?" hk-loc":"")});
   if(m.pend){ d.append(el("div",{class:"hk-pens"},"Pensando",el("span",{class:"hk-pt"},"."),el("span",{class:"hk-pt"},"."),el("span",{class:"hk-pt"},".")),m.t?el("div",{class:"hk-txt"},m.t):null,el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ try{ if(GEM_AC){ GEM_AC.cancelado=true; GEM_AC.abort(); } }catch(e){} }},"Parar")); return d; }
   if(m.nodos) d.append(...m.nodos.filter(Boolean)); else d.append(el("div",{class:"hk-txt"},m.t));
@@ -2882,7 +2916,7 @@ async function chatEnviar(q){
   if(!c.key){ local("",claveFalta(),"falta la clave de Gemini en este celular"); return; }
   if(navigator.onLine===false){ local("Sin internet: respondo con las reglas y los documentos del celular.",null,"sin internet"); return; }
   const frag=frag0; const hist=historialParaIA(um); const sinHist=hist;
-  const prompt="PREGUNTA ACTUAL DEL VACUNADOR (puede ser informal o tener errores de tipeo): "+q+"\n\n"+(caso?caso.txt+"\n\n":"")+calendarioTexto()+"\n\n"+REGLAS_ATRASO+"\n\n"+(frag.length?"FRAGMENTOS DE LOS DOCUMENTOS (base de normativas del vacunatorio y Biblioteca; citá la fuente de lo que uses):\n"+frag.map((f,i)=>"["+(i+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")").join("\n"):"No hay fragmentos de los documentos para esta pregunta: usá solo el calendario y las reglas de arriba y decí claramente qué no podés confirmar.")+(casoAnonimo&&!caso?"\n\nCaso anónimo consultado antes en el celular (sin identidad): "+casoAnonimo:"");
+  const catP=catDePregunta(q)||CAT_CTX; const prompt="PREGUNTA ACTUAL DEL VACUNADOR (puede ser informal o tener errores de tipeo): "+q+"\n\n"+(catP?"El vacunador consulta desde la sección «"+catNombre(catP)+"»: priorizá los fragmentos de documentos de esa sección.\n\n":"")+(caso?caso.txt+"\n\n":"")+calendarioTexto()+"\n\n"+REGLAS_ATRASO+"\n\n"+(frag.length?"FRAGMENTOS DE LOS DOCUMENTOS (base de normativas del vacunatorio y Biblioteca; citá la fuente de lo que uses):\n"+frag.map((f,i)=>"["+(i+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")").join("\n"):"No hay fragmentos de los documentos para esta pregunta: usá solo el calendario y las reglas de arriba y decí claramente qué no podés confirmar.")+(casoAnonimo&&!caso?"\n\nCaso anónimo consultado antes en el celular (sin identidad): "+casoAnonimo:"");
   const extra="\n\nSos un asistente que RAZONA para un vacunador. Pensá paso a paso: 1) edad o grupo de la persona; 2) qué corresponde a esa edad según el calendario de arriba; 3) qué recibió (lo que dice la pregunta y el cálculo de la app); 4) qué falta o está atrasado; 5) cómo completar: dosis, intervalos mínimos, qué se puede dar el mismo día, sin reiniciar el esquema; 6) excepciones o precauciones de los fragmentos. FORMATO de la respuesta, en español simple y corto: empezá con «Conclusión:» (1 a 3 líneas con lo que hay que hacer), después «Detalle:» con una lista corta (vacuna, dosis, intervalo) y al final «Fuente:» con los documentos usados (ej.: Manual 2025, Circular N° 7/2026). Si falta un dato clave para decidir (por ejemplo qué vacunas ya recibió, la edad exacta, si está embarazada o inmunosuprimida), hacé UNA repregunta corta y mientras tanto decí lo que sí se puede afirmar. Basate solo en el calendario, las reglas y los fragmentos; si algo no está, escribí «No lo encuentro en los documentos cargados» y sugerí confirmarlo en el Manual 2025 o con el nivel superior. No inventes dosis, edades ni intervalos. Tené en cuenta la charla anterior. Nunca pidas ni uses nombres, DNI ni datos de personas.";
   const am=chatAgregar({r:"a",t:"",pend:true}); chatOcupado=true;
   try{ const op={razonar:true,sistema:undefined,extra,historial:sinHist,libre:[calendarioTexto(),REGLAS_ATRASO,caso?caso.txt:"",...frag.filter(f=>f.tipo!=="biblioteca").map((f,i)=>"["+(frag.indexOf(f)+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")")],progreso:tx=>{ am.t=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); chatActualizar(am); }};
@@ -2892,7 +2926,7 @@ async function chatEnviar(q){
     if(caso&&caso.pac) am.nodos=[el("div",{class:"hk-txt"},am.t),el("details",{},el("summary",{class:"small",style:"cursor:pointer;padding:6px 0"},"Ver el cálculo del calendario"),...respuestaPaciente(caso.pac).filter(x=>x&&!(x.tagName==="DIV"&&x.className==="toolbar")).filter(Boolean))];
   }catch(e){ am.pend=false; am.pie="⚙ Motor: BOT SIN IA — falló Gemini"+(e&&e.tecnico?" ("+e.tecnico+")":""); const nodos=rapido(); am.nodos=[el("div",{class:"note bad"},"⚠ "+((e&&e.message)||"No pude consultar a la IA.")),...(caso?[el("div",{class:"note"},"Esto calcula el calendario de la app para el caso ("+caso.edad+"):"),...nodos]:[]),botonDocs()].filter(Boolean); am.t=textoDeNodos(am.nodos); }
   chatOcupado=false; chatActualizar(am); chatGuardar(); }
-function abrirAsistente(pre){
+function abrirAsistente(pre,cat){ CAT_CTX=cat||categoriaActual();
   const c=el("div",{style:"display:flex;flex-direction:column;gap:10px"});
   const q=el("input",{type:"text",id:"as-q",placeholder:"Escribí tu pregunta…",style:"min-height:48px;flex:1",enterkeyhint:"send",autocomplete:"off"});
   const msgs=el("div",{class:"hk-msgs",id:"as-res"}); chatVista=msgs;
@@ -2909,6 +2943,7 @@ function abrirAsistente(pre){
       (S.ajustes.sinRespuesta||[]).length?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ const t=S.ajustes.sinRespuesta.map(x=>x.f+" · "+x.q).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Copiado. Pegalo en el chat para que lo aprenda"); }catch(e){ guardarArchivo("preguntas_sin_respuesta.txt",t,"text/plain"); } }},"Copiar las "+S.ajustes.sinRespuesta.length+" preguntas que no supe responder"):null,
       el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } chatBorrar(); chatPintar(); toast("Charla borrada"); }},"🗑 Borrar la charla"))),
     el("div",{class:"toolbar",style:"justify-content:flex-end"},(()=>{ const b=el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px"},"🗑 Nueva conversación"); let t=null; b.onclick=()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta (o tocá Parar)"); return; } if(!b.dataset.s){ b.dataset.s="1"; b.textContent="Tocá de nuevo para borrar todo"; t=setTimeout(()=>{ delete b.dataset.s; b.textContent="🗑 Nueva conversación"; },3500); return; } clearTimeout(t); chatBorrar(); chatHistory.push({id:uid(),r:"a",t:"",nodos:resumenDiaNodos().filter(Boolean),loc:true}); chatPintar(); delete b.dataset.s; b.textContent="🗑 Nueva conversación"; toast("Conversación nueva: se borró lo anterior"); }; return b; })()),
+    CAT_CTX?el("div",{class:"small muted",id:"cat-chip"},"📎 Priorizo los documentos de «"+catNombre(CAT_CTX)+"». Escribí «dentro de stock…» para usar solo esa sección. ",el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ CAT_CTX=""; $("#cat-chip")?.remove(); }},"Quitar")):null,
     msgs,caso(),form);
   if(!chatHistory.length){ const nd=resumenDiaNodos().filter(Boolean); chatHistory.push({id:uid(),r:"a",t:"",nodos:nd,loc:true}); }
   abrirSheet("🪶 Gerónimo · asistente del vacunatorio",c); chatPintar();
@@ -3588,7 +3623,7 @@ function abrirTurnos(){
         el("button",{class:"btn sm"+(t.estado==="falto"?" danger":" ghost"),onclick:()=>{ t.estado=t.estado==="falto"?"":"falto"; save(); pintar(); }},"✖ No asistió"),
         t.pacId&&S.pacientes.some(p=>p.id===t.pacId)?el("button",{class:"btn ghost sm",onclick:()=>{ cerrarOverlay(); flujoRegistro(S.pacientes.find(p=>p.id===t.pacId)); }},"💉 Aplicar"):null,
         el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este turno?")){ S.turnos=S.turnos.filter(x=>x!==t); save(); pintar(); } }},"Borrar"))));
-    c.replaceChildren(
+    c.replaceChildren(btnDocs("turnos"),
       el("div",{class:"chips"},el("span",{class:"chip ex"},"Hoy: "+hoy.length+" turnos"),sin?el("span",{class:"chip warn"},sin+" pasados sin marcar"):null),
       el("div",{class:"toolbar"},...[["hoy","Hoy"],["proximos","Próximos"],["pasados","Pasados"]].map(([k,t])=>el("button",{class:"btn sm"+(ver===k?"":" ghost"),onclick:()=>{ ver=k; pintar(); }},t)),el("button",{class:"btn sm",style:"margin-left:auto",onclick:()=>nuevo()},"+ Nuevo turno")),
       lista.length?el("div",{class:"list"},...lista.map(fila)):el("div",{class:"note"},"No hay turnos en esta lista."));
@@ -3623,7 +3658,7 @@ function abrirFrio(){
       S.frio.push({id:uid(),fecha:fe.value||hoyS,turno:tn.value,temp:v,nota:no.value.trim()}); save(); pintar(); toast(fuera(v)?"⚠️ Fuera de 2–8 °C":"Registro guardado"); });
     const hoyR=S.frio.filter(x=>x.fecha===hoyS); const fal=["mañana","tarde"].filter(m=>!hoyR.some(x=>x.turno===m)&&(m==="mañana"||new Date().getHours()>=14));
     const ult=R[0]; const alertaHoy=hoyR.some(x=>fuera(x.temp));
-    c.replaceChildren(
+    c.replaceChildren(btnDocs("frio"),
       el("div",{class:"note",style:alertaHoy?"background:var(--bad-soft,#fde8e8);color:var(--bad,#a11)":""},alertaHoy?"⚠️ Hoy hubo una temperatura fuera de 2–8 °C. No uses las vacunas hasta confirmar con el responsable de cadena de frío y seguir lo que indica el Manual.":(fal.length?"Falta el registro de hoy ("+fal.join(" y ")+").":"Hoy está al día. Rango correcto: entre 2 y 8 °C.")),
       f,
       el("h3",{style:"margin:4px 0"},"Historial"),
@@ -3656,7 +3691,7 @@ function abrirContacto(){
   f.addEventListener("submit",e=>{ e.preventDefault(); ins.forEach(([k,i])=>{ C[k]=i.value.trim(); }); save(); toast("Datos guardados"); });
   const link=(t,u)=>el("a",{class:"btn",href:u,target:"_blank",rel:"noopener noreferrer"},t);
   const ver=[["tel","📞","tel:"],["mail","✉️","mailto:"]].filter(([k])=>C[k]).map(([k,ic,p])=>el("a",{class:"btn ghost",href:p+C[k].replace(/\s/g,"")},ic+" "+C[k]));
-  abrirOverlay("Contacto",el("div",{style:"display:flex;flex-direction:column;gap:12px"},
+  abrirOverlay("Contacto",el("div",{style:"display:flex;flex-direction:column;gap:12px"},btnDocs("contacto"),
     el("div",{class:"card"},el("h3",{style:"margin:0 0 4px"},"Vacunatorio · C.S. N° 41 Gerónimo Angeletti"),el("p",{class:"small muted",style:"margin:0 0 8px"},"Tres Cerritos · Salta"+(C.dir?" · "+C.dir:"")+(C.hor?" · "+C.hor:"")+(C.resp?" · Responsable: "+C.resp:"")),el("div",{class:"toolbar"},...ver)),
     el("div",{class:"card"},el("h3",{style:"margin:0 0 8px"},"Sistemas"),el("div",{class:"toolbar"},link("SISA / NomiVac",ENLACES_FIJOS[0][1]),link("Acuario SAFESA",ENLACES_FIJOS[1][1])),el("p",{class:"small muted",style:"margin:8px 0 0"},"Entrás con tu propio usuario; la app nunca pide ni guarda claves.")),
     f));
@@ -3766,14 +3801,16 @@ async function bibWebLlamar(par){ const W=bibWeb(); if(!W.url||!W.clave) throw n
   let j; try{ j=await r.json(); }catch(e){ throw new Error("La dirección no responde como corresponde (¿se publicó como «Cualquier persona»?)."); }
   if(!j.ok) throw new Error(j.error==="clave"?"La clave no coincide con la del script.":j.error==="carpeta"?"No se encontró la carpeta «Vacunatorio Tres Cerritos» en ese Drive.":j.error==="grande"?"El archivo es muy grande (más de 25 MB).":"Error: "+j.error); return j; }
 function b64ABlob(b64,mime){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:mime||"application/octet-stream"}); }
-async function bibWebSincronizar(){ const j=await bibWebLlamar({a:"lista"}); const C=bibCfg(); C.nube=(j.archivos||[]).map(x=>({id:x.id,n:x.n,p:x.p||"",m:x.m,s:x.s||0,f:x.f||""})); C.nubeFecha=iso(new Date()); save(); return C.nube.length; }
-async function bibWebBajar(x){ const C=bibCfg(); const j=await bibWebLlamar({a:"archivo",id:x.id}); const blob=b64ABlob(j.b64,j.mime); const reg=await bibLocalGuardar((x.p?x.p+"/":"")+j.nombre,blob,x.f); reg.src=x.id; reg.mod=x.f; return reg; }
+async function bibWebSincronizar(){ const j=await bibWebLlamar({a:"lista"}); const C=bibCfg(); const prev=C.nubeIds||(C.nube?C.nube.map(x=>x.id):null); const lista=(j.archivos||[]).map(x=>({id:x.id,n:x.n,p:x.p||"",m:x.m,s:x.s||0,f:x.f||""}));
+  if(prev){ const ps=new Set(prev); C.nuevos=[...new Set([...(C.nuevos||[]),...lista.filter(x=>!ps.has(x.id)).map(x=>x.id)])]; } C.nubeIds=lista.map(x=>x.id); C.nube=lista; C.nubeFecha=iso(new Date()); save(); return C.nube.length; }
+async function bibRevisarNuevos(){ const C=bibCfg(); if(!(C.web&&C.web.url)||navigator.onLine===false) return -1; if(Date.now()-(C.chequeo||0)<600000) return -1; C.chequeo=Date.now(); try{ await bibWebSincronizar(); }catch(e){ C.chequeo=0; return -1; } return nuevosPend(C).length; }
+async function bibWebBajar(x){ const C=bibCfg(); const j=await bibWebLlamar({a:"archivo",id:x.id}); const blob=b64ABlob(j.b64,j.mime); const reg=await bibLocalGuardar((x.p?x.p+"/":"")+j.nombre,blob,x.f); reg.src=x.id; reg.mod=x.f; C.nuevos=(C.nuevos||[]).filter(i=>i!==x.id); return reg; }
 async function buscarActualizacion(){ try{ const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(); if(!reg){ toast("Abrí la app con internet para actualizar"); return; } toast("Buscando actualización…"); const v0=window.APP_VER; await reg.update(); await new Promise(r=>setTimeout(r,2500)); let nueva=null; try{ const r=await fetch("index.html?v="+Date.now(),{cache:"no-store"}); const t=await r.text(); nueva=(/APP_VER\s*=\s*"([0-9a-f]+)"/.exec(t)||[])[1]; }catch(e){}
   if(nueva&&nueva!==v0){ await bovedaFlush().catch(()=>{}); toast("Hay una versión nueva: se reinicia la app"); setTimeout(()=>location.reload(),900); } else toast(nueva?"Ya tenés la última versión":"No pude consultar: revisá tu internet"); }catch(e){ toast("No pude buscar la actualización"); } }
 navigator.serviceWorker&&navigator.serviceWorker.addEventListener&&navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(window.__swPrevio){ try{ toast("Se actualizó la app. Cerrala y abrila para usar la versión nueva (Más → Biblioteca muestra la versión)."); }catch(e){} } });
 window.__swPrevio=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
 
-const bibExcluida=(C,path)=>(C.excl||[]).some(e=>path===e||path.startsWith(e+"/"));
+const bibExcluida=(C,path)=>bibSensible(path)||(C.excl||[]).some(e=>path===e||path.startsWith(e+"/"));
 const espera_=ms=>new Promise(r=>setTimeout(r,ms));
 async function bibSyncCompleto(opts,prog){ const C=bibCfg(); const R={bajados:0,saltados:[],errores:0,cortado:false,listados:0,excluidos:0};
   try{
@@ -3781,7 +3818,7 @@ async function bibSyncCompleto(opts,prog){ const C=bibCfg(); const R={bajados:0,
     const pre=opts.prefijo||"";
     const enRuta=x=>!pre||x.p===pre||x.p.startsWith(pre+"/");
     const todosN=(C.nube||[]).filter(enRuta); R.listados=todosN.length; R.excluidos=todosN.filter(x=>bibExcluida(C,x.p)).length;
-    const pend=todosN.filter(x=>!bibExcluida(C,x.p)).filter(x=>{ const l=(C.loc||[]).find(f=>f.src===x.id||(f.n===x.n&&f.p===x.p)); return !l||(l.src&&l.mod!==x.f); });
+    R.sensibles=todosN.filter(x=>bibSensible(x.p,x.n)).length; const pend=todosN.filter(x=>!bibExcluida(C,x.p)&&!bibSensible("",x.n)).filter(x=>!opts.soloNuevos||(C.nuevos||[]).includes(x.id)).filter(x=>{ const l=(C.loc||[]).find(f=>f.src===x.id||(f.n===x.n&&f.p===x.p)); return !l||(l.src&&l.mod!==x.f); });
     for(let i=0;i<pend.length;i++){ const x=pend[i]; prog("Bajando "+(i+1)+" de "+pend.length+": "+x.n,i,pend.length); let hecho=false;
       for(let t=0;t<3&&!hecho;t++){ try{ await bibWebBajar(x); R.bajados++; hecho=true; }catch(e){ const m=e.message||"";
           if(/muy grande|pesa más/.test(m)){ R.saltados.push({n:(x.p?x.p+"/":"")+x.n,m:"muy grande"}); hecho=true; }
@@ -3789,7 +3826,7 @@ async function bibSyncCompleto(opts,prog){ const C=bibCfg(); const R={bajados:0,
           else if(t<2) await espera_(1500*(t+1)); else { R.errores++; if(/conectar|Sin internet/i.test(m)){ R.cortado=true; } } } }
       if(R.cortado) break; if(i%4===3) save(); }
     save();
-    if(!R.cortado){ const pI=(C.loc||[]).filter(f=>f.ix===undefined&&!bibExcluida(C,f.p)); for(let i=0;i<pI.length;i++){ prog("Preparando para Gerónimo "+(i+1)+" de "+pI.length+": "+pI[i].n,i,pI.length); await bibIndexar(pI[i]); } save(); }
+    if(!R.cortado){ const pI=(C.loc||[]).filter(f=>f.ix===undefined&&!bibBloq(C,f)); for(let i=0;i<pI.length;i++){ prog("Preparando para Gerónimo "+(i+1)+" de "+pI.length+": "+pI[i].n,i,pI.length); await bibIndexar(pI[i]); } save(); }
   }catch(e){ R.fatal=e.message; }
   R.listos=(C.loc||[]).filter(f=>f.ix>0).length; R.sinTexto=(C.loc||[]).filter(f=>f.ix===-1).length; R.pendIx=(C.loc||[]).filter(f=>f.ix===undefined).length; R.total=(C.loc||[]).length; return R; }
 function abrirBiblioteca(){
@@ -3804,7 +3841,7 @@ function abrirBiblioteca(){
     }catch(e){ mal++; decir(e.message); } }
     save(); decir(""); toast(ok+" archivos guardados"+(mal||omit?" · "+(mal+omit)+" no se pudieron (cifrados, muy grandes o dañados)":"")); pintar(); }
   const sel=(attrs,txt,cls)=>el("label",{class:"btn "+(cls||"")},txt,el("input",Object.assign({type:"file",hidden:true,onchange:e=>{ const fs=e.target.files; agregar(fs).then(()=>{ e.target.value=""; }); }},attrs)));
-  function fila(f){ if(f.nube) return el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},(q.trim()&&f.p?"📁 "+f.p+" · ":"")+bibTam(f.s)+" · "+fmt(f.f)+" · ☁ en el Drive del Centro"),el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn sm",onclick:async()=>{ try{ decir("Bajando "+f.n+"…"); const r=await bibWebBajar(f); save(); decir(""); pintar(); bibLocalAbrir(r); }catch(e){ decir(e.message); } }},"Abrir y guardar"))));
+  function fila(f){ if(f.nube) return el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},((C.nuevos||[]).includes(f.id)?"🆕 Nuevo · ":"")+(q.trim()&&f.p?"📁 "+f.p+" · ":"")+bibTam(f.s)+" · "+fmt(f.f)+" · ☁ en el Drive del Centro"),el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn sm",onclick:async()=>{ try{ decir("Bajando "+f.n+"…"); const r=await bibWebBajar(f); save(); decir(""); pintar(); bibLocalAbrir(r); }catch(e){ decir(e.message); } }},"⬇ Bajar y abrir"))));
     return el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},f.n),el("div",{class:"small muted"},(q.trim()&&f.p?"📁 "+f.p+" · ":"")+bibTam(f.s)+" · "+fmt(f.f)+(f.src?" · ✅ en el celular":"")+(f.ix>0?" · 🧠 lo lee Gerónimo":f.ix===-1?" · sin texto (escaneado)":f.ix===-2?"":" · ⏳ falta prepararlo para Gerónimo")),
       el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn sm",onclick:()=>bibLocalAbrir(f)},"Abrir"),
         el("button",{class:"btn ghost sm",onclick:async ev=>{ if(!ev.target.dataset.s){ ev.target.dataset.s="1"; ev.target.textContent="Tocá de nuevo para borrar"; return; } try{ await ADJ.del("bl_"+f.id); await ADJ.del("bi_"+f.id); }catch(e){} BIBIX.sucio=true; C.loc=C.loc.filter(x=>x!==f); save(); pintar(); }},"Borrar")))); }
@@ -3823,7 +3860,9 @@ function abrirBiblioteca(){
     let m; if(R.fatal) m="⚠ "+R.fatal; else if(R.cortado) m="⚠ Se cortó la conexión. Ya quedó guardado lo que se bajó ("+R.bajados+"). Tocá el botón de nuevo y sigue desde donde quedó.";
     else m="✅ Listo: "+R.total+" documentos en el celular"+(R.bajados?" ("+R.bajados+" nuevos)":"")+". Gerónimo ya conoce "+R.listos+(R.sinTexto?"; "+R.sinTexto+" son escaneados y no se pueden leer":"")+(R.pendIx?"; "+R.pendIx+" quedaron sin preparar (hace falta internet)":"")+".";
     if(R.saltados.length) m+="\n⚠ Salteé por tamaño (más de 25 MB): "+R.saltados.map(x=>x.n).join(", ")+". Esos se traen con «Agregar archivos».";
-    if(R.excluidos) m+="\n🚫 "+R.excluidos+" archivos de carpetas excluidas no se bajaron.";
+    if(R.sensibles) m+="\n🔒 "+R.sensibles+" archivos de carpetas con datos de pacientes (carnets, SISA, Acuario, respaldos) no se bajan ni se leen.";
+    if(R.excluidos-R.sensibles>0) m+="\n🚫 "+(R.excluidos-R.sensibles)+" archivos de carpetas excluidas no se bajaron.";
+    { const cs=CATS.map(([id,n])=>[n,docsDeCat(id).length]).filter(x=>x[1]); if(cs.length) m+="\n📎 Por categoría: "+cs.map(x=>x[0]+" "+x[1]).join(" · ")+"."; }
     if(R.errores&&!R.cortado) m+="\n"+R.errores+" archivos no se pudieron bajar; tocá de nuevo para reintentar.";
     informe.textContent=m; informe.hidden=false; if(!R.fatal) toast(R.cortado?"Se cortó, tocá de nuevo para seguir":"Listo"); pintar(); }
   function excluirCarpeta(pr){ const ya=bibExcluida(C,pr); if(ya){ C.excl=(C.excl||[]).filter(e=>e!==pr); save(); toast("Carpeta incluida de nuevo"); pintar(); return; }
@@ -3834,6 +3873,8 @@ function abrirBiblioteca(){
     f.addEventListener("submit",e=>{ e.preventDefault(); const u=ui.value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)){ toast("La dirección tiene que empezar con https://script.google.com/"); return; } if(ci.value.trim().length<8){ toast("La clave es muy corta"); return; } C.web={url:u,clave:ci.value.trim()}; save(); cerrarSheet(); sincronizar(false); }); abrirSheet("Drive del Centro",f); }
   function pintar(){ const hay=C.loc.length+(C.nube||[]).length; const W=C.web&&C.web.url;
     c.replaceChildren(...[msg,
+      (C.loc.filter(f=>bibBloq(C,f)&&bibSensible(f.p,f.n)).length?el("button",{class:"btn danger sm",type:"button",style:"align-self:flex-start",onclick:async()=>{ const L=C.loc.filter(f=>bibBloq(C,f)&&bibSensible(f.p,f.n)); if(!confirm("Hay "+L.length+" archivos de carpetas con datos de pacientes (carnets, SISA, Acuario, respaldos). ¿Borrarlos de este celular? En el Drive no se toca nada.")) return; for(const f of L){ try{ await ADJ.del("bl_"+f.id); await ADJ.del("bi_"+f.id); }catch(e){} } C.loc=C.loc.filter(f=>!L.includes(f)); BIBIX.sucio=true; BUSC.cache=null; save(); toast(L.length+" borrados del celular"); pintar(); }},"🔒 Borrar del celular "+C.loc.filter(f=>bibBloq(C,f)&&bibSensible(f.p,f.n)).length+" archivos con datos de pacientes"):null),
+      (nuevosPend(C).length?el("div",{class:"note",style:"display:flex;flex-direction:column;gap:6px"},"🆕 "+nuevosPend(C).length+" archivos nuevos en el Drive",el("button",{class:"btn",type:"button",onclick:()=>sincronizar({lista:false,soloNuevos:true})},"⬇ Bajar los nuevos")):null),
       (()=>{ const pend=C.loc.filter(f=>f.ix===undefined).length, listos=C.loc.filter(f=>f.ix>0).length; const b=el("button",{class:"btn",style:"align-self:flex-start",type:"button"},!C.loc.length?"🧠 Preparar documentos (primero bajá o agregá archivos)":pend?"🧠 Preparar "+pend+" documentos para Gerónimo (necesita internet)":"🧠 Volver a preparar todo ("+listos+" listos)");
         if(!C.loc.length) b.disabled=true; else b.onclick=async()=>{ try{ if(!pend) C.loc.forEach(f=>{ if(f.ix!==-2) f.ix=undefined; }); const n=await bibIndexarPendientes(decir); decir(""); toast(n+" documentos listos para Gerónimo"); pintar(); }catch(e){ decir(e.message); } };
         return el("div",{style:"display:flex;flex-direction:column;gap:4px"},b,el("div",{class:"small muted"},C.loc.length?"Los Word, Excel y de texto se preparan solos al agregarlos; los PDF necesitan este botón una vez, con internet. "+listos+" de "+C.loc.length+" listos.":"Bajá los archivos del Drive del Centro o agregalos y después tocá este botón.")); })(),
@@ -3847,6 +3888,7 @@ function abrirBiblioteca(){
       el("div",{class:"small muted"},"Versión de la app: "+(window.APP_VER||"?")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización"))].filter(Boolean));
     if(hay) lista(); }
   pintar(); abrirOverlay("Biblioteca",c);
+  bibRevisarNuevos().then(n=>{ if(n>=0&&document.querySelector("#overlay .bar h2")?.textContent==="Biblioteca") pintar(); });
 }
 function vMas(v){
   v.append(el("h2",{},"Más"));
@@ -4151,7 +4193,7 @@ function faltaAlumno(p){ if(p.esquema==="completo") return false; if(p.esquema==
 
 function vEscuelas(v){
   const docs=S.pacientes.filter(p=>p.docente&&p.escuela!==undefined);
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Escuelas")));
+  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Escuelas"),btnDocs("escuelas")));
   v.append(el("input",{id:"esc-f-q",type:"search",value:ESC.q,placeholder:"Buscar alumno o docente: apellido, nombre o DNI","aria-label":"Buscar en escuelas",oninput:e=>{ESC.q=e.target.value;clearTimeout(ESC._t);ESC._t=setTimeout(()=>{render();const x=$("#esc-f-q");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}},300);}}));
   v.append(barraRapida({escuela:ESC.escuela}));
   v.append(el("div",{class:"toolbar"},
@@ -4666,7 +4708,7 @@ async function hash(t){ try{ const b=await crypto.subtle.digest("SHA-256",new Te
 
 /* ===================== PESTAÑA: CALENDARIO ===================== */
 function vCalendario(v){
-  v.append(el("h2",{},"Calendario que usa la app"));
+  v.append(el("h2",{},"Calendario que usa la app"),btnDocs("normativas"));
   v.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>abrirGuia()},"📖 Guía de vacunas"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"💬 Consultas")));
   v.append(el("div",{class:"note"},"Basado primero en el Manual de Vacunación 2025 de la Provincia de Salta (edades, intervalos mínimos, recupero de esquemas y grupos de riesgo); después en los calendarios y carnets unificados 2026 donde actualizan o completan; y solo si ninguno dice nada, en los manuales 2013, 2011 y 2008. Revisalo con el documento oficial y avisame si algo cambió, así lo corrijo."));
   v.append(el("div",{class:"card"},el("h3",{},"Vacunas según la zona"),
@@ -4745,7 +4787,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="522f598d5d";
+window.APP_VER="e4e2c6b4c4";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
