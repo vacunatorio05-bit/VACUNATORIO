@@ -3614,7 +3614,7 @@ function lkTeclado(o){ let pin=""; const dots=el("div",{class:"lk-dots"}); const
   lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},o.titulo),o.sub?el("p",{class:"small",style:"margin:0"},o.sub):null,dots,msg,pad,ok,...(o.extra||[]).filter(Boolean));
   LK_KEY=e=>{ if(/^\d$/.test(e.key)) add(e.key); else if(e.key==="Backspace") del(); else if(e.key==="Enter") enviar(); };
   const tick=()=>{ const e=esperaSeg(); if(e>0){ msg.textContent="Demasiados intentos. Esperá "+(e>=60?Math.ceil(e/60)+" min":e+" s")+"."; } else if(/Demasiados/.test(msg.textContent)) msg.textContent=""; pintar(); }; LK_TM=setInterval(tick,1000); tick(); }
-function lkCrearPin(titulo,alTener){ lkTeclado({titulo,sub:"Elegí de 4 a 8 números (mejor 6). Es la llave que protege los datos.",boton:"Seguir",aceptar:async p1=>{ if(pinDebil(p1)) return "Ese PIN es muy fácil de adivinar (1234, 0000…). Elegí otro."; lkTeclado({titulo:"Repetí el PIN",boton:"Confirmar",aceptar:async p2=>{ if(p2!==p1){ lkCrearPin(titulo,alTener); return undefined; } await alTener(p1); }}); } }); }
+function lkCrearPin(titulo,alTener,sub){ lkTeclado({titulo,sub:sub||"Elegí de 4 a 8 números (mejor 6). Es la llave que protege los datos. Te lo pido dos veces.",boton:"Seguir",aceptar:async p1=>{ if(pinDebil(p1)) return "Ese PIN es muy fácil de adivinar (1234, 0000…). Elegí otro."; lkTeclado({titulo:"Repetí el mismo PIN",sub:"Escribilo otra vez, igual que recién.",boton:"Confirmar",aceptar:async p2=>{ if(p2!==p1){ lkCrearPin(titulo,alTener,sub); return undefined; } await alTener(p1); }}); } }); }
 function nodoClaveRec(rec,continuar){ const chk=el("input",{type:"checkbox",id:"rec-ok"}); const go=el("button",{class:"btn",type:"button",id:"rec-seguir",disabled:true,onclick:continuar},"Continuar"); chk.onchange=()=>{ go.disabled=!chk.checked; };
   return el("div",{class:"lk-rec"},el("h2",{style:"font-family:var(--f-display);margin:0"},"Tu clave de recuperación"),
     el("p",{class:"small",style:"margin:0"},"Los datos están cifrados con tu PIN. Si te olvidás el PIN, esta clave es la ÚNICA forma de recuperarlos (además de una copia cifrada con contraseña). Sin PIN y sin clave, nadie puede leerlos."),
@@ -3627,10 +3627,11 @@ function cerrarOverlayQuieto(){ cerrarSheet(); const o=$("#overlay"); o.hidden=t
 function lkSuave(){ const env=VAULT.env; const hay=env.h&&Object.keys(env.h).length;
   lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; for(const [n,rol] of [["admin","admin"],["guest","invitado"]]){ const w=env.w[n]; if(w&&await desenvolver(pin,w)){ okPin(); ROL=rol; return entrarApp(false); } } falloPin(); return "PIN incorrecto"; },
     extra:[hay?el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r){ okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; entrarApp(false); } }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Usar huella"):null]}); }
-async function lkEntrar(){ const env=bovedaEnv(); const hayPrf=env&&env.h&&Object.values(env.h).some(x=>x.prf); let usarHuella=null;
+async function lkEntrar(){ const env=bovedaEnv(); let hayV1=false; try{ hayV1=!!localStorage.getItem(KEY); }catch(e){} const hayPrf=env&&env.h&&Object.values(env.h).some(x=>x.prf); let usarHuella=null;
   if(hayPrf&&await huellaDisponible()) usarHuella=el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r&&r.prf&&r.entry.w){ const k=await crypto.subtle.importKey("raw",r.prf,"AES-GCM",false,["decrypt"]); const raw=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(r.entry.w.iv)},k,deb64(r.entry.w.ct))); await bovedaCargar(env,raw); okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; await entrarApp(false); } else toast("Esta huella no abre los datos: usá el PIN."); }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Entrar con huella");
   lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; const rol=await bovedaAbrir(pin); if(!rol){ falloPin(); const r=5-lkGet().n; return esperaSeg()>0?"":"PIN incorrecto"+(r>0&&r<=3?" (te quedan "+r+" intentos antes de esperar)":""); } okPin(); ROL=rol; await entrarApp(false); },
-    extra:[usarHuella,el("button",{class:"btn ghost sm",type:"button",id:"lk-olvide",onclick:lkRecuperar},"Olvidé mi PIN")]}); }
+    sub:"Es el PIN que creaste al proteger los datos.",extra:[usarHuella,el("button",{class:"btn ghost sm",type:"button",id:"lk-olvide",onclick:lkRecuperar},"Olvidé mi PIN"),hayV1?el("button",{class:"btn ghost sm",type:"button",id:"lk-rehacer",onclick:lkRehacer},"Nunca creé un PIN / empezar de nuevo con mis datos"):null]}); }
+function lkRehacer(){ lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},"Empezar de nuevo con tus datos"),el("p",{class:"small",style:"margin:0"},"Tus datos anteriores siguen guardados en este celular. Vas a crear un PIN nuevo y se vuelven a proteger. No se pierde ningún paciente."),el("button",{class:"btn lk-ok",id:"rehacer-ok",type:"button",onclick:()=>{ try{ localStorage.removeItem(KEYV2); }catch(e){} location.reload(); }},"Sí, crear PIN nuevo"),el("button",{class:"btn ghost sm",type:"button",onclick:lkEntrar},"Volver")); }
 function lkRecuperar(){ const env=bovedaEnv(); const inp=el("input",{id:"rec-in",placeholder:"XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",autocapitalize:"characters",autocomplete:"off",style:"min-height:48px;text-align:center;letter-spacing:.1em"}); const msg=el("p",{class:"small",id:"lock-msg"});
   const ir=async()=>{ if(esperaSeg()>0){ msg.textContent="Esperá un momento."; return; } const raw=await desenvolver(normRec(inp.value),env.w.rec); if(!raw){ falloPin(); msg.textContent="Esa clave no abre los datos."; return; } okPin(); await bovedaCargar(env,raw); ROL="admin";
     lkCrearPin("Elegí un PIN nuevo",async pin=>{ VAULT.env.w.admin=await envolver(pin,VAULT.raw); S.pinHash=await hashPin(pin); delete VAULT.env.h.admin; await bovedaPersistir(); save(); await bovedaFlush(); await entrarApp(false,"Entraste con la clave de recuperación: PIN nuevo guardado. Revisá la huella y el PIN de invitados en Registro."); }); };
@@ -4345,15 +4346,15 @@ async function iniciar(){
   else if(est==="v1"){ let v1=null; try{ v1=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
     if(v1&&typeof v1==="object"){ Object.assign(S,v1); const viejo=S.pinHash;
       if(viejo){ lkTeclado({titulo:"Ingresá tu PIN",sub:"Primero vamos a proteger tus datos con cifrado. Se baja una copia de seguridad antes.",aceptar:async pin=>{ if(esperaSeg()>0) return "Esperá."; if(!(await pinOk(pin,viejo))){ falloPin(); return "PIN incorrecto"; } okPin(); pantallaCopia(pin); }}); }
-      else lkCrearPin("Creá tu PIN de administrador",pin=>pantallaCopia(pin)); }
-    else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,false)); }
-  else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,false));
+      else lkCrearPin("Creá tu PIN nuevo",pin=>pantallaCopia(pin),"Todavía no tenés PIN: inventá uno nuevo de 4 a 8 números (mejor 6) y anotalo. No hace falta ninguno anterior. Te lo pido dos veces."); }
+    else lkCrearPin("Creá tu PIN nuevo",pin=>migrarYEntrar(pin,false),"Todavía no tenés PIN: inventá uno nuevo de 4 a 8 números (mejor 6) y anotalo. No hace falta ninguno anterior. Te lo pido dos veces."); }
+  else lkCrearPin("Creá tu PIN nuevo",pin=>migrarYEntrar(pin,false),"Todavía no tenés PIN: inventá uno nuevo de 4 a 8 números (mejor 6) y anotalo. No hace falta ninguno anterior. Te lo pido dos veces.");
 }
 iniciar();
 </script>
 
 <script>
-window.APP_VER="661344215f";
+window.APP_VER="a6a7641faa";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
