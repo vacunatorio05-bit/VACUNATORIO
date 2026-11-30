@@ -90,6 +90,14 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 .check{flex-direction:row!important;align-items:center;gap:8px!important;color:var(--ink)!important}
 .check input{width:auto}
 @media (max-width:480px){.form{grid-template-columns:1fr}}
+.hk-msgs{display:flex;flex-direction:column;gap:8px}
+.hk-m{max-width:94%;padding:10px 12px;border-radius:14px;line-height:1.4;overflow-wrap:anywhere}
+.hk-u{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
+.hk-a{align-self:flex-start;background:var(--surface);border:1px solid var(--line);border-bottom-left-radius:4px;width:94%}
+.hk-txt{white-space:pre-wrap}
+.hk-form{display:flex;gap:8px;position:sticky;bottom:0;background:var(--bg);padding:8px 0 calc(8px + env(safe-area-inset-bottom,0px));z-index:2}
+.hk-pens{font-weight:600;color:var(--muted)} .hk-pt{animation:hkp 1.2s infinite;opacity:.2} .hk-pt:nth-child(3){animation-delay:.2s} .hk-pt:nth-child(4){animation-delay:.4s}
+@keyframes hkp{0%,100%{opacity:.2}50%{opacity:1}}
 .hark-fab{position:fixed;right:14px;bottom:calc(74px + env(safe-area-inset-bottom,0px));z-index:7;display:flex;align-items:center;gap:6px;border:0;border-radius:999px;padding:12px 16px;min-height:48px;background:#2E2483;color:#fff;font:inherit;font-weight:700;box-shadow:0 4px 14px rgba(0,0,0,.35);cursor:pointer}
 .hark-fab:focus-visible{outline:3px solid #ffd54f}
 .overlay{position:fixed;inset:0;z-index:20;background:var(--bg);overflow-y:auto;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -2674,21 +2682,85 @@ function iaEnBot(texto,caja,auto){
     catch(e){ salida.textContent="⚠ "+((e&&e.message)||"No pude consultar a la IA."); est.textContent=""; }
     finally{ clearInterval(rl); } };
   if(auto&&navigator.onLine!==false){ lanzar(); } else bloque.append(el("button",{class:"btn",type:"button",style:"min-height:48px",onclick:lanzar},"✨ Preguntarle a la IA (sin datos de personas)")); }
+/* ===== Mi Hark: chat conversacional =====
+   - chatHistory: mensajes en memoria (sigue aunque cierres la ventana y navegues por la app) y en localStorage SOLO los anónimos.
+   - Preguntas por un paciente / visitas / cruces: se resuelven 100% en este celular y se marcan "loc": NO van a Gemini ni al localStorage.
+   - Preguntas generales: Gemini recibe la pregunta + los últimos 10 mensajes anónimos + fragmentos de baseNormativas.js + conteos anónimos. */
+const HARK_CHAT_KEY="vacunatorio_hark_chat_v1";
+let chatHistory=(()=>{ try{ const a=JSON.parse(localStorage.getItem(HARK_CHAT_KEY)||"[]"); return Array.isArray(a)?a.filter(m=>m&&(m.r==="u"||m.r==="a")&&typeof m.t==="string").map(m=>({r:m.r,t:m.t,id:uid()})):[]; }catch(e){ return []; } })();
+let casoAnonimo=""; let chatVista=null; let chatOcupado=false;
+function chatGuardar(){ try{ localStorage.setItem(HARK_CHAT_KEY,JSON.stringify(chatHistory.filter(m=>!m.loc&&!m.pend&&m.t).slice(-40).map(m=>({r:m.r,t:m.t.slice(0,1500)})))); }catch(e){} }
+function chatBorrar(){ chatHistory=[]; casoAnonimo=""; try{ localStorage.removeItem(HARK_CHAT_KEY); }catch(e){} }
+const STOCK_RE=/\b(stock|lotes?|disponibilidad|disponibles?|vencid\w*|vencen|por vencer|vencimiento|cuantas dosis|dosis (hay|quedan|tengo))\b/, TURNOS_RE=/\b(turnos?|agendar|agenda|citas?|sacar turno|reservar)\b/;
+// Datos del caso SIN identidad: edad aproximada y vacunas que faltan. Sirve para que luego la IA responda una duda técnica sobre ese caso.
+function anonCaso(p){ try{ const r=resumen(p); const m=edadMeses(p.nac,hoy); const ed=m<24?m+" meses":Math.floor(m/12)+" años"; const f=a=>a.slice(0,12).map(d=>d.vac.split(" (")[0]+" "+d.dosis.split(" (")[0]).join(", ");
+  return "persona de "+ed+(p.embarazada?", embarazada":"")+". Atrasadas: "+(r.atrasada.length?f(r.atrasada):"ninguna")+". Le tocan ahora: "+(r.pendiente.length?f(r.pendiente):"ninguna")+"."; }catch(e){ return ""; } }
+// Resuelve en el celular lo que es de personas o de gestión. Devuelve {nodos,loc} o null si es una duda general (va a la IA).
+function chatLocal(q,n){
+  const dni=(q.match(/\b\d{7,8}\b/)||[])[0]; let pac=dni?S.pacientes.find(p=>p.dni===dni):null;
+  if(!pac&&/(paciente|falta|le toca|ficha|alumno|de )/.test(n)){ const ws=n.split(" ").filter(w=>w.length>=4&&!["vacunas","vacuna","falta","faltan","paciente","tiene","toca","alumno","ficha","cuales","quien","sobre","para"].includes(w));
+    const ap=p=>norm(p.apellido||"").split(" "); pac=S.pacientes.find(p=>!p.ejemplo&&ws.some(w=>ap(p).includes(w)))||S.pacientes.find(p=>ws.some(w=>ap(p).includes(w))); }
+  if(pac){ casoAnonimo=anonCaso(pac); return {nodos:respuestaPaciente(pac),loc:true,caso:true}; }
+  const cm=comandosHark(q,n); if(cm) return {nodos:cm,loc:true};
+  const cr=cruceHark(q,n); if(cr) return {nodos:cr,loc:true};
+  const hk=herramientasHark(q,n); if(hk) return {nodos:hk,loc:!(STOCK_RE.test(n)||/\bcampan\w*/.test(n)||TURNOS_RE.test(n))};
+  return null; }
+function historialParaIA(){ const out=[]; chatHistory.filter(m=>!m.loc&&!m.pend&&m.t&&!datosPersonales(m.t)).slice(-10).forEach(m=>{ const t=m.t.slice(0,1200); const u=out[out.length-1]; if(u&&u.r===m.r) u.t+="\n"+t; else out.push({r:m.r,t}); }); while(out.length&&out[0].r!=="u") out.shift(); return out; }
+function fragmentosPara(q){ const ult=[...chatHistory].reverse().find(m=>m.r==="u"&&!m.loc); const ampliada=q.split(/\s+/).length<6&&ult?q+" "+ult.t:q; return buscarBase(ampliada,7); }
+function burbuja(m){ const d=el("div",{class:"hk-m "+(m.r==="u"?"hk-u":"hk-a")+(m.loc?" hk-loc":"")});
+  if(m.pend){ d.append(el("div",{class:"hk-pens"},"Pensando",el("span",{class:"hk-pt"},"."),el("span",{class:"hk-pt"},"."),el("span",{class:"hk-pt"},".")),m.t?el("div",{class:"hk-txt"},m.t):null,el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ try{ if(GEM_AC){ GEM_AC.cancelado=true; GEM_AC.abort(); } }catch(e){} }},"Parar")); return d; }
+  if(m.nodos) d.append(...m.nodos.filter(Boolean)); else d.append(el("div",{class:"hk-txt"},m.t));
+  if(m.pie) d.append(el("div",{class:"small muted",style:"margin-top:6px"},m.pie));
+  if(m.loc&&m.r==="a") d.append(el("div",{class:"small muted",style:"margin-top:4px"},"🔒 Resuelto en este celular. No se manda a la IA ni queda guardado en el historial."));
+  return d; }
+function chatPintar(){ if(!chatVista||!chatVista.isConnected&&!chatVista.parentNode) return; chatVista.replaceChildren(...chatHistory.map(m=>{ m.vista=burbuja(m); return m.vista; })); chatBajar(); }
+function chatBajar(){ const l=chatVista&&chatVista.lastElementChild; if(l){ try{ l.scrollIntoView({block:"end",behavior:"smooth"}); }catch(e){ l.scrollIntoView(); } } }
+function chatAgregar(m){ m.id=uid(); chatHistory.push(m); if(chatVista){ m.vista=burbuja(m); chatVista.append(m.vista); chatBajar(); } return m; }
+function chatActualizar(m){ if(m.vista&&chatVista&&chatVista.contains(m.vista)){ const nv=burbuja(m); m.vista.replaceWith(nv); m.vista=nv; chatBajar(); } }
+function textoDeNodos(ns){ return ns.filter(Boolean).map(x=>(x.textContent||"").replace(/\s+\n/g,"\n").trim()).filter(Boolean).join("\n").slice(0,1400); }
+async function chatEnviar(q){
+  q=String(q||"").trim(); if(!q) return; const n=norm(q);
+  const loc0=chatLocal(q,n);
+  // 1) Persona / visita / cruce / comando: solo local
+  if(loc0){ chatAgregar({r:"u",t:q,loc:loc0.loc}); const nodos=loc0.nodos.filter(Boolean);
+    chatAgregar({r:"a",t:loc0.loc?"":textoDeNodos(nodos),nodos,loc:loc0.loc,pie:loc0.caso&&casoAnonimo?"Si querés, ahora preguntame algo técnico sobre este caso (por ejemplo «¿qué contraindicaciones tiene la primera dosis que le falta?»): a la IA solo le paso la edad y las vacunas que faltan, sin nombre ni DNI.":""}); chatGuardar(); return; }
+  // 2) Duda general: IA con historial + fragmentos de la base; si no se puede, respuesta local
+  const motivo=datosPersonales(q); const c=gemConfig(); const um=chatAgregar({r:"u",t:q,loc:!!motivo});
+  const rapido=()=>{ const nodos=responder(q).filter(Boolean); return nodos; };
+  const local=(aviso)=>{ const nodos=rapido(); chatAgregar({r:"a",t:textoDeNodos(nodos),nodos:[aviso?el("div",{class:"note"},aviso):null,...nodos],loc:!!motivo}); chatGuardar(); };
+  if(motivo){ local("No se la mandé a la IA: "+motivo+". Respondo con lo que tengo en el celular."); return; }
+  if(!c.key||navigator.onLine===false){ local(!c.key?"Sin la clave de Gemini (Registro → Consulta con IA) respondo con mis reglas y la base de normativas sin internet.":"Sin internet: respondo con mis reglas y la base de normativas."); return; }
+  const frag=fragmentosPara(q); const hist=historialParaIA();
+  const sinHist=hist.filter(h=>!(h.r==="u"&&h.t===q&&false));
+  const prompt="Pregunta actual del vacunador: "+q+"\n\n"+(frag.length?"Fragmentos de la base de normativas del vacunatorio (usalos y citá la fuente de cada dato que uses):\n"+frag.map((f,i)=>"["+(i+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")").join("\n"):"No encontré fragmentos en la base para esta pregunta; respondé con lo que sepas del Manual 2025 y avisá si no estás seguro.")+(casoAnonimo?"\n\nCaso anónimo que el vacunador consultó recién en el celular (sin identidad; usalo solo si la pregunta se refiere a ese caso): "+casoAnonimo:"");
+  const extra="\n\nEstás conversando en un chat con el vacunador: respondé de forma clara, natural, detallada y conversacional, como una persona experta en vacunatorio; tené en cuenta lo que ya se habló y entendé las repreguntas (por ejemplo «¿y a los 6 meses?» sigue el tema anterior). Usá listas cortas si ayudan. Citá la fuente (manual o circular y fecha). Aclará que lo médico lo confirma un profesional de la salud. Nunca pidas ni uses nombres, DNI ni datos de pacientes.";
+  const am=chatAgregar({r:"a",t:"",pend:true}); chatOcupado=true; const t0=Date.now();
+  try{ const op={sistema:undefined,extra,historial:sinHist,progreso:tx=>{ am.t=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); chatActualizar(am); }};
+    const a=await preguntarIA(prompt,op); am.pend=false; am.t=a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• ").trim();
+    const fuentes=[...new Set(frag.map(f=>f.fuente))].slice(0,4);
+    am.pie="✨ IA en conversación"+(op.aviso?" · "+op.aviso:"")+(fuentes.length?" · 📖 Base local: "+fuentes.join(" · "):"")+" · Lo médico lo confirma un profesional.";
+  }catch(e){ am.pend=false; const nodos=rapido(); am.nodos=[el("div",{class:"note bad"},"⚠ "+((e&&e.message)||"No pude consultar a la IA")+" Te respondo con lo que tengo en el celular."),...nodos]; am.t=textoDeNodos(nodos); }
+  chatOcupado=false; chatActualizar(am); chatGuardar(); }
 function abrirAsistente(pre){
-  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
-  const q=el("input",{type:"search",id:"as-q",placeholder:"Ej.: ¿cuánto stock hay de triple viral?",style:"min-height:48px",enterkeyhint:"search",value:pre||""});
-  const res=el("div",{class:"card",id:"as-res",style:"display:flex;flex-direction:column;gap:6px"});
-  const hacer=()=>{ const nodos=responder(q.value).filter(Boolean); res.replaceChildren(...nodos); const sin=nodos.some(n=>n.classList&&n.classList.contains("sin-resp")), libre=nodos.some(n=>n.classList&&n.classList.contains("busq-libre")); if(q.value.trim()&&(sin||libre)) iaEnBot(q.value.trim(),res,sin); };
-  const form=el("form",{class:"toolbar",style:"flex-wrap:nowrap"},q,el("button",{class:"btn",type:"submit"},"Preguntar"));
-  form.addEventListener("submit",e=>{ e.preventDefault(); hacer(); q.blur(); });
-  const rap=(t,txt)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:()=>{ q.value=txt; hacer(); }},t);
-  c.append(el("p",{class:"small muted",style:"margin:0"},"Soy Mi Hark, el asistente del vacunatorio. Respondo con el manual 2025, el calendario y los datos de este celular (stock, pendientes, visitas, campañas), sin internet. Si no sé algo, se lo paso a la IA (Gemini) sin datos de personas. Toda indicación médica la confirma un profesional de la salud."),form,
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:10px"});
+  const q=el("input",{type:"text",id:"as-q",placeholder:"Escribí tu pregunta…",style:"min-height:48px;flex:1",enterkeyhint:"send",autocomplete:"off"});
+  const msgs=el("div",{class:"hk-msgs",id:"as-res"}); chatVista=msgs;
+  const enviar=t=>{ const v=String(t==null?q.value:t).trim(); if(!v) return; if(chatOcupado){ toast("Esperá que termine la respuesta (o tocá Parar)"); return; } q.value=""; chatEnviar(v); };
+  const form=el("form",{class:"hk-form"},q,el("button",{class:"btn",type:"submit"},"Enviar"));
+  form.addEventListener("submit",e=>{ e.preventDefault(); enviar(); });
+  const rap=(t,txt)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:()=>enviar(txt)},t);
+  const caso=()=>casoAnonimo?el("div",{class:"small muted"},"🧩 Caso anónimo listo para la IA: "+casoAnonimo+" ",el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ casoAnonimo=""; toast("Caso borrado"); }},"Quitar")):null;
+  c.append(el("p",{class:"small muted",style:"margin:0"},"Soy Mi Hark. Charlá conmigo como en un chat: preguntame lo que quieras y repreguntá. Para dudas de vacunas uso la IA (Gemini) con el manual y las circulares; si preguntás por un paciente o una visita lo resuelvo solo en este celular, sin mandar nada a internet."),
     el("div",{class:"toolbar"},rap("📋 Resumen del día","resumen del día"),rap("📉 Qué falta en stock","qué falta en stock"),rap("📝 Pendientes de hoy","pendientes de hoy"),el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:abrirReglasHark},"⚙ Reglas / Memoria")),
-    el("div",{class:"chips"},PREG_FREC.map(t=>el("button",{class:"chip",type:"button",style:"cursor:pointer;border:0;background:var(--accent-soft);color:var(--accent);padding:6px 10px;white-space:normal;text-align:left",onclick:()=>{ q.value=t.includes("(escribí")?"¿Qué le falta a ":t; if(t.includes("(escribí")){ q.focus(); return; } hacer(); }},t))),
-    res, el("button",{class:"btn ghost",type:"button",onclick:calculadoraEsquema},"🧮 Calculadora de esquema (qué está atrasado)"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirNormas},"📚 Normativas y circulares ("+NORMAS.length+")"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirGemini},"✨ Consulta con IA (Gemini)"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirGuia()},"📖 Ver la Guía de vacunas completa"),
-    (S.ajustes.sinRespuesta||[]).length?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ const t=S.ajustes.sinRespuesta.map(x=>x.f+" · "+x.q).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Copiado. Pegalo en el chat para que lo aprenda"); }catch(e){ guardarArchivo("preguntas_sin_respuesta.txt",t,"text/plain"); } }},"Copiar las "+S.ajustes.sinRespuesta.length+" preguntas que no supe responder"):null);
-  if(pre) hacer(); else res.replaceChildren(...resumenDiaNodos());
-  abrirOverlay("Mi Hark · asistente del vacunatorio",c); setTimeout(()=>{ if(!pre) q.focus(); },100);
+    el("details",{},el("summary",{class:"small",style:"cursor:pointer;padding:6px 0"},"Más herramientas y preguntas frecuentes"),el("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:6px"},
+      el("div",{class:"chips"},PREG_FREC.map(t=>el("button",{class:"chip",type:"button",style:"cursor:pointer;border:0;background:var(--accent-soft);color:var(--accent);padding:6px 10px;white-space:normal;text-align:left",onclick:()=>{ if(t.includes("(escribí")){ q.value="¿Qué le falta a "; q.focus(); return; } enviar(t); }},t))),
+      el("button",{class:"btn ghost",type:"button",onclick:calculadoraEsquema},"🧮 Calculadora de esquema (qué está atrasado)"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirNormas},"📚 Normativas y circulares ("+NORMAS.length+")"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirGemini},"✨ Consulta con IA (Gemini)"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirGuia()},"📖 Ver la Guía de vacunas completa"),
+      (S.ajustes.sinRespuesta||[]).length?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ const t=S.ajustes.sinRespuesta.map(x=>x.f+" · "+x.q).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Copiado. Pegalo en el chat para que lo aprenda"); }catch(e){ guardarArchivo("preguntas_sin_respuesta.txt",t,"text/plain"); } }},"Copiar las "+S.ajustes.sinRespuesta.length+" preguntas que no supe responder"):null,
+      el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } chatBorrar(); chatPintar(); toast("Charla borrada"); }},"🗑 Borrar la charla"))),
+    msgs,caso(),form);
+  if(!chatHistory.length){ const nd=resumenDiaNodos().filter(Boolean); chatHistory.push({id:uid(),r:"a",t:"",nodos:nd,loc:true}); }
+  abrirOverlay("Mi Hark · asistente del vacunatorio",c); chatPintar();
+  if(pre) enviar(pre); else setTimeout(()=>{ q.focus(); },100);
 }
 
 function verGuiaRapida(g){ const x=guiaDe(g); if(!x){ toast("No hay ficha para esa vacuna"); return; }
@@ -3205,7 +3277,7 @@ async function preguntarGemini(pregunta,op={}){
       let j={}; try{ j=JSON.parse(buf); }catch(e){} return {ok:true,status:200,json:async()=>j};
     }catch(e){ return {ok:false,status:ac.cancelado?"cancelado":ac.timedOut?"tiempo":"red",json:async()=>({})}; } finally{ clearTimeout(tm); clearTimeout(tope); } };
   const llamarReal=(modelo,web,signal,sinPens)=>fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(modelo)+":streamGenerateContent?alt=sse",{method:"POST",signal,headers:{"Content-Type":"application/json","x-goog-api-key":c.key},
-    body:JSON.stringify(Object.assign({systemInstruction:{parts:[{text:(op.sistema||sistema)+(web?"\nPodés buscar en la web fuentes oficiales (Ministerio de Salud de la Nación, Ministerio de Salud de Salta, circulares y alertas vigentes) para lo que no esté en el calendario. Citá la fuente y la fecha si la encontrás.":"")}]},contents:[{role:"user",parts:[{text:pregunta}]}],generationConfig:Object.assign({temperature:0.2,maxOutputTokens:op.max||1200},usaPens(modelo)&&!sinPens?{thinkingConfig:{thinkingBudget:0}}:{})},web?{tools:[{google_search:{}}]}:{}))});
+    body:JSON.stringify(Object.assign({systemInstruction:{parts:[{text:(op.sistema||sistema)+(op.extra||"")+(web?"\nPodés buscar en la web fuentes oficiales (Ministerio de Salud de la Nación, Ministerio de Salud de Salta, circulares y alertas vigentes) para lo que no esté en el calendario. Citá la fuente y la fecha si la encontrás.":"")}]},contents:[...(op.historial||[]).map(h=>({role:h.r==="u"?"user":"model",parts:[{text:h.t}]})),{role:"user",parts:[{text:pregunta}]}],generationConfig:Object.assign({temperature:0.2,maxOutputTokens:op.max||1200},usaPens(modelo)&&!sinPens?{thinkingConfig:{thinkingBudget:0}}:{})},web?{tools:[{google_search:{}}]}:{}))});
   // Si el modelo no acepta apagar el «pensar», se repite sin ese ajuste
   const llamarOk=async(m,web)=>{ let r=await llamar(m,web,false); if(r.status===400&&usaPens(m)) r=await llamar(m,web,true); return r; };
   // Prueba el modelo elegido y, si ya no existe, el alias «gemini-flash-latest». Si falla la búsqueda web, reintenta sin ella.
@@ -4063,7 +4135,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="348afd7063";
+window.APP_VER="8436ae3d85";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
