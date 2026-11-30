@@ -3757,6 +3757,10 @@ async function bibWebLlamar(par){ const W=bibWeb(); if(!W.url||!W.clave) throw n
 function b64ABlob(b64,mime){ const bin=atob(b64); const u=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u[i]=bin.charCodeAt(i); return new Blob([u],{type:mime||"application/octet-stream"}); }
 async function bibWebSincronizar(){ const j=await bibWebLlamar({a:"lista"}); const C=bibCfg(); C.nube=(j.archivos||[]).map(x=>({id:x.id,n:x.n,p:x.p||"",m:x.m,s:x.s||0,f:x.f||""})); C.nubeFecha=iso(new Date()); save(); return C.nube.length; }
 async function bibWebBajar(x){ const C=bibCfg(); const j=await bibWebLlamar({a:"archivo",id:x.id}); const blob=b64ABlob(j.b64,j.mime); const reg=await bibLocalGuardar((x.p?x.p+"/":"")+j.nombre,blob,x.f); reg.src=x.id; reg.mod=x.f; return reg; }
+async function buscarActualizacion(){ try{ const reg=navigator.serviceWorker&&await navigator.serviceWorker.getRegistration(); if(!reg){ toast("Abrí la app con internet para actualizar"); return; } toast("Buscando actualización…"); const v0=window.APP_VER; await reg.update(); await new Promise(r=>setTimeout(r,2500)); let nueva=null; try{ const r=await fetch("index.html?v="+Date.now(),{cache:"no-store"}); const t=await r.text(); nueva=(/APP_VER\s*=\s*"([0-9a-f]+)"/.exec(t)||[])[1]; }catch(e){}
+  if(nueva&&nueva!==v0){ await bovedaFlush().catch(()=>{}); toast("Hay una versión nueva: se reinicia la app"); setTimeout(()=>location.reload(),900); } else toast(nueva?"Ya tenés la última versión":"No pude consultar: revisá tu internet"); }catch(e){ toast("No pude buscar la actualización"); } }
+navigator.serviceWorker&&navigator.serviceWorker.addEventListener&&navigator.serviceWorker.addEventListener("controllerchange",()=>{ if(window.__swPrevio){ try{ toast("Se actualizó la app. Cerrala y abrila para usar la versión nueva (Más → Biblioteca muestra la versión)."); }catch(e){} } });
+window.__swPrevio=!!(navigator.serviceWorker&&navigator.serviceWorker.controller);
 function abrirBiblioteca(){
   const C=bibCfg(); C.loc=C.loc||[]; let ruta="", q="";
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const msg=el("div",{class:"note",hidden:true}); const decir=t=>{ msg.hidden=!t; msg.textContent=t||""; };
@@ -3787,14 +3791,17 @@ function abrirBiblioteca(){
     f.addEventListener("submit",e=>{ e.preventDefault(); const u=ui.value.trim(); if(!/^https:\/\/script\.google(usercontent)?\.com\//.test(u)){ toast("La dirección tiene que empezar con https://script.google.com/"); return; } if(ci.value.trim().length<8){ toast("La clave es muy corta"); return; } C.web={url:u,clave:ci.value.trim()}; save(); cerrarSheet(); sincronizar(false); }); abrirSheet("Drive del Centro",f); }
   function pintar(){ const hay=C.loc.length+(C.nube||[]).length; const W=C.web&&C.web.url;
     c.replaceChildren(...[msg,
-      (C.loc.filter(f=>f.ix===undefined).length)?el("button",{class:"btn",style:"align-self:flex-start",onclick:async()=>{ try{ const n=await bibIndexarPendientes(decir); decir(""); toast(n+" documentos listos para Gerónimo"); pintar(); }catch(e){ decir(e.message); } }},"🧠 Preparar "+C.loc.filter(f=>f.ix===undefined).length+" documentos para Gerónimo (necesita internet una vez)"):null,
+      (()=>{ const pend=C.loc.filter(f=>f.ix===undefined).length, listos=C.loc.filter(f=>f.ix>0).length; const b=el("button",{class:"btn",style:"align-self:flex-start",type:"button"},!C.loc.length?"🧠 Preparar documentos (primero bajá o agregá archivos)":pend?"🧠 Preparar "+pend+" documentos para Gerónimo (necesita internet)":"🧠 Volver a preparar todo ("+listos+" listos)");
+        if(!C.loc.length) b.disabled=true; else b.onclick=async()=>{ try{ if(!pend) C.loc.forEach(f=>{ if(f.ix!==-2) f.ix=undefined; }); const n=await bibIndexarPendientes(decir); decir(""); toast(n+" documentos listos para Gerónimo"); pintar(); }catch(e){ decir(e.message); } };
+        return el("div",{style:"display:flex;flex-direction:column;gap:4px"},b,el("div",{class:"small muted"},C.loc.length?"Los Word, Excel y de texto se preparan solos al agregarlos; los PDF necesitan este botón una vez, con internet. "+listos+" de "+C.loc.length+" listos.":"Bajá los archivos del Drive del Centro o agregalos y después tocá este botón.")); })(),
       el("div",{class:"toolbar"},W?el("button",{class:"btn",onclick:()=>sincronizar(false)},"☁ Actualizar lista"):null,W?el("button",{class:"btn ghost",onclick:()=>sincronizar(true)},"⬇ Bajar todo"):null,el("button",{class:"btn "+(W?"ghost sm":""),onclick:configWeb},W?"⚙":"☁ Conectar Drive del Centro")),
       el("div",{class:"toolbar"},sel({multiple:true},"➕ Agregar archivos"),sel({accept:".zip,application/zip,application/x-zip-compressed"},"📦 Agregar ZIP","ghost"),sel({multiple:true,webkitdirectory:true},"📁 Carpeta","ghost")),
       el("p",{class:"small muted",style:"margin:0"},"Tip: en el selector de archivos del celular podés elegir «Drive» y traer los archivos de tu carpeta. Un ZIP se abre solo y conserva las carpetas."+(ruta?" Se agregan dentro de «"+ruta+"».":"")),
       hay?el("div",{class:"small muted"},C.loc.length+" en el celular ("+bibTam(C.loc.reduce((a,f)=>a+f.s,0))+", cifrados)"+(C.nubeFecha?" · lista del Drive: "+fmt(C.nubeFecha):"")):null,
       hay?el("div",{class:"toolbar",style:"flex-wrap:nowrap"},mic):null, hay?zona:el("div",{class:"note"},"Todavía no hay archivos. Conectá el Drive del Centro o tocá «Agregar archivos» / «Agregar ZIP»."),
       el("button",{class:"btn ghost sm",style:"align-self:flex-start",onclick:abrirBibliotecaDrive},"Avanzado: Google Drive (con ID de cliente)"),
-      el("p",{class:"small muted"},"🔒 Los archivos quedan cifrados en este celular, funcionan sin internet y no se suben a ningún lado.")].filter(Boolean));
+      el("p",{class:"small muted"},"🔒 Los archivos quedan cifrados en este celular, funcionan sin internet y no se suben a ningún lado."),
+      el("div",{class:"small muted"},"Versión de la app: "+(window.APP_VER||"?")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización"))].filter(Boolean));
     if(hay) lista(); }
   pintar(); abrirOverlay("Biblioteca",c);
 }
@@ -3812,7 +3819,7 @@ function vMas(v){
     tilePais("gui","Guía de vacunas",()=>abrirGuia()),
     tilePais("blq","Bloquear ahora",()=>bloquear())));
   v.append(el("div",{class:"list"},it("◐","Modo claro / oscuro","Cambia el aspecto de la app",alternarTema)));
-  v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
+  v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
 addEventListener("online",actualizarRed); addEventListener("offline",actualizarRed);
@@ -4695,7 +4702,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="c64d3513c8";
+window.APP_VER="cf8ced25ab";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
