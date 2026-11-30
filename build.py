@@ -2,7 +2,7 @@ import json,re,sys
 src=open('src/app.html').read()
 base=open('src/baseNormativas.js').read()
 src=src.replace('<!--BASE_NORMATIVAS-->','<script>\n'+base+'\n</script>',1)
-VER=__import__('hashlib').sha1(src.encode()).hexdigest()[:10]
+VER=__import__('hashlib').sha1(src.encode()+b''.join(open(f,'rb').read() for f in ['icon-192.png','icon-512.png','icon-maskable-512.png'])).hexdigest()[:10]
 head='''<!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
