@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0a4fa8">
+<meta name="theme-color" content="#2E2483">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
@@ -3667,10 +3667,26 @@ window.addEventListener("appinstalled",()=>{ PROMPT_INSTALAR=null; const b=docum
 document.getElementById("btn-instalar").addEventListener("click",async()=>{ if(!PROMPT_INSTALAR){ setTab("datos"); return; } PROMPT_INSTALAR.prompt(); try{ await PROMPT_INSTALAR.userChoice; }catch(e){} PROMPT_INSTALAR=null; document.getElementById("btn-instalar").hidden=true; });
 const INSTALADA = window.matchMedia && window.matchMedia("(display-mode: standalone)").matches;
 const LOGO_DEFECTO=null; // la versión privada lo trae cargado; la pública lo pide (el logo no va al repositorio)
-const EMBLEMA=`<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="5 4"/><path d="M24 15v18M15 24h18" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg>`;
-const APP_LOGO=`<svg aria-hidden="true" viewBox="0 0 512 512"><defs><linearGradient id="vgx" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a4fa8"/><stop offset="1" stop-color="#13b3a6"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#vgx)"/><path d="M256 78 400 130v114c0 94-60 160-144 192-84-32-144-98-144-192V130z" fill="#fff"/>
-<g transform="translate(-8 10) rotate(-45 262 262)" fill="#0a4fa8"><rect x="118" y="234" width="16" height="56" rx="6"/><rect x="132" y="254" width="48" height="16"/><rect x="172" y="212" width="14" height="100" rx="6"/><rect x="186" y="226" width="150" height="72" rx="14"/><rect x="336" y="248" width="22" height="28" rx="5"/><rect x="356" y="258" width="62" height="8" rx="4"/><g fill="#fff"><rect x="214" y="226" width="7" height="30" rx="3"/><rect x="246" y="226" width="7" height="22" rx="3"/><rect x="278" y="226" width="7" height="30" rx="3"/><rect x="310" y="226" width="7" height="22" rx="3"/></g></g>
-<circle cx="372" cy="372" r="0" /></svg>`;
+const EMBLEMA=`<svg aria-hidden="true" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2E2483"/><g transform="translate(256 256) scale(1) translate(-256 -256)" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+ <g transform="translate(-26 -40) rotate(-40 256 256)">
+  <rect x="196" y="150" width="120" height="190" rx="22"/>
+  <path d="M226 205h60M226 250h60M226 295h60" stroke-width="16"/>
+  <path d="M256 340v52"/><path d="M256 392v34" stroke-width="12"/>
+  <path d="M226 150V112h60v38"/><path d="M196 112h120"/>
+  <path d="M256 112V84"/>
+ </g>
+ <path transform="translate(8 238)" d="M386 112c-26 34-40 56-40 76a40 40 0 0 0 80 0c0-20-14-42-40-76z" fill="#fff" stroke="none"/>
+</g></svg>`;
+const APP_LOGO=`<svg aria-hidden="true" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#2E2483"/><g transform="translate(256 256) scale(1) translate(-256 -256)" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round">
+ <g transform="translate(-26 -40) rotate(-40 256 256)">
+  <rect x="196" y="150" width="120" height="190" rx="22"/>
+  <path d="M226 205h60M226 250h60M226 295h60" stroke-width="16"/>
+  <path d="M256 340v52"/><path d="M256 392v34" stroke-width="12"/>
+  <path d="M226 150V112h60v38"/><path d="M196 112h120"/>
+  <path d="M256 112V84"/>
+ </g>
+ <path transform="translate(8 238)" d="M386 112c-26 34-40 56-40 76a40 40 0 0 0 80 0c0-20-14-42-40-76z" fill="#fff" stroke="none"/>
+</g></svg>`;
 const logoActual=()=>(S.ajustes&&S.ajustes.logo)||LOGO_DEFECTO;
 function pedirLogo(){ const i=el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{ if(e.target.files[0]) subirLogo(e.target.files[0]); i.remove(); }}); document.body.append(i); i.click(); }
 function pintarLogo(){ const L0=logoActual(); const sl=document.getElementById("splash-logo"); if(sl&&L0) sl.replaceChildren(el("img",{src:L0,alt:"Logo del centro de salud"}));
@@ -3710,7 +3726,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="b3e1bb196f";
+window.APP_VER="b38ddf67ea";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
