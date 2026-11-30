@@ -2324,9 +2324,9 @@ function responder(q){
   GUIA_GENERAL.forEach(([ti,arr])=>arr.forEach(s=>{ const k=ws.filter(w=>norm(s).includes(w)).length; if(k) hits.push([k,ti,s]); }));
   GUIA.forEach(x=>[...(x.esq||[]),...(x.contra||[]),...(x.prec||[]),x.inter,x.notas,x.cons].filter(Boolean).forEach(s=>{ const k=ws.filter(w=>norm(s).includes(w)).length; if(k) hits.push([k,x.n,s]); }));
   hits.sort((a,b)=>b[0]-a[0]);
-  if(hits.length) return [el("p",{},"Esto es lo que encontré en la guía:"),el("ul",{},hits.slice(0,5).map(h=>el("li",{},el("b",{},h[1]+": "),h[2]))),cita("Manual de Vacunación Salta 2025.")];
+  if(hits.length) return [el("p",{class:"busq-libre"},"Esto es lo que encontré en la guía:"),el("ul",{},hits.slice(0,5).map(h=>el("li",{},el("b",{},h[1]+": "),h[2]))),cita("Manual de Vacunación Salta 2025.")];
   try{ const L=S.ajustes.sinRespuesta||[]; if(!L.some(x=>x.q===q.slice(0,200))){ S.ajustes.sinRespuesta=[...L,{f:iso(hoy),q:q.slice(0,200)}].slice(-60); save(true); } }catch(e){}
-  return [el("p",{},"No encontré una respuesta para eso. Probá con el nombre de la vacuna, una edad («6 meses»), «embarazada», «intervalo», «cadena de frío» o el DNI de un paciente."),el("p",{class:"small muted"},"Esta ayuda funciona sin internet y no reemplaza al manual ni al criterio del equipo de salud.")];
+  return [el("p",{class:"sin-resp"},"No encontré una respuesta para eso en mis reglas. Probá con el nombre de la vacuna, una edad («6 meses»), «embarazada», «intervalo», «cadena de frío» o el DNI de un paciente."),el("p",{class:"small muted"},"Esta ayuda funciona sin internet y no reemplaza al manual ni al criterio del equipo de salud.")];
 }
 function calculadoraEsquema(){
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const res=el("div",{class:"card"}); let grid=null;
@@ -2343,14 +2343,27 @@ function calculadoraEsquema(){
     el("label",{},"Fecha de nacimiento",nac),el("label",{class:"check"},emb,"Embarazada"),el("label",{},"Fecha en que se aplicaron las tildadas (aprox.)",fap),box,res,out);
   pintar(); abrirOverlay("Calculadora de esquema",c);
 }
+
+// Cuando el bot de reglas no sabe (o solo encontró algo parecido), pasa la duda a la IA (Gemini) SIN datos de personas y la muestra acá mismo, en vivo.
+function iaEnBot(texto,caja,auto){
+  const c=gemConfig(); const motivo=datosPersonales(texto);
+  const bloque=el("div",{class:"card",style:"display:flex;flex-direction:column;gap:8px;margin-top:6px"}); caja.append(bloque);
+  if(motivo){ bloque.append(el("div",{class:"note bad"},"No se la mandé a la IA: "+motivo+". Reescribila sin datos de personas (por ejemplo «una nena de 6 años».)")); return; }
+  if(!c.key){ bloque.append(el("p",{class:"small muted"},"Para que la IA responda estas dudas, cargá la clave de Gemini en Registro → Consulta con IA."),el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ cerrarOverlay(); setTab("datos"); setTimeout(()=>document.querySelector("#gem-card")?.scrollIntoView(),80); }},"Cargar la clave")); return; }
+  const salida=el("div",{style:"white-space:pre-wrap"}); const est=el("div",{class:"small muted"});
+  const lanzar=async()=>{ bloque.replaceChildren(salida,est); salida.textContent="Consultando a la IA…"; const t0=Date.now(); let mod=""; const pint=()=>{ est.textContent="✨ IA"+(mod?" ("+mod+")":"")+" · "+Math.round((Date.now()-t0)/1000)+" s"; }; pint(); const rl=setInterval(pint,1000);
+    try{ const op={estado:(m,w)=>{ mod=m; pint(); },progreso:tx=>{ salida.textContent=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); }}; const a=await preguntarIA(texto,op); salida.textContent=(op.aviso?"("+op.aviso+")\n\n":"")+a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); est.textContent="✨ Respuesta de IA. Puede equivocarse: confirmá en el Manual de Vacunación 2025. No se envió ningún dato de personas."; }
+    catch(e){ salida.textContent="⚠ "+((e&&e.message)||"No pude consultar a la IA."); est.textContent=""; }
+    finally{ clearInterval(rl); } };
+  if(auto&&navigator.onLine!==false){ lanzar(); } else bloque.append(el("button",{class:"btn",type:"button",style:"min-height:48px",onclick:lanzar},"✨ Preguntarle a la IA (sin datos de personas)")); }
 function abrirAsistente(pre){
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const q=el("input",{type:"search",id:"as-q",placeholder:"Ej.: ¿qué le toca a un bebé de 6 meses?",style:"min-height:48px",enterkeyhint:"search",value:pre||""});
   const res=el("div",{class:"card",id:"as-res",style:"display:flex;flex-direction:column;gap:6px"});
-  const hacer=()=>{ res.replaceChildren(...responder(q.value).filter(Boolean)); };
+  const hacer=()=>{ const nodos=responder(q.value).filter(Boolean); res.replaceChildren(...nodos); const sin=nodos.some(n=>n.classList&&n.classList.contains("sin-resp")), libre=nodos.some(n=>n.classList&&n.classList.contains("busq-libre")); if(q.value.trim()&&(sin||libre)) iaEnBot(q.value.trim(),res,sin); };
   const form=el("form",{class:"toolbar",style:"flex-wrap:nowrap"},q,el("button",{class:"btn",type:"submit"},"Preguntar"));
   form.addEventListener("submit",e=>{ e.preventDefault(); hacer(); q.blur(); });
-  c.append(el("p",{class:"small muted",style:"margin:0"},"Respuestas del Manual de Vacunación Salta 2025 y del calendario de la app. Funciona sin internet y no envía datos a ningún lado."),form,
+  c.append(el("p",{class:"small muted",style:"margin:0"},"Respuestas del Manual de Vacunación Salta 2025 y del calendario de la app, sin internet. Si no sé algo, se lo paso a la IA (Gemini) sin datos de personas."),form,
     el("div",{class:"chips"},PREG_FREC.map(t=>el("button",{class:"chip",type:"button",style:"cursor:pointer;border:0;background:var(--accent-soft);color:var(--accent);padding:6px 10px;white-space:normal;text-align:left",onclick:()=>{ q.value=t.includes("(escribí")?"¿Qué le falta a ":t; if(t.includes("(escribí")){ q.focus(); return; } hacer(); }},t))),
     res, el("button",{class:"btn ghost",type:"button",onclick:calculadoraEsquema},"🧮 Calculadora de esquema (qué está atrasado)"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirGemini},"✨ Consulta con IA (Gemini)"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirGuia()},"📖 Ver la Guía de vacunas completa"),
     (S.ajustes.sinRespuesta||[]).length?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ const t=S.ajustes.sinRespuesta.map(x=>x.f+" · "+x.q).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Copiado. Pegalo en el chat para que lo aprenda"); }catch(e){ guardarArchivo("preguntas_sin_respuesta.txt",t,"text/plain"); } }},"Copiar las "+S.ajustes.sinRespuesta.length+" preguntas que no supe responder"):null);
@@ -3726,7 +3739,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="b38ddf67ea";
+window.APP_VER="2a35b5d1ed";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
