@@ -8,7 +8,7 @@
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}</style>
-</head><body>
+</head><body class="bloqueado">
 <title>Vacunatorio Tres Cerritos</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -113,7 +113,19 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .lock{position:fixed;inset:0;z-index:30;background:var(--accent);color:var(--accent-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
-.lock input{max-width:220px;text-align:center;font-size:1.4rem;letter-spacing:.3em}
+body.bloqueado>*:not(#lock):not(#toast){display:none!important}
+.lock{overflow:auto}
+.lk-box{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:340px;width:100%;text-align:center}
+.lk-ico{font-size:2.2rem}
+.lk-dots{display:flex;gap:12px;min-height:20px}.lk-dots i{width:15px;height:15px;border-radius:50%;border:2px solid currentColor;display:block}.lk-dots i.on{background:currentColor}
+.lk-pad{display:grid;grid-template-columns:repeat(3,76px);gap:12px;justify-content:center}
+.lk-k{width:76px;height:64px;border-radius:32px;border:2px solid rgba(255,255,255,.55);background:rgba(255,255,255,.12);color:inherit;font:700 1.6rem var(--f-display);cursor:pointer;touch-action:manipulation}
+.lk-k:active{background:rgba(255,255,255,.3)}
+.lk-ok{min-height:52px;width:100%;background:#fff;color:var(--accent);border-color:#fff}
+.lock .btn.ghost{color:var(--accent-ink);border-color:var(--accent-ink);min-height:48px}
+.lk-rec{display:flex;flex-direction:column;gap:12px;align-items:center}
+.lk-clave{font:700 1.35rem ui-monospace,Menlo,monospace;letter-spacing:.06em;background:rgba(255,255,255,.15);border:2px dashed rgba(255,255,255,.7);border-radius:12px;padding:14px 10px;word-break:break-all;user-select:all}
+.lk-rec .check{display:flex;gap:8px;align-items:center;text-align:left}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:40;max-width:90vw}
 details summary{cursor:pointer;font-weight:700}
 .mapa{height:min(55vh,420px);border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--gray-soft);position:relative;z-index:1}
@@ -295,14 +307,9 @@ html,body{max-width:100%;overflow-x:hidden}img,video,canvas,table{max-width:100%
   <button data-tab="calendario"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Esquema</button>
 </nav>
 
-<button id="hark-fab" class="hark-fab" type="button" aria-label="Abrir Mi Hark, el asistente del vacunatorio">💬 Mi Hark</button>
+<button id="hark-fab" class="hark-fab" type="button" aria-label="Abrir Gerónimo, el asistente del vacunatorio">🪶 Gerónimo</button>
 <div id="overlay" class="overlay" hidden></div>
-<div id="lock" class="lock" hidden>
-  <h2 style="font-family:var(--f-display)">Ingresá tu PIN</h2>
-  <input id="lock-pin" type="password" inputmode="numeric" autocomplete="off" aria-label="PIN">
-  <button class="btn ghost" style="color:var(--accent-ink);border-color:var(--accent-ink)" id="lock-ok">Entrar</button>
-  <p id="lock-msg" class="small"></p>
-</div>
+<div id="lock" class="lock" hidden></div>
 <div id="toast" class="toast" hidden></div>
 
 <script>
@@ -617,8 +624,7 @@ const KEY="vacunatorio_tc_v1";
 let S = {pacientes:[], visitas:[], lotes:[], ajustes:{fa:false, dengue:false}, pinHash:null};
 const hoy = new Date(); hoy.setHours(0,0,0,0);
 
-function load(){ try{ const t=localStorage.getItem(KEY); if(t){ S=Object.assign(S, JSON.parse(t)); return true;} }catch(e){} return false; }
-function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>location.reload(),1800); return; } } try{ localStorage.setItem(KEY, JSON.stringify(S)); }catch(e){ if(!silencio) toast("No se pudo guardar en este navegador. Hacé una copia de seguridad."); } }
+/* load() y save() están en la BÓVEDA (más abajo): los datos se guardan cifrados. */
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 
 function ejemplos(){
@@ -2417,7 +2423,7 @@ function respuestaPaciente(p){ const r=resumen(p); const ed=edadCampania(p);
     ed?el("p",{class:"small"},"Campaña escolar "+anioCampania()+": "+(faltanCampania(p,ed).length?"le faltan "+faltanCampania(p,ed).map(x=>x.vac.split(" (")[0]).join(", "):"completa")+"."):null,
     el("div",{class:"toolbar"},el("button",{class:"btn sm",type:"button",onclick:()=>abrirPaciente(p.id)},"Abrir ficha"),(r.atrasada.length||r.pendiente.length)?el("button",{class:"btn ghost sm",type:"button",onclick:()=>vacunarVarias(p)},"💉 Vacunar"):null),
     cita("Calculado con las reglas del calendario de la app y lo registrado en su ficha.")]; }
-/* ===== Mi Hark: CRUCE LOCAL de pacientes, vacunas aplicadas, visitas y stock =====
+/* ===== Gerónimo: CRUCE LOCAL de pacientes, vacunas aplicadas, visitas y stock =====
    Todo esto corre en el celular. Nombres, DNI, domicilios y visitas NUNCA salen a internet ni a la IA. */
 const normDir=t=>norm(t||"").replace(/\b(calle|pasaje|pje|barrio|b|av|avenida|n|nro|numero|casa|mz|manzana|lote)\b/g," ").replace(/\s+/g," ").trim();
 function visitasDePaciente(p){ const ap=norm(p.apellido||""), no=norm((p.nombre||"").split(" ")[0]||""), dir=normDir(p.domicilio);
@@ -2485,7 +2491,7 @@ function cruceHark(q,n){
 // Estadísticas SIN personas para la IA (solo números).
 function statsAnonimas(){ try{ const {filas}=cruceCompleto(); const porVac={}; filas.forEach(f=>[...new Set(f.r.atrasada.map(d=>d.vac.split(" (")[0]))].forEach(k=>{ porVac[k]=(porVac[k]||0)+1; }));
   const V=(S.visitas||[]).filter(v=>!v.ejemplo); return "\nEstadísticas anónimas del vacunatorio (sin personas): "+S.pacientes.filter(p=>!p.ejemplo).length+" pacientes cargados; "+filas.length+" con dosis pendientes; pacientes con atrasos por vacuna: "+(Object.entries(porVac).map(([k,c])=>k+" "+c).join(", ")||"ninguna")+"; "+filas.filter(f=>f.nv).length+" necesitan visita; visitas programadas "+V.filter(v=>v.fecha>iso(hoy)).length+", para volver "+V.filter(v=>v.resultado==="volver").length+"."; }catch(e){ return ""; } }
-/* ===== Mi Hark: herramientas locales (leen los datos de este celular; nada de esto sale a internet) ===== */
+/* ===== Gerónimo: herramientas locales (leen los datos de este celular; nada de esto sale a internet) ===== */
 function herramientasHark(q,n){
   const cita=t=>el("p",{class:"small muted"},t);
   const btn=(t,f)=>el("button",{class:"btn ghost sm",type:"button",onclick:f},t);
@@ -2519,10 +2525,10 @@ function herramientasHark(q,n){
       btn("Pendientes SISA / Acuario",abrirParaPasar),cita("Datos de este celular. Los nombres se ven solo acá: no se envían a ninguna IA.")].filter(Boolean); }
   return null; }
 function abrirMiHark(){ abrirAsistente(); const t=document.querySelector("#overlay h2,#overlay .ov-title,#overlay header b"); }
-/* ===== Mi Hark: memoria, resumen proactivo, pendientes y stock por lenguaje natural (todo local; a Gemini solo van conteos anónimos) ===== */
+/* ===== Gerónimo: memoria, resumen proactivo, pendientes y stock por lenguaje natural (todo local; a Gemini solo van conteos anónimos) ===== */
 const HARK_KEY="vacunatorio_hark_v1";
-function harkConfig(){ try{ return JSON.parse(localStorage.getItem(HARK_KEY)||"{}"); }catch(e){ return {}; } }
-function harkGuardar(c){ try{ localStorage.setItem(HARK_KEY,JSON.stringify(c)); return true; }catch(e){ return false; } }
+function harkConfig(){ const a=S.ajustes; if(a.hark===undefined){ let v={}; try{ v=JSON.parse(localStorage.getItem(HARK_KEY)||"{}"); localStorage.removeItem(HARK_KEY); }catch(e){} a.hark=v; save(true); } return a.hark; }
+function harkGuardar(c){ S.ajustes.hark=c; save(true); return true; }
 const harkMin=()=>{ const m=parseInt(harkConfig().stockMin,10); return m>0?m:10; };
 const tareasHark=()=>{ S.ajustes.tareas=S.ajustes.tareas||[]; return S.ajustes.tareas; };
 function stockPorVacuna(){ const m={}; (S.lotes||[]).forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
@@ -2581,7 +2587,7 @@ function comandosHark(q,n){
     let delta=tipo==="ajustar"?cant-st:tipo==="baja"?-cant:cant; if(delta===0) return [el("p",{},"El stock ya es de "+st+" dosis: no hay nada que cambiar.")];
     if(st+delta<0) return [el("p",{},"No puedo: el lote "+lote+" tiene "+st+" dosis y pedís sacar "+(-delta)+".")];
     const frase=delta>0?"Sumar "+delta+" dosis":"Dar de baja "+(-delta)+" dosis"+(tipo!=="ajustar"?" (motivo: "+motivo+")":"");
-    return [confirmarHark("¿"+frase+" al lote "+lote+" de "+vac+"? El stock pasaría de "+st+" a "+(st+delta)+".",()=>{ ex.movs.push(delta>0?{tipo:"ingreso",cant:delta,fecha:iso(hoy),motivo:tipo==="ajustar"?"Ajuste desde Mi Hark":""}:{tipo:"baja",cant:-delta,fecha:iso(hoy),motivo:tipo==="ajustar"?"Otro":motivo}); save(); },"Stock actualizado: "+vac+" lote "+lote+" ahora "+(st+delta)+" dosis.")]; }
+    return [confirmarHark("¿"+frase+" al lote "+lote+" de "+vac+"? El stock pasaría de "+st+" a "+(st+delta)+".",()=>{ ex.movs.push(delta>0?{tipo:"ingreso",cant:delta,fecha:iso(hoy),motivo:tipo==="ajustar"?"Ajuste desde Gerónimo":""}:{tipo:"baja",cant:-delta,fecha:iso(hoy),motivo:tipo==="ajustar"?"Otro":motivo}); save(); },"Stock actualizado: "+vac+" lote "+lote+" ahora "+(st+delta)+" dosis.")]; }
   return null; }
 function abrirReglasHark(){
   const H=harkConfig(); const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
@@ -2590,7 +2596,7 @@ function abrirReglasHark(){
   c.append(el("div",{class:"note bad"},"🔒 Estas reglas se guardan solo en este celular y la IA (Gemini) las lee antes de responder. NO escribas nombres, DNI ni datos de pacientes: la app lo bloquea si lo detecta."),
     el("label",{},"Reglas fijas (horarios, normas del centro…)",reg),el("label",{},"Stock mínimo de alerta (dosis por vacuna)",min),el("label",{},"Tono de las respuestas",tono),
     el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{ const m1=datosPersonales(reg.value+" "+tono.value); if(m1){ toast("No se guardó: "+m1); return; } if(!harkGuardar({reglas:reg.value.trim(),stockMin:parseInt(min.value,10)||10,tono:tono.value.trim()})){ toast("No se pudo guardar en este celular"); return; } toast("Reglas guardadas"); abrirAsistente(); }},"Guardar"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"Volver")));
-  abrirOverlay("Reglas / Memoria de Mi Hark",c); }
+  abrirOverlay("Reglas / Memoria de Gerónimo",c); }
 function responder(q){
   const n=norm(q); if(!n) return [el("p",{class:"muted"},"Escribí una pregunta o tocá una de las de abajo.")];
   // 1) Paciente cargado (DNI o apellido)
@@ -2682,15 +2688,16 @@ function iaEnBot(texto,caja,auto){
     catch(e){ salida.textContent="⚠ "+((e&&e.message)||"No pude consultar a la IA."); est.textContent=""; }
     finally{ clearInterval(rl); } };
   if(auto&&navigator.onLine!==false){ lanzar(); } else bloque.append(el("button",{class:"btn",type:"button",style:"min-height:48px",onclick:lanzar},"✨ Preguntarle a la IA (sin datos de personas)")); }
-/* ===== Mi Hark: chat conversacional =====
+/* ===== Gerónimo: chat conversacional =====
    - chatHistory: mensajes en memoria (sigue aunque cierres la ventana y navegues por la app) y en localStorage SOLO los anónimos.
    - Preguntas por un paciente / visitas / cruces: se resuelven 100% en este celular y se marcan "loc": NO van a Gemini ni al localStorage.
    - Preguntas generales: Gemini recibe la pregunta + los últimos 10 mensajes anónimos + fragmentos de baseNormativas.js + conteos anónimos. */
 const HARK_CHAT_KEY="vacunatorio_hark_chat_v1";
-let chatHistory=(()=>{ try{ const a=JSON.parse(localStorage.getItem(HARK_CHAT_KEY)||"[]"); return Array.isArray(a)?a.filter(m=>m&&(m.r==="u"||m.r==="a")&&typeof m.t==="string").map(m=>({r:m.r,t:m.t,id:uid()})):[]; }catch(e){ return []; } })();
+let chatHistory=[];
+function chatCargar(){ let a=S.ajustes.hchat; if(a===undefined){ try{ a=JSON.parse(localStorage.getItem(HARK_CHAT_KEY)||"[]"); localStorage.removeItem(HARK_CHAT_KEY); }catch(e){ a=[]; } } chatHistory=(Array.isArray(a)?a:[]).filter(m=>m&&(m.r==="u"||m.r==="a")&&typeof m.t==="string").map(m=>({r:m.r,t:m.t,id:uid()})); }
 let casoAnonimo=""; let chatVista=null; let chatOcupado=false;
-function chatGuardar(){ try{ localStorage.setItem(HARK_CHAT_KEY,JSON.stringify(chatHistory.filter(m=>!m.loc&&!m.pend&&m.t).slice(-40).map(m=>({r:m.r,t:m.t.slice(0,1500)})))); }catch(e){} }
-function chatBorrar(){ chatHistory=[]; casoAnonimo=""; try{ localStorage.removeItem(HARK_CHAT_KEY); }catch(e){} }
+function chatGuardar(){ S.ajustes.hchat=chatHistory.filter(m=>!m.loc&&!m.pend&&m.t).slice(-40).map(m=>({r:m.r,t:m.t.slice(0,1500)})); save(true); }
+function chatBorrar(){ chatHistory=[]; casoAnonimo=""; S.ajustes.hchat=[]; save(true); }
 const STOCK_RE=/\b(stock|lotes?|disponibilidad|disponibles?|vencid\w*|vencen|por vencer|vencimiento|cuantas dosis|dosis (hay|quedan|tengo))\b/, TURNOS_RE=/\b(turnos?|agendar|agenda|citas?|sacar turno|reservar)\b/;
 // Datos del caso SIN identidad: edad aproximada y vacunas que faltan. Sirve para que luego la IA responda una duda técnica sobre ese caso.
 function anonCaso(p){ try{ const r=resumen(p); const m=edadMeses(p.nac,hoy); const ed=m<24?m+" meses":Math.floor(m/12)+" años"; const f=a=>a.slice(0,12).map(d=>d.vac.split(" (")[0]+" "+d.dosis.split(" (")[0]).join(", ");
@@ -2736,7 +2743,7 @@ async function chatEnviar(q){
   const extra="\n\nEstás conversando en un chat con el vacunador: respondé de forma clara, natural, detallada y conversacional, como una persona experta en vacunatorio; tené en cuenta lo que ya se habló y entendé las repreguntas (por ejemplo «¿y a los 6 meses?» sigue el tema anterior). Usá listas cortas si ayudan. Citá la fuente (manual o circular y fecha). Aclará que lo médico lo confirma un profesional de la salud. Nunca pidas ni uses nombres, DNI ni datos de pacientes.";
   const am=chatAgregar({r:"a",t:"",pend:true}); chatOcupado=true; const t0=Date.now();
   try{ const op={sistema:undefined,extra,historial:sinHist,progreso:tx=>{ am.t=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); chatActualizar(am); }};
-    const a=await preguntarIA(prompt,op); am.pend=false; am.t=a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• ").trim();
+    op.revisar=[q,...sinHist.map(h=>h.t)]; const a=await preguntarIA(prompt,op); am.pend=false; am.t=a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• ").trim();
     const fuentes=[...new Set(frag.map(f=>f.fuente))].slice(0,4);
     am.pie="✨ IA en conversación"+(op.aviso?" · "+op.aviso:"")+(fuentes.length?" · 📖 Base local: "+fuentes.join(" · "):"")+" · Lo médico lo confirma un profesional.";
   }catch(e){ am.pend=false; const nodos=rapido(); am.nodos=[el("div",{class:"note bad"},"⚠ "+((e&&e.message)||"No pude consultar a la IA")+" Te respondo con lo que tengo en el celular."),...nodos]; am.t=textoDeNodos(nodos); }
@@ -2750,7 +2757,7 @@ function abrirAsistente(pre){
   form.addEventListener("submit",e=>{ e.preventDefault(); enviar(); });
   const rap=(t,txt)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:()=>enviar(txt)},t);
   const caso=()=>casoAnonimo?el("div",{class:"small muted"},"🧩 Caso anónimo listo para la IA: "+casoAnonimo+" ",el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ casoAnonimo=""; toast("Caso borrado"); }},"Quitar")):null;
-  c.append(el("p",{class:"small muted",style:"margin:0"},"Soy Mi Hark. Charlá conmigo como en un chat: preguntame lo que quieras y repreguntá. Para dudas de vacunas uso la IA (Gemini) con el manual y las circulares; si preguntás por un paciente o una visita lo resuelvo solo en este celular, sin mandar nada a internet."),
+  c.append(el("p",{class:"small muted",style:"margin:0"},"Soy Gerónimo. Charlá conmigo como en un chat: preguntame lo que quieras y repreguntá. Para dudas de vacunas uso la IA (Gemini) con el manual y las circulares; si preguntás por un paciente o una visita lo resuelvo solo en este celular, sin mandar nada a internet."),
     el("div",{class:"toolbar"},rap("📋 Resumen del día","resumen del día"),rap("📉 Qué falta en stock","qué falta en stock"),rap("📝 Pendientes de hoy","pendientes de hoy"),el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:abrirReglasHark},"⚙ Reglas / Memoria")),
     el("details",{},el("summary",{class:"small",style:"cursor:pointer;padding:6px 0"},"Más herramientas y preguntas frecuentes"),el("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:6px"},
       el("div",{class:"chips"},PREG_FREC.map(t=>el("button",{class:"chip",type:"button",style:"cursor:pointer;border:0;background:var(--accent-soft);color:var(--accent);padding:6px 10px;white-space:normal;text-align:left",onclick:()=>{ if(t.includes("(escribí")){ q.value="¿Qué le falta a "; q.focus(); return; } enviar(t); }},t))),
@@ -2759,7 +2766,7 @@ function abrirAsistente(pre){
       el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } chatBorrar(); chatPintar(); toast("Charla borrada"); }},"🗑 Borrar la charla"))),
     msgs,caso(),form);
   if(!chatHistory.length){ const nd=resumenDiaNodos().filter(Boolean); chatHistory.push({id:uid(),r:"a",t:"",nodos:nd,loc:true}); }
-  abrirOverlay("Mi Hark · asistente del vacunatorio",c); chatPintar();
+  abrirOverlay("Gerónimo · asistente del vacunatorio",c); chatPintar();
   if(pre) enviar(pre); else setTimeout(()=>{ q.focus(); },100);
 }
 
@@ -3036,8 +3043,8 @@ function nuevaVisita(x, paciente){
 const ADJ={ db:null,
   abrir(){ if(this.db) return Promise.resolve(this.db); return new Promise((ok,mal)=>{ try{ const r=indexedDB.open("vacunatorio_adjuntos",1); r.onupgradeneeded=()=>r.result.createObjectStore("archivos"); r.onsuccess=()=>{this.db=r.result; ok(this.db);}; r.onerror=()=>mal(r.error); }catch(e){ mal(e); } }); },
   async op(modo,fn){ const db=await this.abrir(); return new Promise((ok,mal)=>{ const tx=db.transaction("archivos",modo); const st=tx.objectStore("archivos"); const r=fn(st); tx.oncomplete=()=>ok(r&&r.result); tx.onerror=()=>mal(tx.error); }); },
-  put(id,data){ return this.op("readwrite",st=>st.put(data,id)); },
-  get(id){ return this.op("readonly",st=>st.get(id)); },
+  async put(id,data){ if(VAULT.dk&&typeof data==="string") data=await cifrarTxt(data); return this.op("readwrite",st=>st.put(data,id)); },
+  async get(id){ const x=await this.op("readonly",st=>st.get(id)); if(x&&x.e&&VAULT.dk) return await descifrarTxt(x); return x; },
   del(id){ return this.op("readwrite",st=>st.delete(id)); }
 };
 function leerComoDataURL(file){ return new Promise((ok,mal)=>{ const rd=new FileReader(); rd.onload=()=>ok(rd.result); rd.onerror=()=>mal(rd.error); rd.readAsDataURL(file); }); }
@@ -3252,20 +3259,31 @@ async function listarModelosGemini(key){
 function gemConfig(){ try{ return JSON.parse(localStorage.getItem(GEM_KEY)||"{}"); }catch(e){ return {}; } }
 function gemGuardar(c){ try{ localStorage.setItem(GEM_KEY,JSON.stringify(c)); return true; }catch(e){ return false; } }
 // Devuelve un motivo si el texto parece traer datos de personas; si no, "".
+const LIBRES_PRIV=new Set(["vacuna","vacunas","dosis","refuerzo","triple","viral","gripe","dengue","hepatitis","varicela","sarampion","rubeola","papera","polio","salk","sabin","quintuple","pentavalente","meningococo","neumococo","rotavirus","embarazada","embarazo","adulto","adulta","bebe","nino","nina","menor","mayor","calendario","atrasada","atrasado","esquema","intervalo","cuando","como","para","entre","tiene","puede","debe","anos","meses","semanas","dias","aplicar","aplica","aplicacion","contraindicacion","contraindicaciones","amarilla","fiebre","tetanos","difteria","tos","convulsa","pertussis","cadena","frio","paciente","persona","segunda","primera","tercera","ultima","unica","antigripal","indicada","indicado","oportuna"]);
+// ESCUDO: antes de salir hacia Gemini se revisa TODO lo que se manda. Si aparece un DNI, teléfono, nombre, apellido, domicilio o fecha de nacimiento de alguien cargado en la app, no sale nada.
+function escudoNominal(texto){ const t=String(texto||""); const lim=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,""); const n=lim(t); const sinSep=n.replace(/[.\s\-]/g,""); const pal=new Set(n.split(/[^a-zñ0-9]+/).filter(Boolean));
+  const fechas=new Set(); for(const p of (S.pacientes||[])){ const dni=String(p.dni||"").replace(/\D/g,""); if(dni.length>=6&&sinSep.includes(dni)) return "aparece un DNI cargado en la app"; const tel=String(p.telefono||"").replace(/\D/g,""); if(tel.length>=7&&sinSep.includes(tel)) return "aparece un teléfono cargado en la app";
+    for(const w of [...lim(p.apellido).split(/[^a-zñ]+/),...lim(p.nombre).split(/[^a-zñ]+/)]) if(w.length>=4&&!LIBRES_PRIV.has(w)&&pal.has(w)) return "aparece «"+w+"», que es un nombre o apellido cargado en la app";
+    const dom=lim(p.domicilio).replace(/\s+/g," ").trim(); if(dom.length>=8&&n.replace(/\s+/g," ").includes(dom)) return "aparece un domicilio cargado en la app";
+    if(p.nac){ const [y,mm,d]=String(p.nac).split("-"); if(y&&mm&&d){ if(t.includes(p.nac)||t.includes(d+"/"+mm+"/"+y)||t.includes(+d+"/"+(+mm)+"/"+y)||t.includes(d+"-"+mm+"-"+y)) return "aparece una fecha de nacimiento cargada en la app"; } } }
+  for(const v of (S.visitas||[])){ const dir=lim(v.direccion).replace(/\s+/g," ").trim(); if(!v.ejemplo&&dir.length>=8&&n.replace(/\s+/g," ").includes(dir)) return "aparece un domicilio de visita cargado en la app"; }
+  return ""; }
 function datosPersonales(t){
   if(/\b\d{1,2}[.\s]?\d{3}[.\s]?\d{3}\b/.test(t)||/\b\d{7,9}\b/.test(t)) return "parece un número de DNI o de teléfono";
   if(/[\w.+-]+@[\w-]+\.\w+/.test(t)) return "parece un correo";
   if(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/.test(t)) return "trae una fecha completa (poné solo la edad, por ejemplo «6 meses»)";
   const toks=x=>String(x||"").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").split(/[^a-zñ]+/).filter(w=>w.length>=4); const palabras=new Set(toks(t)); if(!palabras.size) return "";
-  const libres=new Set(["vacuna","vacunas","dosis","refuerzo","triple","viral","gripe","dengue","hepatitis","varicela","sarampion","rubeola","papera","polio","salk","sabin","quintuple","pentavalente","meningococo","neumococo","rotavirus","embarazada","embarazo","adulto","adulta","bebe","nino","nina","menor","mayor","calendario","atrasada","atrasado","esquema","intervalo","cuando","como","para","entre","tiene","puede","debe","anos","meses","semanas","dias","aplicar","aplica","aplicacion","contraindicacion","contraindicaciones","amarilla","fiebre","tetanos","difteria","tos","convulsa","pertussis","cadena","frio","paciente","persona","segunda","primera","tercera","ultima","unica","antigripal","indicada","indicado","oportuna"]);
+  const libres=LIBRES_PRIV;
   for(const p of S.pacientes){ for(const campo of [p.apellido,p.nombre]){ for(const w of toks(campo)){ if(palabras.has(w)&&!libres.has(w)) return "«"+w+"» coincide con un apellido o nombre cargado en la app"; } } }
   return ""; }
 const RESUMEN_MANUAL="Resumen fijo del Manual de Vacunación Salta 2025 (principal) y manuales 2008, 2011 y 2013 (solo si no contradicen): Todas las vacunas 2 a 8 °C; congelación daña vacunas con aluminio. Vivas inyectables (triple/doble viral, varicela, fiebre amarilla, dengue): mismo día o 28 días de intervalo; el resto sin restricción; esquema interrumpido no se reinicia. Vías: IM 90° (23 G), SC 45° (25 G), BCG intradérmica 15° (27 G), rotavirus oral; menores de 12 meses o sin caminar: muslo. Multidosis abiertas 28 días (DPT, dT, hepatitis B); BCG y fiebre amarilla reconstituidas 6 h. Falsas contraindicaciones: fiebre leve, antibióticos, lactancia, convivir con embarazada, alergia leve, convulsión febril, desnutrición, corticoides en dosis bajas. Precaución: enfermedad aguda moderada o grave. Embarazo: dTpa desde la semana 20, antigripal, VSR 32 a 36,6; vivas contraindicadas. Inmunocomprometidos: sin vivas, sí inactivadas. Prematuros: edad cronológica; neumococo con 1800 g. Anafilaxia: adrenalina IM 0,01 ml/kg de 1:1000, máx 0,3 a 0,5 ml. ESAVI: graves 48 h, no graves 7 días, notificar en SISA. Si algo depende de circulares 2026 o no figura, decir que se confirme en el manual.\n";
 function resumenCalendario(){ const v=new Map(); CAL.forEach(r=>{ (v.get(r.vac)||v.set(r.vac,[]).get(r.vac)).push(r.dosis); }); return RESUMEN_MANUAL+[...v].map(([k,d])=>"- "+k+": "+[...new Set(d)].join(", ")).join("\n"); }
 async function preguntarGemini(pregunta,op={}){
   const c=gemConfig(); if(!c.key) throw new Error("Falta la clave: pegala en Registro → Consulta con IA (Gemini).");
+  { const m1=(op.revisar||[pregunta]).map(x=>datosPersonales(String(x||""))).find(Boolean); if(m1) throw new Error("Bloqueado por privacidad: "+m1+". No se mandó nada a la IA."); }
   if(navigator.onLine===false) throw new Error("No hay internet. Probá con el bot sin internet.");
-  const sistema="Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en este orden: 1) Manual de Vacunación de Salta 2025 (manda siempre); 2) Calendario Nacional y normativas 2026, solo donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada, y avisalo. Si dos fuentes chocan, gana la de número más bajo. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario()+"\nNormativas y circulares de Salta y Nación (resumen del equipo; donde actualizan al manual 2025, mandan estas; citá la circular y la fecha):\n"+resumenNormas()+"\nRegla: en cada respuesta sobre esquemas, dosis o normativas, terminá con «Fuente:» y el manual o la circular (número y fecha) de donde sale. Nunca te van a mandar datos de personas; si los recibís, no los uses."+harkContexto();
+  const sistema="Te llamás Gerónimo: sos el asistente del vacunatorio del Centro de Salud N° 41 «Gerónimo Angeletti» (Tres Cerritos, Salta). Presentate así solo si te lo preguntan. Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en este orden: 1) Manual de Vacunación de Salta 2025 (manda siempre); 2) Calendario Nacional y normativas 2026, solo donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada, y avisalo. Si dos fuentes chocan, gana la de número más bajo. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario()+"\nNormativas y circulares de Salta y Nación (resumen del equipo; donde actualizan al manual 2025, mandan estas; citá la circular y la fecha):\n"+resumenNormas()+"\nRegla: en cada respuesta sobre esquemas, dosis o normativas, terminá con «Fuente:» y el manual o la circular (número y fecha) de donde sale. Nunca te van a mandar datos de personas; si los recibís, no los uses."+harkContexto();
+  { const todo=sistema+(op.sistema||"")+(op.extra||"")+(op.historial||[]).map(h=>h.t).join("\n")+pregunta; const m2=escudoNominal(todo); if(m2) throw new Error("Bloqueado por privacidad: "+m2+". No se mandó nada a la IA."); }
   const usaPens=m=>/flash|lite/i.test(m)&&!/pro/i.test(m);
   const extraerSSE=buf=>{ let t="",err=null; buf.split("\n").forEach(l=>{ if(!/^data:/.test(l)) return; try{ const j=JSON.parse(l.slice(5)); if(j.error) err=j; const ps=((((j.candidates||[])[0]||{}).content||{}).parts)||[]; t+=ps.map(x=>x.text||"").join(""); }catch(e){} }); return {t,err}; };
   // Respuesta en vivo (streaming): si no llega NADA en unos segundos se corta y se prueba otro modelo; si llega, se va mostrando el texto a medida que sale.
@@ -3434,32 +3452,143 @@ function violacionInvitado(){ const b=window.__invBase; if(!b) return "";
   for(const k of CLAVES_AJ_ADMIN){ const act=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); if(act!==b.aj[k]&&(k==="pinInvitado"||!cambioPermitido(JSON.parse(b.aj[k]),JSON.parse(act)))) return "cambiar los ajustes del centro"; }
   const ad=new Set((S.adjuntos||[]).map(a=>a&&a.id)); for(const id of b.adj) if(!ad.has(id)) return "borrar archivos adjuntos";
   return ""; }
-function mostrarLock(){ const lk=$("#lock"); lk.hidden=false; const inp=$("#lock-pin"), msg=$("#lock-msg"), ok=$("#lock-ok"); inp.value=""; setTimeout(()=>inp.focus(),50); let ult="";
-  const pintar=()=>{ const e=esperaSeg(); if(e>0){ ok.disabled=true; inp.disabled=true; msg.textContent="Demasiados intentos fallidos. Esperá "+(e>=60?Math.ceil(e/60)+" min":e+" s")+" para probar de nuevo."; ult="espera"; } else { ok.disabled=false; inp.disabled=false; if(ult==="espera"){ msg.textContent=""; inp.focus(); ult=""; } } };
-  const tm=setInterval(pintar,1000); pintar();
-  const entrar=()=>{ clearInterval(tm); lk.hidden=true; render(); aplicarRol(); if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); };
-  const probar=async()=>{ if(esperaSeg()>0){ pintar(); return; } const t=inp.value; if(await pinOk(t,S.pinHash)){ okPin(); ROL="admin"; if(!S.pinHash.startsWith("pb1:")){ S.pinHash=await hashPin(t); save(true); } entrar(); }
-    else if(S.ajustes.pinInvitado&&await pinOk(t,S.ajustes.pinInvitado)){ okPin(); ROL="invitado"; window.__invBase=snapInvitado(); entrar(); }
-    else { falloPin(); inp.value=""; const r=5-lkGet().n; msg.textContent=esperaSeg()>0?"":"PIN incorrecto"+(r>0&&r<=3?" (te quedan "+r+" intentos antes de esperar)":""); pintar(); if(esperaSeg()>0) pintar(); } };
-  ok.onclick=probar; inp.onkeydown=e=>{ if(e.key==="Enter") probar(); }; }
-// Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 2 minutos en segundo plano
+/* ===================== BÓVEDA: datos cifrados en el celular (AES-GCM, clave derivada del PIN) =====================
+   - Los datos (S) se guardan CIFRADOS en vacunatorio_tc_v2. Hay una clave de datos al azar (DK) que nunca se guarda sola:
+     se guarda envuelta con el PIN del administrador, con el PIN de invitados y con una clave de recuperación.
+   - El PIN correcto es lo que abre la bóveda (si el PIN está mal, el descifrado falla). Sin PIN ni clave de recuperación no se pueden leer. */
+const KEYV2="vacunatorio_tc_v2", ITER=250000;
+const VAULT={dk:null,raw:null,env:null,t:null,sucio:false,cola:Promise.resolve()};
+const rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+const b64=u=>{ let s=""; new Uint8Array(u).forEach(x=>{ s+=String.fromCharCode(x); }); return btoa(s); };
+const deb64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+const b64u=u=>b64(u).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+async function kekDe(texto,salt,iter){ const k=await crypto.subtle.importKey("raw",new TextEncoder().encode(texto),"PBKDF2",false,["deriveKey"]); return crypto.subtle.deriveKey({name:"PBKDF2",hash:"SHA-256",salt,iterations:iter},k,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]); }
+async function envolver(texto,raw){ const salt=rnd(16), iv=rnd(12); const kek=await kekDe(texto,salt,ITER); return {s:b64(salt),iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},kek,raw)),it:ITER}; }
+async function desenvolver(texto,w){ try{ const kek=await kekDe(texto,deb64(w.s),w.it||ITER); return new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(w.iv)},kek,deb64(w.ct))); }catch(e){ return null; } }
+const dkImportar=raw=>crypto.subtle.importKey("raw",raw,"AES-GCM",false,["encrypt","decrypt"]);
+async function cifrarTxt(txt,dk){ const iv=rnd(12); return {e:1,iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},dk||VAULT.dk,new TextEncoder().encode(txt)))}; }
+async function descifrarTxt(o,dk){ return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(o.iv)},dk||VAULT.dk,deb64(o.ct))); }
+const ALFA_REC="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function genClaveRec(){ const b=rnd(25); const s=[...b].map(x=>ALFA_REC[x&31]).join(""); return s.match(/.{5}/g).join("-"); }
+const normRec=t=>String(t||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
+function bovedaEstado(){ try{ if(localStorage.getItem(KEYV2)) return "v2"; if(localStorage.getItem(KEY)) return "v1"; }catch(e){} return "nuevo"; }
+function bovedaEnv(){ try{ return JSON.parse(localStorage.getItem(KEYV2)); }catch(e){ return null; } }
+async function bovedaCargar(env,raw){ const dk=await dkImportar(raw); const txt=await descifrarTxt(env.data,dk); const d=JSON.parse(txt); Object.assign(S,d); VAULT.dk=dk; VAULT.raw=raw; VAULT.env=env; }
+async function bovedaAbrir(pin){ const env=bovedaEnv(); if(!env) return null; for(const [n,rol] of [["admin","admin"],["guest","invitado"]]){ const w=env.w&&env.w[n]; if(!w) continue; const raw=await desenvolver(pin,w); if(raw){ await bovedaCargar(env,raw); return rol; } } return null; }
+async function bovedaCrear(pin){ const raw=rnd(32); const rec=genClaveRec(); const dk=await dkImportar(raw); S.pinHash=await hashPin(pin); delete S.ajustes.pinInvitado;
+  const env={v:2,w:{admin:await envolver(pin,raw),rec:await envolver(normRec(rec),raw)},h:{}}; const txt=JSON.stringify(S); env.data=await cifrarTxt(txt,dk);
+  localStorage.setItem(KEYV2,JSON.stringify(env));
+  const back=bovedaEnv(); const r2=await desenvolver(pin,back.w.admin); if(!r2||(await descifrarTxt(back.data,await dkImportar(r2)))!==txt){ localStorage.removeItem(KEYV2); throw new Error("No se pudo verificar el cifrado"); }
+  VAULT.dk=dk; VAULT.raw=raw; VAULT.env=env; return rec; }
+async function adjuntosACifrar(){ for(const a of (S.adjuntos||[])){ try{ const x=await ADJ.op("readonly",st=>st.get(a.id)); if(typeof x==="string") await ADJ.put(a.id,x); }catch(e){} } }
+function bovedaFlush(){ if(!VAULT.dk) return VAULT.cola; clearTimeout(VAULT.t); if(!VAULT.sucio) return VAULT.cola; VAULT.sucio=false; const txt=JSON.stringify(S);
+  VAULT.cola=VAULT.cola.then(async()=>{ try{ VAULT.env.data=await cifrarTxt(txt); localStorage.setItem(KEYV2,JSON.stringify(VAULT.env)); }catch(e){ toast("No se pudo guardar en este celular. Hacé una copia de seguridad."); } }); return VAULT.cola; }
+function bovedaPersistir(){ VAULT.sucio=true; return bovedaFlush(); }
+function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>bloquear(),1800); return; } }
+  if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); }
+addEventListener("pagehide",()=>{ bovedaFlush(); });
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) bovedaFlush(); });
+// Copia cifrada con contraseña (archivo .vtc)
+async function cifrarCopia(txt,clave){ const salt=rnd(16), iv=rnd(12); const kek=await kekDe(clave,salt,ITER); return JSON.stringify({vtc:"copia-cifrada",v:1,it:ITER,s:b64(salt),iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},kek,new TextEncoder().encode(txt)))}); }
+async function descifrarCopia(o,clave){ try{ const kek=await kekDe(clave,deb64(o.s),o.it||ITER); return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(o.iv)},kek,deb64(o.ct))); }catch(e){ return null; } }
+function pedirTexto(titulo,aviso,opts){ opts=opts||{}; return new Promise(ok=>{ const a=el("input",{type:"password",id:"txt-1",autocomplete:"new-password",placeholder:opts.ph||"Contraseña",style:"min-height:48px"}); const b=opts.repetir?el("input",{type:"password",id:"txt-2",autocomplete:"new-password",placeholder:"Repetí la contraseña",style:"min-height:48px"}):null; const msg=el("p",{class:"small",style:"color:var(--bad)"});
+  const dale=()=>{ const v=a.value; if(opts.min&&v.length<opts.min){ msg.textContent="Mínimo "+opts.min+" caracteres."; return; } if(b&&b.value!==v){ msg.textContent="No coinciden."; return; } ok(v); };
+  abrirOverlay(titulo,el("div",{class:"card"},el("p",{},aviso),a,b,msg,el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:dale},"Aceptar"),el("button",{class:"btn ghost",type:"button",onclick:()=>{ cerrarOverlay(); ok(null); }},"Cancelar")))); setTimeout(()=>a.focus(),60); }); }
+async function leerCopiaArchivo(f){ const t=await f.text(); let d=JSON.parse(t); if(d&&d.vtc==="copia-cifrada"){ for(let i=0;i<3;i++){ const pw=await pedirTexto("Copia cifrada","Escribí la contraseña con la que se hizo esta copia."+(i?" (Era incorrecta, probá de nuevo)":"")); if(pw==null) throw new Error("cancelado"); const x=await descifrarCopia(d,pw); if(x){ return JSON.parse(x); } } throw new Error("contraseña"); } return d; }
+/* ===== Huella del celular (WebAuthn). Con la extensión PRF abre la bóveda sola; si el celular no la tiene, la huella solo reemplaza el PIN en el bloqueo por inactividad ===== */
+async function huellaDisponible(){ try{ return !!(window.PublicKeyCredential&&navigator.credentials&&await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()); }catch(e){ return false; } }
+async function huellaPedir(h){ const ents=Object.entries(h||{}); if(!ents.length) return null; const por={}; ents.forEach(([n,e])=>{ por[b64u(deb64(e.id))]={first:deb64(e.salt)}; });
+  const prf=ents.length===1?{eval:{first:deb64(ents[0][1].salt)}}:{evalByCredential:por};
+  const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:ents.map(([n,e])=>({type:"public-key",id:deb64(e.id)})),userVerification:"required",timeout:60000,extensions:{prf}}});
+  const id=b64u(new Uint8Array(a.rawId)); const par=ents.find(([n,e])=>b64u(deb64(e.id))===id); if(!par) return null; const r=a.getClientExtensionResults&&a.getClientExtensionResults(); const pr=r&&r.prf&&r.prf.results&&r.prf.results.first;
+  return {nombre:par[0],entry:par[1],prf:pr?new Uint8Array(pr):null}; }
+async function huellaActivar(nombre){ if(!VAULT.dk) throw new Error("bloqueado"); const salt=rnd(32);
+  const cred=await navigator.credentials.create({publicKey:{rp:{name:"Vacunatorio CS 41"},user:{id:rnd(16),name:"vacunatorio-"+nombre,displayName:nombre==="admin"?"Administrador":"Invitado"},challenge:rnd(32),pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required",residentKey:"discouraged"},timeout:60000,extensions:{prf:{eval:{first:salt}}}}});
+  const entry={id:b64(new Uint8Array(cred.rawId)),salt:b64(salt),prf:false};
+  try{ const r=await huellaPedir({[nombre]:entry}); if(r&&r.prf){ const k=await crypto.subtle.importKey("raw",r.prf,"AES-GCM",false,["encrypt"]); const iv=rnd(12); entry.w={iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,VAULT.raw))}; entry.prf=true; } }catch(e){}
+  VAULT.env.h=VAULT.env.h||{}; VAULT.env.h[nombre]=entry; await bovedaPersistir(); return entry.prf; }
+function huellaQuitar(nombre){ if(VAULT.env&&VAULT.env.h&&VAULT.env.h[nombre]){ delete VAULT.env.h[nombre]; return bovedaPersistir(); } }
+/* ===== Pantalla de bloqueo con teclado numérico ===== */
+let LK_KEY=null, LK_TM=null;
+document.addEventListener("keydown",e=>{ if(LK_KEY&&!$("#lock").hidden&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||"")) LK_KEY(e); });
+function lkPantalla(...nodos){ clearInterval(LK_TM); LK_KEY=null; const lk=$("#lock"); lk.hidden=false; document.body.classList.add("bloqueado"); const sp=$("#splash"); if(sp) sp.remove(); lk.replaceChildren(el("div",{class:"lk-box"},el("div",{class:"lk-ico"},"🔒"),...nodos.filter(Boolean))); }
+function lkTeclado(o){ let pin=""; const dots=el("div",{class:"lk-dots"}); const msg=el("p",{class:"small",id:"lock-msg",role:"alert"}); const min=o.min||4, max=o.max||8; const ok=el("button",{class:"btn lk-ok",id:"lock-ok",type:"button",disabled:true},o.boton||"Entrar");
+  const pintar=()=>{ dots.replaceChildren(...Array.from({length:Math.max(pin.length,min)},(_,i)=>el("i",{class:i<pin.length?"on":""}))); ok.disabled=pin.length<min||esperaSeg()>0; };
+  const add=d=>{ if(pin.length<max&&esperaSeg()===0){ pin+=d; pintar(); } }, del=()=>{ pin=pin.slice(0,-1); pintar(); };
+  const enviar=async()=>{ if(ok.disabled) return; ok.disabled=true; const p=pin; const r=await o.aceptar(p); if(r!==undefined){ pin=""; msg.textContent=r||""; pintar(); } };
+  const tecla=(t,f,cl)=>el("button",{class:"lk-k"+(cl?" "+cl:""),type:"button","aria-label":t==="⌫"?"Borrar":t,onclick:f},t);
+  const pad=el("div",{class:"lk-pad"},...[1,2,3,4,5,6,7,8,9].map(n=>tecla(String(n),()=>add(String(n)))),el("span"),tecla("0",()=>add("0")),tecla("⌫",del,"del"));
+  ok.onclick=enviar; pintar();
+  lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},o.titulo),o.sub?el("p",{class:"small",style:"margin:0"},o.sub):null,dots,msg,pad,ok,...(o.extra||[]).filter(Boolean));
+  LK_KEY=e=>{ if(/^\d$/.test(e.key)) add(e.key); else if(e.key==="Backspace") del(); else if(e.key==="Enter") enviar(); };
+  const tick=()=>{ const e=esperaSeg(); if(e>0){ msg.textContent="Demasiados intentos. Esperá "+(e>=60?Math.ceil(e/60)+" min":e+" s")+"."; } else if(/Demasiados/.test(msg.textContent)) msg.textContent=""; pintar(); }; LK_TM=setInterval(tick,1000); tick(); }
+function lkCrearPin(titulo,alTener){ lkTeclado({titulo,sub:"Elegí de 4 a 8 números (mejor 6). Es la llave que protege los datos.",boton:"Seguir",aceptar:async p1=>{ if(pinDebil(p1)) return "Ese PIN es muy fácil de adivinar (1234, 0000…). Elegí otro."; lkTeclado({titulo:"Repetí el PIN",boton:"Confirmar",aceptar:async p2=>{ if(p2!==p1){ lkCrearPin(titulo,alTener); return undefined; } await alTener(p1); }}); } }); }
+function nodoClaveRec(rec,continuar){ const chk=el("input",{type:"checkbox",id:"rec-ok"}); const go=el("button",{class:"btn",type:"button",id:"rec-seguir",disabled:true,onclick:continuar},"Continuar"); chk.onchange=()=>{ go.disabled=!chk.checked; };
+  return el("div",{class:"lk-rec"},el("h2",{style:"font-family:var(--f-display);margin:0"},"Tu clave de recuperación"),
+    el("p",{class:"small",style:"margin:0"},"Los datos están cifrados con tu PIN. Si te olvidás el PIN, esta clave es la ÚNICA forma de recuperarlos (además de una copia cifrada con contraseña). Sin PIN y sin clave, nadie puede leerlos."),
+    el("div",{class:"lk-clave",id:"rec-clave"},rec),
+    el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(rec); toast("Copiada"); }catch(e){ toast("No se pudo copiar: anotala o descargá el archivo"); } }},"Copiar"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>descargarArchivo("Clave_de_recuperacion_vacunatorio.txt","Clave de recuperación del Vacunatorio CS N° 41 Tres Cerritos\n"+rec+"\n\nGuardala en un lugar seguro (no en este mismo celular). Con ella se puede volver a entrar si se olvida el PIN.","text/plain")},"Descargar")),
+    el("label",{class:"check"},chk,"Ya la guardé en un lugar seguro"),go); }
+function bloquear(){ return Promise.resolve(bovedaFlush()).then(()=>{ const h=VAULT.env&&VAULT.env.h&&VAULT.env.h[ROL==="admin"?"admin":"guest"]; if(VAULT.dk&&h&&!h.prf) bloquearSuave(); else location.reload(); }); }
+function bloquearSuave(){ cerrarOverlayQuieto(); $("#view").replaceChildren(); window.__invBase=null; lkSuave(); }
+function cerrarOverlayQuieto(){ const o=$("#overlay"); o.hidden=true; o.replaceChildren(); document.body.style.overflow=""; document.querySelectorAll(".hoja-fondo").forEach(x=>x.remove()); }
+function lkSuave(){ const env=VAULT.env; const hay=env.h&&Object.keys(env.h).length;
+  lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; for(const [n,rol] of [["admin","admin"],["guest","invitado"]]){ const w=env.w[n]; if(w&&await desenvolver(pin,w)){ okPin(); ROL=rol; return entrarApp(false); } } falloPin(); return "PIN incorrecto"; },
+    extra:[hay?el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r){ okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; entrarApp(false); } }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Usar huella"):null]}); }
+async function lkEntrar(){ const env=bovedaEnv(); const hayPrf=env&&env.h&&Object.values(env.h).some(x=>x.prf); let usarHuella=null;
+  if(hayPrf&&await huellaDisponible()) usarHuella=el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r&&r.prf&&r.entry.w){ const k=await crypto.subtle.importKey("raw",r.prf,"AES-GCM",false,["decrypt"]); const raw=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(r.entry.w.iv)},k,deb64(r.entry.w.ct))); await bovedaCargar(env,raw); okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; await entrarApp(false); } else toast("Esta huella no abre los datos: usá el PIN."); }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Entrar con huella");
+  lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; const rol=await bovedaAbrir(pin); if(!rol){ falloPin(); const r=5-lkGet().n; return esperaSeg()>0?"":"PIN incorrecto"+(r>0&&r<=3?" (te quedan "+r+" intentos antes de esperar)":""); } okPin(); ROL=rol; await entrarApp(false); },
+    extra:[usarHuella,el("button",{class:"btn ghost sm",type:"button",id:"lk-olvide",onclick:lkRecuperar},"Olvidé mi PIN")]}); }
+function lkRecuperar(){ const env=bovedaEnv(); const inp=el("input",{id:"rec-in",placeholder:"XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",autocapitalize:"characters",autocomplete:"off",style:"min-height:48px;text-align:center;letter-spacing:.1em"}); const msg=el("p",{class:"small",id:"lock-msg"});
+  const ir=async()=>{ if(esperaSeg()>0){ msg.textContent="Esperá un momento."; return; } const raw=await desenvolver(normRec(inp.value),env.w.rec); if(!raw){ falloPin(); msg.textContent="Esa clave no abre los datos."; return; } okPin(); await bovedaCargar(env,raw); ROL="admin";
+    lkCrearPin("Elegí un PIN nuevo",async pin=>{ VAULT.env.w.admin=await envolver(pin,VAULT.raw); S.pinHash=await hashPin(pin); delete VAULT.env.h.admin; await bovedaPersistir(); save(); await bovedaFlush(); await entrarApp(false,"Entraste con la clave de recuperación: PIN nuevo guardado. Revisá la huella y el PIN de invitados en Registro."); }); };
+  lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},"Recuperar con la clave"),el("p",{class:"small",style:"margin:0"},"Escribí la clave de recuperación de 25 letras y números que guardaste. Después elegís un PIN nuevo."),inp,msg,el("button",{class:"btn",id:"rec-ir",type:"button",onclick:ir},"Recuperar"),el("button",{class:"btn ghost sm",type:"button",onclick:lkEntrar},"Volver")); }
+async function migrarYEntrar(pin,habia){ try{ if(habia){ try{ const txt=await armarCopia(); await guardarArchivo("Copia_antes_de_cifrar_"+iso(hoy)+".json",txt); }catch(e){} }
+    const invAntes=!!(S.ajustes&&S.ajustes.pinInvitado); const rec=await bovedaCrear(pin); await adjuntosACifrar(); ROL="admin";
+    lkPantalla(nodoClaveRec(rec,()=>entrarApp(!habia,invAntes?"Cifrado listo. El PIN de invitados hay que volver a ponerlo en Registro.":"Datos cifrados y protegidos.")));
+  }catch(e){ lkPantalla(el("h2",{},"No se pudo proteger"),el("p",{class:"small"},"Algo falló al cifrar: "+((e&&e.message)||e)+". Tus datos siguen como estaban."),el("button",{class:"btn",type:"button",onclick:()=>location.reload()},"Reintentar")); } }
+async function entrarApp(nuevo,aviso){ document.body.classList.remove("bloqueado"); $("#lock").hidden=true; clearInterval(LK_TM); LK_KEY=null; try{ localStorage.removeItem(KEY); }catch(e){}
+  aplicarTema(); (S.pacientes||[]).forEach(p=>(p.historial||[]).forEach(h=>{ if(h.condicion) h.condicion=condNueva(h.condicion); })); chatCargar();
+  if(nuevo){ S.pacientes=ejemplos(); const d=(n)=>{const x=new Date(hoy); x.setDate(x.getDate()-n); return iso(x);};
+    S.visitas=[{id:uid(),fecha:d(1),hora:"10:15",lat:-24.7698,lng:-65.3941,direccion:"EJEMPLO: Los Ceibos 100",resultado:"vacunado",personas:"EJEMPLO Ríos, Mateo",vacunas:"Antigripal",vacunador:"",obs:"",ejemplo:true},
+      {id:uid(),fecha:d(1),hora:"10:40",lat:-24.7712,lng:-65.3918,direccion:"EJEMPLO: Los Jazmines 250",resultado:"nadie",personas:"",vacunas:"",vacunador:"",obs:"Dejar aviso",ejemplo:true},
+      {id:uid(),fecha:d(3),hora:"11:05",lat:-24.7689,lng:-65.3925,direccion:"EJEMPLO: Las Rosas 75",resultado:"volver",personas:"EJEMPLO Vargas, Rosa",vacunas:"",vacunador:"",obs:"Volver el martes",ejemplo:true}]; }
+  save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); render(); aplicarRol(); ULT_TOQUE=Date.now();
+  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); }
+// Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 1 minuto en segundo plano
 let ULT_TOQUE=Date.now(), OCULTO_DESDE=0;
 ["pointerdown","keydown","touchstart","scroll"].forEach(ev=>addEventListener(ev,()=>{ ULT_TOQUE=Date.now(); },{passive:true,capture:true}));
-setInterval(()=>{ if(S.pinHash&&$("#lock").hidden&&Date.now()-ULT_TOQUE>5*60000) location.reload(); },15000);
-document.addEventListener("visibilitychange",()=>{ if(document.hidden) OCULTO_DESDE=Date.now(); else if(S.pinHash&&OCULTO_DESDE&&Date.now()-OCULTO_DESDE>2*60000&&$("#lock").hidden) location.reload(); });
+setInterval(()=>{ if(VAULT.dk&&$("#lock").hidden&&Date.now()-ULT_TOQUE>5*60000) bloquear(); },15000);
+document.addEventListener("visibilitychange",()=>{ if(document.hidden) OCULTO_DESDE=Date.now(); else if(VAULT.dk&&OCULTO_DESDE&&Date.now()-OCULTO_DESDE>60000&&$("#lock").hidden) bloquear(); });
+
 /* ===================== USUARIOS: administrador e invitados (PIN en este celular) ===================== */
 function cardUsuarios(){
   const inv=el("input",{type:"password",id:"pin-inv",inputmode:"numeric",placeholder:"PIN para invitados (4 a 8 números)",autocomplete:"new-password",style:"width:100%;box-sizing:border-box"});
-  return el("div",{class:"card"},el("h3",{},"Usuarios de este celular"),
-    el("p",{class:"small muted"},"Vos sos el administrador: ves y hacés todo. Los compañeros entran con otro PIN como Invitados: registran dosis, cargan pacientes nuevos y consultan, pero NO pueden borrar ni modificar lo que ya estaba cargado, ni tocar el stock, ni restaurar copias."),
-    !S.pinHash?el("div",{class:"note"},"Primero poné tu PIN de administrador (abajo)."):null,
-    S.ajustes.pinInvitado?el("p",{class:"small"},"✓ El PIN de invitados está activo."):null,
-    S.pinHash?inv:null,
-    S.pinHash?el("div",{class:"toolbar"},el("button",{class:"btn",style:"min-height:48px",onclick:async()=>{ const v=inv.value.trim(); if(!/^\d{4,8}$/.test(v)){ toast("El PIN tiene que tener de 4 a 8 números"); return; } if(pinDebil(v)){ toast("Ese PIN es muy fácil de adivinar. Elegí otro."); return; } if(await pinOk(v,S.pinHash)){ toast("Tiene que ser distinto al tuyo"); return; } S.ajustes.pinInvitado=await hashPin(v); save(); render(); toast("PIN de invitados guardado"); }},S.ajustes.pinInvitado?"Cambiar PIN de invitados":"Crear PIN de invitados"),
-      S.ajustes.pinInvitado?el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>{ delete S.ajustes.pinInvitado; save(); render(); toast("PIN de invitados quitado"); }},"Quitar PIN de invitados"):null,
-      el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>location.reload()},"🔒 Bloquear ahora")):null,
-    el("div",{class:"note"},el("b",{},"Qué protege y qué no. "),"Protege: la app pide PIN al abrir y después de 5 minutos sin tocarla; tras 5 PIN incorrectos obliga a esperar (cada vez más); el invitado solo puede AGREGAR (no borra ni cambia lo que ya estaba cargado); borrar pacientes, restaurar copias y quitar el PIN piden tu PIN de nuevo. No protege: si alguien tiene tu celular desbloqueado y sabe tu PIN, o si tiene el celular y sabe usar herramientas técnicas del navegador. Por eso: bloqueá el celular con huella o patrón, y no compartas tu PIN."),el("p",{class:"small muted"},"Cada celular tiene sus propios PIN."));
+  const pinN=el("input",{type:"password",id:"pin-new",inputmode:"numeric",placeholder:"PIN nuevo (4 a 8 números)",autocomplete:"new-password",style:"width:100%;box-sizing:border-box"});
+  const h=(VAULT.env&&VAULT.env.h)||{}; const refrescar=()=>{ render(); };
+  const huella=(nombre,quien)=>el("div",{class:"toolbar"},h[nombre]?el("span",{class:"small"},"👆 Huella activa"+(h[nombre].prf?" (abre los datos)":" (solo reemplaza el PIN al volver de un bloqueo)")):null,
+    h[nombre]?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ await huellaQuitar(nombre); toast("Huella desactivada"); refrescar(); }},"Desactivar huella"):
+      el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:async()=>{ if(!(await huellaDisponible())){ toast("Este celular no tiene huella o bloqueo de pantalla disponible para la app"); return; } try{ const prf=await huellaActivar(nombre); toast(prf?"Huella activada: abre los datos sin PIN":"Huella activada para volver de un bloqueo; al abrir la app se pide el PIN"); refrescar(); }catch(e){ toast("No se activó la huella ("+((e&&e.name)||"cancelado")+")"); } }},"👆 Activar mi huella"));
+  return el("div",{class:"card"},el("h3",{},"Seguridad y usuarios"),
+    el("p",{class:"small"},"🔐 Los datos de este celular están cifrados con tu PIN."),
+    el("p",{class:"small muted"},"Vos sos el administrador: ves y hacés todo. Los compañeros entran con otro PIN (o con su huella) como Invitados: registran dosis, cargan pacientes nuevos y consultan, pero NO pueden borrar ni modificar lo que ya estaba cargado, ni tocar el stock, ni restaurar copias."),
+    el("b",{},"Mi PIN de administrador"),pinN,
+    el("div",{class:"toolbar"},el("button",{class:"btn",style:"min-height:48px",onclick:()=>{ const v=pinN.value.trim(); if(!/^\d{4,8}$/.test(v)){ toast("El PIN tiene que tener de 4 a 8 números"); return; } if(pinDebil(v)){ toast("Ese PIN es muy fácil de adivinar. Elegí otro, mejor de 6 números."); return; } pedirPinAdmin(async()=>{ VAULT.env.w.admin=await envolver(v,VAULT.raw); S.pinHash=await hashPin(v); save(); await bovedaPersistir(); toast("PIN cambiado"); refrescar(); },"Confirmá tu PIN actual"); }},"Cambiar mi PIN")),
+    el("b",{},"Mi huella"),huella("admin"),
+    el("b",{},"Clave de recuperación"),
+    el("p",{class:"small muted"},"Si te olvidás el PIN, con la clave de recuperación (o con una copia cifrada y su contraseña) volvés a entrar. Si perdiste la clave, generá una nueva: la anterior deja de servir."),
+    el("div",{class:"toolbar"},el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ const rec=genClaveRec(); VAULT.env.w.rec=await envolver(normRec(rec),VAULT.raw); await bovedaPersistir(); abrirOverlay("Clave de recuperación nueva",nodoClaveRec(rec,()=>{ cerrarOverlay(); })); },"Confirmá tu PIN")},"Generar clave de recuperación nueva")),
+    el("b",{},"Invitados"),
+    S.ajustes.pinInvitado?el("p",{class:"small"},"✓ El PIN de invitados está activo."):el("p",{class:"small muted"},"Todavía no hay PIN de invitados."),
+    inv,
+    el("div",{class:"toolbar"},el("button",{class:"btn",style:"min-height:48px",onclick:async()=>{ const v=inv.value.trim(); if(!/^\d{4,8}$/.test(v)){ toast("El PIN tiene que tener de 4 a 8 números"); return; } if(pinDebil(v)){ toast("Ese PIN es muy fácil de adivinar. Elegí otro."); return; } if(await pinOk(v,S.pinHash)){ toast("Tiene que ser distinto al tuyo"); return; } S.ajustes.pinInvitado=await hashPin(v); VAULT.env.w.guest=await envolver(v,VAULT.raw); save(); await bovedaPersistir(); render(); toast(S.ajustes.pinInvitado?"PIN de invitados guardado":""); }},S.ajustes.pinInvitado?"Cambiar / restablecer PIN de invitados":"Poner PIN de invitados"),
+      S.ajustes.pinInvitado?el("button",{class:"btn ghost",style:"min-height:48px",onclick:async()=>{ delete S.ajustes.pinInvitado; delete VAULT.env.w.guest; delete VAULT.env.h.guest; save(); await bovedaPersistir(); render(); toast("Invitados desactivados (sin PIN ni huella)"); }},"Quitar PIN y huella de invitados"):null,
+      h.guest?el("button",{class:"btn ghost",style:"min-height:48px",onclick:async()=>{ await huellaQuitar("guest"); render(); toast("Huella de invitados restablecida"); }},"Restablecer huella de invitados"):null,
+      el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>bloquear()},"🔒 Bloquear ahora")),
+    el("div",{class:"note"},el("b",{},"Qué protege y qué no. "),"Protege: los datos se guardan cifrados (AES-256) y la app no muestra nada hasta poner el PIN o la huella; se bloquea sola a los 5 minutos sin tocarla o a 1 minuto de dejarla en segundo plano; tras 5 PIN incorrectos obliga a esperar; el invitado solo puede AGREGAR. No protege: si alguien tiene tu celular desbloqueado y sabe tu PIN. Con un PIN de 4 números, quien copie el archivo de datos podría probar todas las combinaciones: usá 6 o más. Lo que ya está registrado en la app hay que cargarlo también en NomiVac (es el registro legal)."));
 }
+function cardHuellaInvitado(){ const h=(VAULT.env&&VAULT.env.h)||{}; return el("div",{class:"toolbar"},h.guest?el("span",{class:"small"},"👆 Tu huella está activa"):null,h.guest?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ await huellaQuitar("guest"); render(); }},"Desactivar mi huella"):
+  el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:async()=>{ if(!(await huellaDisponible())){ toast("Este celular no tiene huella disponible para la app"); return; } try{ const prf=await huellaActivar("guest"); toast(prf?"Huella activada":"Huella activada para volver de un bloqueo"); render(); }catch(e){ toast("No se activó la huella"); } }},"👆 Activar mi huella")); }
 
 /* Groq se quitó: solo Gemini. Si quedó una clave de Groq guardada en el celular, se borra sola. */
 try{ localStorage.removeItem("vacunatorio_groq_v1"); }catch(e){}
@@ -4026,21 +4155,14 @@ function vDatos(v){
   v.append(el("div",{class:"card"},el("h3",{},"Copia de seguridad"),
     el("p",{class:"small muted"},"Los datos se guardan solo en este celular. Hacé una copia seguido y guardala en un lugar seguro. «Unir copia de otro celular» suma los datos de otro equipo sin borrar nada de este. «Restaurar copia» reemplaza todo lo de este celular."),
     el("div",{class:"toolbar"},
-      el("button",{class:"btn",onclick:async()=>{ await guardarArchivo("Copias_"+iso(hoy)+".json",await armarCopia()); S.ultimaCopia=iso(hoy); save(); }},"Hacer copia"),
-      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; if(!f) return; const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!Array.isArray(d.pacientes)) throw 0; const r=unirCopia(d); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" actualizados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes, "+(r.adjuntos||0)+" planillas"); }catch(_){ toast("Ese archivo no es una copia válida"); } }; rd.readAsText(f); e.target.value=""; }})),
-      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Restaurar copia",el("input",{type:"file",id:"f-restore",accept:".json,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; pedirPinAdmin(()=>{ const rd=new FileReader(); rd.onload=()=>{ try{ const d=JSON.parse(rd.result); if(!Array.isArray(d.pacientes)) throw 0; S.pacientes=d.pacientes; if(Array.isArray(d.visitas)) S.visitas=d.visitas; if(Array.isArray(d.lotes)) S.lotes=d.lotes; if(Array.isArray(d.adjuntos)){ S.adjuntos=d.adjuntos; guardarArchivosDeCopia(d); } if(d.logo) S.ajustes.logo=d.logo; save(); pintarLogo(); render(); toast(d.pacientes.length+" pacientes restaurados"); }catch(_){ toast("Ese archivo no es una copia válida"); } }; rd.readAsText(f); }); }})))));
+      !esAdmin()?el("p",{class:"small muted"},"Las copias, unir y restaurar las hace el administrador."):el("button",{class:"btn",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ const pw=await pedirTexto("Copia cifrada","Elegí una contraseña para la copia (mínimo 8 caracteres). Sin ella no se puede abrir. Guardala aparte.",{repetir:true,min:8}); if(pw==null) return; cerrarOverlay(); const txt=await cifrarCopia(await armarCopia(),pw); await guardarArchivo("Copia_cifrada_"+iso(hoy)+".vtc",txt,"application/octet-stream"); S.ultimaCopia=iso(hoy); save(); toast("Copia cifrada lista"); },"Confirmá tu PIN para hacer la copia")},"🔐 Hacer copia cifrada"),
+      !esAdmin()?null:el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ cerrarOverlay(); await guardarArchivo("Copias_"+iso(hoy)+".json",await armarCopia()); S.ultimaCopia=iso(hoy); save(); },"Confirmá tu PIN para hacer la copia")},"Copia sin cifrar (planilla)"),
+      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,.vtc,application/json",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; const r=unirCopia(d); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" actualizados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes, "+(r.adjuntos||0)+" planillas"); }catch(_){ render(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } }})),
+      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Restaurar copia",el("input",{type:"file",id:"f-restore",accept:".json,.vtc,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; pedirPinAdmin(async()=>{ try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; S.pacientes=d.pacientes; if(Array.isArray(d.visitas)) S.visitas=d.visitas; if(Array.isArray(d.lotes)) S.lotes=d.lotes; if(Array.isArray(d.adjuntos)){ S.adjuntos=d.adjuntos; guardarArchivosDeCopia(d); } if(d.logo) S.ajustes.logo=d.logo; save(); pintarLogo(); cerrarOverlay(); toast(d.pacientes.length+" pacientes restaurados"); }catch(_){ cerrarOverlay(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } },"Confirmá tu PIN para restaurar"); }})))));
   const nEj=S.pacientes.filter(p=>p.ejemplo).length;
   if(nEj&&esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Pacientes de ejemplo"),el("p",{class:"small muted"},"Hay "+nEj+" pacientes inventados para mostrar la app."),el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>{S.pacientes=S.pacientes.filter(p=>!p.ejemplo); S.visitas=(S.visitas||[]).filter(x=>!x.ejemplo); save(); render(); toast("Ejemplos borrados");}},"Borrar ejemplos"))));
-  // PIN
-  const pinIn=el("input",{type:"password",id:"pin-new",inputmode:"numeric",placeholder:"PIN de 4 a 8 números",autocomplete:"new-password"});
-  if(!esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Sesión: Invitado"),el("p",{class:"small muted"},"Podés registrar dosis, cargar pacientes nuevos y consultar. No podés borrar ni modificar lo que ya estaba cargado, ni tocar el stock: eso lo hace el administrador."),el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>location.reload()},"🔒 Bloquear ahora")));
+  if(!esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Sesión: Invitado"),el("p",{class:"small muted"},"Podés registrar dosis, cargar pacientes nuevos y consultar. No podés borrar ni modificar lo que ya estaba cargado, ni tocar el stock: eso lo hace el administrador."),cardHuellaInvitado(),el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>bloquear()},"🔒 Bloquear ahora")));
   if(esAdmin()) v.append(cardUsuarios());
-  if(esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"PIN del administrador"),
-    el("p",{class:"small muted"},S.pinHash?"La app pide PIN al abrirse.":"Poné un PIN para que nadie más vea los datos si dejás el celular."),
-    pinIn,
-    el("div",{class:"toolbar"},
-      el("button",{class:"btn",onclick:async()=>{ const v=pinIn.value.trim(); if(!/^\d{4,8}$/.test(v)){toast("El PIN tiene que tener de 4 a 8 números");return;} if(pinDebil(v)){ toast("Ese PIN es muy fácil de adivinar (1234, 0000…). Elegí otro, mejor de 6 números."); return; } S.pinHash=await hashPin(v); save(); render(); toast("PIN guardado"); }},S.pinHash?"Cambiar PIN":"Poner PIN"),
-      S.pinHash? el("button",{class:"btn ghost",onclick:()=>pedirPinAdmin(()=>{S.pinHash=null; delete S.ajustes.pinInvitado; save(); render(); toast("PIN quitado");},"Quitar el PIN")},"Quitar PIN"):null)));
   if(esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Logo del centro de salud"),
     logoActual()?el("img",{src:logoActual(),alt:"Logo actual",style:"max-width:120px;max-height:120px;border-radius:12px;background:#fff;padding:4px;border:1px solid var(--line)"}):el("p",{class:"small muted"},"Subí una foto o imagen del logo. Aparece arriba en la app y en el carnet PDF."),
     el("div",{class:"toolbar"},el("label",{class:"btn"},logoActual()?"Cambiar logo":"Subir logo",el("input",{type:"file",id:"f-logo",accept:"image/*",hidden:true,onchange:e=>{ if(e.target.files[0]) subirLogo(e.target.files[0]); e.target.value=""; }})),
@@ -4119,23 +4241,22 @@ function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.
 async function iniciar(){
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
-  setTimeout(pintarLogo,0);
-  const habia=load(); aplicarTema(); (S.pacientes||[]).forEach(p=>(p.historial||[]).forEach(h=>{ if(h.condicion) h.condicion=condNueva(h.condicion); }));
-  $("#btn-tema").onclick=()=>{ const o=["auto","light","dark"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%3]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro"})[S.ajustes.tema]); };
-  document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
-  if(!habia){ S.pacientes=ejemplos(); const d=(n)=>{const x=new Date(hoy); x.setDate(x.getDate()-n); return iso(x);};
-    S.visitas=[{id:uid(),fecha:d(1),hora:"10:15",lat:-24.7698,lng:-65.3941,direccion:"EJEMPLO: Los Ceibos 100",resultado:"vacunado",personas:"EJEMPLO Ríos, Mateo",vacunas:"Antigripal",vacunador:"",obs:"",ejemplo:true},
-      {id:uid(),fecha:d(1),hora:"10:40",lat:-24.7712,lng:-65.3918,direccion:"EJEMPLO: Los Jazmines 250",resultado:"nadie",personas:"",vacunas:"",vacunador:"",obs:"Dejar aviso",ejemplo:true},
-      {id:uid(),fecha:d(3),hora:"11:05",lat:-24.7689,lng:-65.3925,direccion:"EJEMPLO: Las Rosas 75",resultado:"volver",personas:"EJEMPLO Vargas, Rosa",vacunas:"",vacunador:"",obs:"Volver el martes",ejemplo:true}];
-    save(true); }
-  if(S.pinHash){ const sp=$("#splash"); if(sp) sp.remove(); mostrarLock(); } else render();
-  setTimeout(avisoDiario,1500);
+  $("#btn-tema").onclick=()=>{ if(!VAULT.dk) return; const o=["auto","light","dark"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%3]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro"})[S.ajustes.tema]); };
+  document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
+  const est=bovedaEstado();
+  if(est==="v2"){ lkEntrar(); }
+  else if(est==="v1"){ let v1=null; try{ v1=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
+    if(v1&&typeof v1==="object"){ Object.assign(S,v1); const viejo=S.pinHash;
+      if(viejo){ lkTeclado({titulo:"Ingresá tu PIN",sub:"Primero vamos a proteger tus datos con cifrado. Se baja una copia de seguridad antes.",aceptar:async pin=>{ if(esperaSeg()>0) return "Esperá."; if(!(await pinOk(pin,viejo))){ falloPin(); return "PIN incorrecto"; } okPin(); await migrarYEntrar(pin,true); }}); }
+      else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,true)); }
+    else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,false)); }
+  else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,false));
 }
 iniciar();
 </script>
 
 <script>
-window.APP_VER="8436ae3d85";
+window.APP_VER="5e718a25f8";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
