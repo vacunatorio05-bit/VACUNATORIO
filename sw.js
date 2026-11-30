@@ -1,6 +1,6 @@
 // Funciona sin internet: guarda la app, las librerías y los pedazos de mapa ya vistos.
-const APP="vacunatorio-5e718a25f8", TILES="mapa-tiles-v1", MAX_TILES=3000;
-const ARCHIVOS=["./","index.html","manifest.json","icon-192.png","icon-512.png","icon-maskable-512.png","carnet/ninos-1.jpg","carnet/ninos-2.jpg","carnet/adultos-1.jpg","carnet/adultos-2.jpg",
+const APP="vacunatorio-72c0525ee4", TILES="mapa-tiles-v1", MAX_TILES=3000;
+const ARCHIVOS=["./","index.html","manifest.json","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","icon.svg","carnet/ninos-1.jpg","carnet/ninos-2.jpg","carnet/adultos-1.jpg","carnet/adultos-2.jpg",
  "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
  "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
@@ -11,6 +11,7 @@ self.addEventListener("activate",e=>{ e.waitUntil(caches.keys().then(ks=>Promise
 async function recortar(){ const c=await caches.open(TILES); const ks=await c.keys(); for(let i=0;i<ks.length-MAX_TILES;i++) await c.delete(ks[i]); }
 self.addEventListener("fetch",e=>{
   const u=new URL(e.request.url); if(e.request.method!=="GET") return;
+  if(u.hostname==="fonts.googleapis.com"||u.hostname==="fonts.gstatic.com"){ e.respondWith(caches.open(APP).then(async c=>{ const hit=await c.match(e.request); if(hit) return hit; try{ const r=await fetch(e.request); if(r.ok) c.put(e.request,r.clone()); return r; }catch(_){ return new Response("",{status:504}); } })); return; }
   if(u.hostname.endsWith("tile.openstreetmap.org")){
     e.respondWith(caches.open(TILES).then(async c=>{ const hit=await c.match(e.request); if(hit) return hit;
       try{ const r=await fetch(e.request); if(r.ok){ c.put(e.request,r.clone()); recortar(); } return r; }catch(_){ return new Response("",{status:504}); } }));

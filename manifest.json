@@ -6,8 +6,15 @@
  "scope": "./",
  "display": "standalone",
  "orientation": "portrait",
- "background_color": "#f3f6f5",
- "theme_color": "#2E2483",
+ "background_color": "#F8FAFC",
+ "theme_color": "#0F5C6E",
+ "display_override": [
+  "standalone"
+ ],
+ "categories": [
+  "medical",
+  "health"
+ ],
  "id": "./",
  "description": "Control de vacunas faltantes, registro de aplicaciones, escuelas y visitas domiciliarias.",
  "icons": [
@@ -28,6 +35,12 @@
    "sizes": "512x512",
    "type": "image/png",
    "purpose": "maskable"
+  },
+  {
+   "src": "icon.svg",
+   "sizes": "any",
+   "type": "image/svg+xml",
+   "purpose": "any"
   }
  ]
 }

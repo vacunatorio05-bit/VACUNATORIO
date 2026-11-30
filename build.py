@@ -2,15 +2,19 @@ import json,re,sys
 src=open('src/app.html').read()
 base=open('src/baseNormativas.js').read()
 src=src.replace('<!--BASE_NORMATIVAS-->','<script>\n'+base+'\n</script>',1)
-VER=__import__('hashlib').sha1(src.encode()+b''.join(open(f,'rb').read() for f in ['icon-192.png','icon-512.png','icon-maskable-512.png'])).hexdigest()[:10]
+VER=__import__('hashlib').sha1(src.encode()+b''.join(open(f,'rb').read() for f in ['icon-192.png','icon-512.png','icon-maskable-512.png','apple-touch-icon.png','icon.svg'])).hexdigest()[:10]
 head='''<!doctype html>
 <html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#2E2483">
+<meta name="theme-color" content="#0F5C6E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Vacunatorio">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}</style>
 </head><body class="bloqueado">
@@ -31,11 +35,11 @@ try{ if(sessionStorage.getItem("recienActualizada")){ sessionStorage.removeItem(
 </body></html>
 '''
 open('index.html','w').write(head+src+tail.replace('%s',VER,1))
-json.dump({"name":"Vacunatorio · CS N° 41 Tres Cerritos","short_name":"Vacunatorio","lang":"es-AR","start_url":"./","scope":"./","display":"standalone","orientation":"portrait","background_color":"#f3f6f5","theme_color":"#2E2483",
- "id":"./","description":"Control de vacunas faltantes, registro de aplicaciones, escuelas y visitas domiciliarias.","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]},open('manifest.json','w'),ensure_ascii=False,indent=1)
+json.dump({"name":"Vacunatorio · CS N° 41 Tres Cerritos","short_name":"Vacunatorio","lang":"es-AR","start_url":"./","scope":"./","display":"standalone","orientation":"portrait","background_color":"#F8FAFC","theme_color":"#0F5C6E","display_override":["standalone"],"categories":["medical","health"],
+ "id":"./","description":"Control de vacunas faltantes, registro de aplicaciones, escuelas y visitas domiciliarias.","icons":[{"src":"icon-192.png","sizes":"192x192","type":"image/png","purpose":"any"},{"src":"icon-512.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"icon-maskable-512.png","sizes":"512x512","type":"image/png","purpose":"maskable"},{"src":"icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any"}]},open('manifest.json','w'),ensure_ascii=False,indent=1)
 open('sw.js','w').write('''// Funciona sin internet: guarda la app, las librerías y los pedazos de mapa ya vistos.
 const APP="vacunatorio-%s", TILES="mapa-tiles-v1", MAX_TILES=3000;
-const ARCHIVOS=["./","index.html","manifest.json","icon-192.png","icon-512.png","icon-maskable-512.png","carnet/ninos-1.jpg","carnet/ninos-2.jpg","carnet/adultos-1.jpg","carnet/adultos-2.jpg",
+const ARCHIVOS=["./","index.html","manifest.json","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","icon.svg","carnet/ninos-1.jpg","carnet/ninos-2.jpg","carnet/adultos-1.jpg","carnet/adultos-2.jpg",
  "https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js",
  "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js",
  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
@@ -46,6 +50,7 @@ self.addEventListener("activate",e=>{ e.waitUntil(caches.keys().then(ks=>Promise
 async function recortar(){ const c=await caches.open(TILES); const ks=await c.keys(); for(let i=0;i<ks.length-MAX_TILES;i++) await c.delete(ks[i]); }
 self.addEventListener("fetch",e=>{
   const u=new URL(e.request.url); if(e.request.method!=="GET") return;
+  if(u.hostname==="fonts.googleapis.com"||u.hostname==="fonts.gstatic.com"){ e.respondWith(caches.open(APP).then(async c=>{ const hit=await c.match(e.request); if(hit) return hit; try{ const r=await fetch(e.request); if(r.ok) c.put(e.request,r.clone()); return r; }catch(_){ return new Response("",{status:504}); } })); return; }
   if(u.hostname.endsWith("tile.openstreetmap.org")){
     e.respondWith(caches.open(TILES).then(async c=>{ const hit=await c.match(e.request); if(hit) return hit;
       try{ const r=await fetch(e.request); if(r.ok){ c.put(e.request,r.clone()); recortar(); } return r; }catch(_){ return new Response("",{status:504}); } }));
