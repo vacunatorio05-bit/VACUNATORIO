@@ -1,5 +1,7 @@
 import json,re,sys
 src=open('src/app.html').read()
+base=open('src/baseNormativas.js').read()
+src=src.replace('<!--BASE_NORMATIVAS-->','<script>\n'+base+'\n</script>',1)
 VER=__import__('hashlib').sha1(src.encode()).hexdigest()[:10]
 head='''<!doctype html>
 <html lang="es"><head><meta charset="utf-8">
