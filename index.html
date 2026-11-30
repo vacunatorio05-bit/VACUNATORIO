@@ -3594,12 +3594,22 @@ async function huellaPedir(h){ const ents=Object.entries(h||{}); if(!ents.length
   const a=await navigator.credentials.get({publicKey:{challenge:rnd(32),allowCredentials:ents.map(([n,e])=>({type:"public-key",id:deb64(e.id)})),userVerification:"required",timeout:60000,extensions:{prf}}});
   const id=b64u(new Uint8Array(a.rawId)); const par=ents.find(([n,e])=>b64u(deb64(e.id))===id); if(!par) return null; const r=a.getClientExtensionResults&&a.getClientExtensionResults(); const pr=r&&r.prf&&r.prf.results&&r.prf.results.first;
   return {nombre:par[0],entry:par[1],prf:pr?new Uint8Array(pr):null}; }
+function llaveDB(){ return new Promise((ok,mal)=>{ const r=indexedDB.open("vtc_llave",1); r.onupgradeneeded=()=>r.result.createObjectStore("k"); r.onsuccess=()=>ok(r.result); r.onerror=()=>mal(r.error); }); }
+async function llaveGuardar(n,k){ const db=await llaveDB(); return new Promise((ok,mal)=>{ const tx=db.transaction("k","readwrite"); tx.objectStore("k").put(k,n); tx.oncomplete=()=>ok(); tx.onerror=()=>mal(tx.error); }); }
+async function llaveLeer(n){ const db=await llaveDB(); return new Promise((ok,mal)=>{ const tx=db.transaction("k","readonly"); const r=tx.objectStore("k").get(n); tx.oncomplete=()=>ok(r.result); tx.onerror=()=>mal(tx.error); }); }
+async function llaveBorrar(n){ try{ const db=await llaveDB(); await new Promise(ok=>{ const tx=db.transaction("k","readwrite"); tx.objectStore("k").delete(n); tx.oncomplete=()=>ok(); tx.onerror=()=>ok(); }); }catch(e){} }
+// Abre la bóveda con la huella: con PRF la clave sale de la huella; sin PRF la clave queda guardada en el celular (no exportable) y la huella la libera.
+async function huellaAbrirBoveda(env){ const r=await huellaPedir(env.h); if(!r) return null; let raw=null;
+  if(r.entry.prf&&r.prf&&r.entry.w){ const k=await crypto.subtle.importKey("raw",r.prf,"AES-GCM",false,["decrypt"]); raw=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(r.entry.w.iv)},k,deb64(r.entry.w.ct))); }
+  else if(r.entry.local&&r.entry.w){ const K=await llaveLeer(r.nombre); if(!K) return null; raw=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(r.entry.w.iv)},K,deb64(r.entry.w.ct))); }
+  if(!raw) return null; await bovedaCargar(env,raw); return r.nombre==="admin"?"admin":"invitado"; }
 async function huellaActivar(nombre){ if(!VAULT.dk) throw new Error("bloqueado"); const salt=rnd(32);
   const cred=await navigator.credentials.create({publicKey:{rp:{name:"Vacunatorio CS 41"},user:{id:rnd(16),name:"vacunatorio-"+nombre,displayName:nombre==="admin"?"Administrador":"Invitado"},challenge:rnd(32),pubKeyCredParams:[{type:"public-key",alg:-7},{type:"public-key",alg:-257}],authenticatorSelection:{authenticatorAttachment:"platform",userVerification:"required",residentKey:"discouraged"},timeout:60000,extensions:{prf:{eval:{first:salt}}}}});
   const entry={id:b64(new Uint8Array(cred.rawId)),salt:b64(salt),prf:false};
   try{ const r=await huellaPedir({[nombre]:entry}); if(r&&r.prf){ const k=await crypto.subtle.importKey("raw",r.prf,"AES-GCM",false,["encrypt"]); const iv=rnd(12); entry.w={iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},k,VAULT.raw))}; entry.prf=true; } }catch(e){}
-  VAULT.env.h=VAULT.env.h||{}; VAULT.env.h[nombre]=entry; await bovedaPersistir(); return entry.prf; }
-function huellaQuitar(nombre){ if(VAULT.env&&VAULT.env.h&&VAULT.env.h[nombre]){ delete VAULT.env.h[nombre]; return bovedaPersistir(); } }
+  if(!entry.prf){ const K=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]); await llaveGuardar(nombre,K); const iv=rnd(12); entry.w={iv:b64(iv),ct:b64(await crypto.subtle.encrypt({name:"AES-GCM",iv},K,VAULT.raw))}; entry.local=true; }
+  VAULT.env.h=VAULT.env.h||{}; VAULT.env.h[nombre]=entry; await bovedaPersistir(); return entry.prf?"prf":"local"; }
+function huellaQuitar(nombre){ if(VAULT.env&&VAULT.env.h&&VAULT.env.h[nombre]){ delete VAULT.env.h[nombre]; llaveBorrar(nombre); return bovedaPersistir(); } }
 /* ===== Pantalla de bloqueo con teclado numérico ===== */
 let LK_KEY=null, LK_TM=null;
 document.addEventListener("keydown",e=>{ if(LK_KEY&&!$("#lock").hidden&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||"")) LK_KEY(e); });
@@ -3621,16 +3631,19 @@ function nodoClaveRec(rec,continuar){ const chk=el("input",{type:"checkbox",id:"
     el("div",{class:"lk-clave",id:"rec-clave"},rec),
     el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(rec); toast("Copiada"); }catch(e){ toast("No se pudo copiar: anotala o descargá el archivo"); } }},"Copiar"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>descargarArchivo("Clave_de_recuperacion_vacunatorio.txt","Clave de recuperación del Vacunatorio CS N° 41 Tres Cerritos\n"+rec+"\n\nGuardala en un lugar seguro (no en este mismo celular). Con ella se puede volver a entrar si se olvida el PIN.","text/plain")},"Descargar")),
     el("label",{class:"check"},chk,"Ya la guardé en un lugar seguro"),go); }
-function bloquear(){ return Promise.resolve(bovedaFlush()).then(()=>{ const h=VAULT.env&&VAULT.env.h&&VAULT.env.h[ROL==="admin"?"admin":"guest"]; if(VAULT.dk&&h&&!h.prf) bloquearSuave(); else location.reload(); }); }
+function bloquear(){ return Promise.resolve(bovedaFlush()).then(()=>{ const h=VAULT.env&&VAULT.env.h&&VAULT.env.h[ROL==="admin"?"admin":"guest"]; if(VAULT.dk&&h&&!h.prf&&!h.local) bloquearSuave(); else location.reload(); }); }
 function bloquearSuave(){ cerrarOverlayQuieto(); $("#view").replaceChildren(); window.__invBase=null; lkSuave(); }
 function cerrarOverlayQuieto(){ cerrarSheet(); const o=$("#overlay"); o.hidden=true; o.replaceChildren(); document.body.style.overflow=""; document.querySelectorAll(".hoja-fondo").forEach(x=>x.remove()); }
 function lkSuave(){ const env=VAULT.env; const hay=env.h&&Object.keys(env.h).length;
   lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; for(const [n,rol] of [["admin","admin"],["guest","invitado"]]){ const w=env.w[n]; if(w&&await desenvolver(pin,w)){ okPin(); ROL=rol; return entrarApp(false); } } falloPin(); return "PIN incorrecto"; },
     extra:[hay?el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r){ okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; entrarApp(false); } }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Usar huella"):null]}); }
-async function lkEntrar(){ const env=bovedaEnv(); let hayV1=false; try{ hayV1=!!localStorage.getItem(KEY); }catch(e){} const hayPrf=env&&env.h&&Object.values(env.h).some(x=>x.prf); let usarHuella=null;
-  if(hayPrf&&await huellaDisponible()) usarHuella=el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r&&r.prf&&r.entry.w){ const k=await crypto.subtle.importKey("raw",r.prf,"AES-GCM",false,["decrypt"]); const raw=new Uint8Array(await crypto.subtle.decrypt({name:"AES-GCM",iv:deb64(r.entry.w.iv)},k,deb64(r.entry.w.ct))); await bovedaCargar(env,raw); okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; await entrarApp(false); } else toast("Esta huella no abre los datos: usá el PIN."); }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Entrar con huella");
-  lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; const rol=await bovedaAbrir(pin); if(!rol){ falloPin(); const r=5-lkGet().n; return esperaSeg()>0?"":"PIN incorrecto"+(r>0&&r<=3?" (te quedan "+r+" intentos antes de esperar)":""); } okPin(); ROL=rol; await entrarApp(false); },
-    sub:"Es el PIN que creaste al proteger los datos."+((env.h&&Object.keys(env.h).length&&!hayPrf)?" Tu huella se usa al volver de un bloqueo; al abrir la app de cero este celular pide el PIN.":""),extra:[usarHuella,el("button",{class:"btn ghost sm",type:"button",id:"lk-olvide",onclick:lkRecuperar},"Olvidé mi PIN"),hayV1?el("button",{class:"btn ghost sm",type:"button",id:"lk-rehacer",onclick:lkRehacer},"Nunca creé un PIN / empezar de nuevo con mis datos"):null]}); }
+async function lkEntrar(){ const env=bovedaEnv(); let hayV1=false; try{ hayV1=!!localStorage.getItem(KEY); }catch(e){}
+  const usable=!!(env.h&&Object.values(env.h).some(x=>x.prf||x.local)); const hayH=!!(env.h&&Object.keys(env.h).length); let dispH=false; try{ dispH=usable&&await huellaDisponible(); }catch(e){}
+  let intentando=false; const intentar=async()=>{ if(intentando) return; intentando=true; try{ const rol=await huellaAbrirBoveda(env); if(rol){ okPin(); ROL=rol; await entrarApp(false); } }catch(e){} intentando=false; };
+  const btn=dispH?el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:intentar},"👆 Entrar con huella"):null;
+  lkTeclado({titulo:"Ingresá tu PIN",sub:(dispH?"Primero probamos con tu huella; si no la reconoce, escribí el PIN.":"Es el PIN que creaste al proteger los datos.")+((hayH&&!usable)?" Tu huella se usa al volver de un bloqueo; al abrir la app de cero este celular pide el PIN.":""),aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; const rol=await bovedaAbrir(pin); if(!rol){ falloPin(); const r=5-lkGet().n; return esperaSeg()>0?"":"PIN incorrecto"+(r>0&&r<=3?" (te quedan "+r+" intentos antes de esperar)":""); } okPin(); ROL=rol; await entrarApp(false); },
+    extra:[btn,el("button",{class:"btn ghost sm",type:"button",id:"lk-olvide",onclick:lkRecuperar},"Olvidé mi PIN"),hayV1?el("button",{class:"btn ghost sm",type:"button",id:"lk-rehacer",onclick:lkRehacer},"Nunca creé un PIN / empezar de nuevo con mis datos"):null]});
+  if(dispH) setTimeout(intentar,350); }
 function lkRehacer(){ lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},"Empezar de nuevo con tus datos"),el("p",{class:"small",style:"margin:0"},"Tus datos anteriores siguen guardados en este celular. Vas a crear un PIN nuevo y se vuelven a proteger. No se pierde ningún paciente."),el("button",{class:"btn lk-ok",id:"rehacer-ok",type:"button",onclick:()=>{ try{ localStorage.removeItem(KEYV2); }catch(e){} location.reload(); }},"Sí, crear PIN nuevo"),el("button",{class:"btn ghost sm",type:"button",onclick:lkEntrar},"Volver")); }
 function lkRecuperar(){ const env=bovedaEnv(); const inp=el("input",{id:"rec-in",placeholder:"XXXXX-XXXXX-XXXXX-XXXXX-XXXXX",autocapitalize:"characters",autocomplete:"off",style:"min-height:48px;text-align:center;letter-spacing:.1em"}); const msg=el("p",{class:"small",id:"lock-msg"});
   const ir=async()=>{ if(esperaSeg()>0){ msg.textContent="Esperá un momento."; return; } const raw=await desenvolver(normRec(inp.value),env.w.rec); if(!raw){ falloPin(); msg.textContent="Esa clave no abre los datos."; return; } okPin(); await bovedaCargar(env,raw); ROL="admin";
@@ -3643,7 +3656,7 @@ function pantallaCopia(pin){ const go=async(conCopia)=>{ if(conCopia){ try{ cons
 async function ofrecerHuella(alFin){ let disp=false; try{ disp=await huellaDisponible(); }catch(e){} if(!disp){ alFin(); return; }
   const msg=el("p",{class:"small",id:"lock-msg",role:"alert"});
   lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},"¿Entrar con tu huella?"),el("p",{class:"small",style:"margin:0"},"Podés usar la huella del celular en lugar de escribir el PIN. El PIN y la clave de recuperación siguen sirviendo siempre. Se activa con un toque (puede pedir la huella dos veces)."),msg,
-    el("button",{class:"btn lk-ok",id:"huella-si",type:"button",onclick:async e=>{ e.target.disabled=true; try{ const prf=await huellaActivar("admin"); toast(prf?"Huella activada: abre los datos sin PIN":"Huella activada para volver de un bloqueo; al abrir la app de cero se pide el PIN"); alFin(); }catch(er){ e.target.disabled=false; msg.textContent="No se activó la huella ("+((er&&er.name)||"cancelado")+"). Probá de nuevo o tocá «Ahora no»: se puede activar después en Registro → Seguridad."; } }},"👆 Activar huella"),
+    el("button",{class:"btn lk-ok",id:"huella-si",type:"button",onclick:async e=>{ e.target.disabled=true; try{ const prf=await huellaActivar("admin"); toast("Huella activada: la app te la pide al abrir y, si no te reconoce, usás el PIN"); alFin(); }catch(er){ e.target.disabled=false; msg.textContent="No se activó la huella ("+((er&&er.name)||"cancelado")+"). Probá de nuevo o tocá «Ahora no»: se puede activar después en Registro → Seguridad."; } }},"👆 Activar huella"),
     el("button",{class:"btn ghost sm",id:"huella-no",type:"button",onclick:alFin},"Ahora no")); }
 async function migrarYEntrar(pin,habia,copiaHecha){ try{
     const invAntes=!!(S.ajustes&&S.ajustes.pinInvitado); const rec=await bovedaCrear(pin); await adjuntosACifrar(); ROL="admin";
@@ -3668,7 +3681,7 @@ function cardUsuarios(){
   const inv=el("input",{type:"password",id:"pin-inv",inputmode:"numeric",placeholder:"PIN para invitados (4 a 8 números)",autocomplete:"new-password",style:"width:100%;box-sizing:border-box"});
   const pinN=el("input",{type:"password",id:"pin-new",inputmode:"numeric",placeholder:"PIN nuevo (4 a 8 números)",autocomplete:"new-password",style:"width:100%;box-sizing:border-box"});
   const h=(VAULT.env&&VAULT.env.h)||{}; const refrescar=()=>{ render(); };
-  const huella=(nombre,quien)=>el("div",{class:"toolbar"},h[nombre]?el("span",{class:"small"},"👆 Huella activa"+(h[nombre].prf?" (abre los datos)":" (solo reemplaza el PIN al volver de un bloqueo)")):null,
+  const huella=(nombre,quien)=>el("div",{class:"toolbar"},h[nombre]?el("span",{class:"small"},"👆 Huella activa"+(h[nombre].prf?" (abre los datos)":h[nombre].local?" (abre la app; la clave queda guardada en este celular)":" (solo reemplaza el PIN al volver de un bloqueo; activala de nuevo)")):null,
     h[nombre]?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ await huellaQuitar(nombre); toast("Huella desactivada"); refrescar(); }},"Desactivar huella"):
       el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:async()=>{ if(!(await huellaDisponible())){ toast("Este celular no tiene huella o bloqueo de pantalla disponible para la app"); return; } try{ const prf=await huellaActivar(nombre); toast(prf?"Huella activada: abre los datos sin PIN":"Huella activada para volver de un bloqueo; al abrir la app se pide el PIN"); refrescar(); }catch(e){ toast("No se activó la huella ("+((e&&e.name)||"cancelado")+")"); } }},"👆 Activar mi huella"));
   return el("div",{class:"card"},el("h3",{},"Seguridad y usuarios"),
@@ -3690,7 +3703,7 @@ function cardUsuarios(){
     el("div",{class:"note"},el("b",{},"Qué protege y qué no. "),"Protege: los datos se guardan cifrados (AES-256) y la app no muestra nada hasta poner el PIN o la huella; se bloquea sola a los 5 minutos sin tocarla o a 1 minuto de dejarla en segundo plano; tras 5 PIN incorrectos obliga a esperar; el invitado solo puede AGREGAR. No protege: si alguien tiene tu celular desbloqueado y sabe tu PIN. Con un PIN de 4 números, quien copie el archivo de datos podría probar todas las combinaciones: usá 6 o más. Lo que ya está registrado en la app hay que cargarlo también en NomiVac (es el registro legal)."));
 }
 function cardHuellaInvitado(){ const h=(VAULT.env&&VAULT.env.h)||{}; return el("div",{class:"toolbar"},h.guest?el("span",{class:"small"},"👆 Tu huella está activa"):null,h.guest?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ await huellaQuitar("guest"); render(); }},"Desactivar mi huella"):
-  el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:async()=>{ if(!(await huellaDisponible())){ toast("Este celular no tiene huella disponible para la app"); return; } try{ const prf=await huellaActivar("guest"); toast(prf?"Huella activada":"Huella activada para volver de un bloqueo"); render(); }catch(e){ toast("No se activó la huella"); } }},"👆 Activar mi huella")); }
+  el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:async()=>{ if(!(await huellaDisponible())){ toast("Este celular no tiene huella disponible para la app"); return; } try{ const prf=await huellaActivar("guest"); toast("Huella activada"); render(); }catch(e){ toast("No se activó la huella"); } }},"👆 Activar mi huella")); }
 
 /* Groq se quitó: solo Gemini. Si quedó una clave de Groq guardada en el celular, se borra sola. */
 try{ localStorage.removeItem("vacunatorio_groq_v1"); }catch(e){}
@@ -4359,7 +4372,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="753112f9ef";
+window.APP_VER="cdf2769869";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
