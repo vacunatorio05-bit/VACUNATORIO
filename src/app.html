@@ -334,9 +334,7 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 </header>
 
 <main id="view"></main>
-<div id="splash" role="status" aria-label="Cargando"><div class="slogo"><svg aria-hidden="true" viewBox="0 0 512 512"><defs><linearGradient id="vgs" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a4fa8"/><stop offset="1" stop-color="#13b3a6"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#vgs)"/><path d="M256 78 400 130v114c0 94-60 160-144 192-84-32-144-98-144-192V130z" fill="#fff"/>
-<g transform="translate(-8 10) rotate(-45 262 262)" fill="#0a4fa8"><rect x="118" y="234" width="16" height="56" rx="6"/><rect x="132" y="254" width="48" height="16"/><rect x="172" y="212" width="14" height="100" rx="6"/><rect x="186" y="226" width="150" height="72" rx="14"/><rect x="336" y="248" width="22" height="28" rx="5"/><rect x="356" y="258" width="62" height="8" rx="4"/><g fill="#fff"><rect x="214" y="226" width="7" height="30" rx="3"/><rect x="246" y="226" width="7" height="22" rx="3"/><rect x="278" y="226" width="7" height="30" rx="3"/><rect x="310" y="226" width="7" height="22" rx="3"/></g></g>
-<circle cx="372" cy="372" r="0" /></svg></div><h1>Vacunatorio</h1><p>Centro de Salud N° 41 «Gerónimo Angeletti» · Tres Cerritos</p><div id="splash-logo" class="scentro"></div><div class="barra"><i></i></div></div>
+<div id="splash" role="status" aria-label="Cargando"><div class="slogo"><img src="icon-512.png" alt="Vacunatorio C.S. N° 41 Gerónimo Angeletti" width="150" height="150" style="border-radius:28px;display:block"></div><h1>Vacunatorio</h1><p>Centro de Salud N° 41 «Gerónimo Angeletti» · Tres Cerritos</p><div id="splash-logo" class="scentro"></div><div class="barra"><i></i></div></div>
 
 <nav class="tabs" aria-label="Secciones">
   <button data-tab="pendientes" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Inicio</span></button>
@@ -3404,7 +3402,7 @@ function huellaQuitar(nombre){ if(VAULT.env&&VAULT.env.h&&VAULT.env.h[nombre]){ 
 /* ===== Pantalla de bloqueo con teclado numérico ===== */
 let LK_KEY=null, LK_TM=null;
 document.addEventListener("keydown",e=>{ if(LK_KEY&&!$("#lock").hidden&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||"")) LK_KEY(e); });
-function lkPantalla(...nodos){ clearInterval(LK_TM); LK_KEY=null; const lk=$("#lock"); lk.hidden=false; document.body.classList.add("bloqueado"); const sp=$("#splash"); if(sp) sp.remove(); lk.replaceChildren(el("div",{class:"lk-box"},el("div",{class:"lk-ico"},"🔒"),...nodos.filter(Boolean))); }
+function lkPantalla(...nodos){ clearInterval(LK_TM); LK_KEY=null; const lk=$("#lock"); lk.hidden=false; document.body.classList.add("bloqueado"); const sp=$("#splash"); if(sp) sp.remove(); lk.replaceChildren(el("div",{class:"lk-box"},el("div",{class:"lk-ico"},el("img",{src:"icon-192.png",alt:"Vacunatorio C.S. N° 41",width:84,height:84,style:"border-radius:20px;display:block;box-shadow:0 4px 14px rgba(0,0,0,.3)"})),...nodos.filter(Boolean))); }
 function lkTeclado(o){ let pin=""; const dots=el("div",{class:"lk-dots"}); const msg=el("p",{class:"small",id:"lock-msg",role:"alert"}); const min=o.min||4, max=o.max||8; const ok=el("button",{class:"btn lk-ok",id:"lock-ok",type:"button",disabled:true},o.boton||"Entrar");
   const pintar=()=>{ dots.replaceChildren(...Array.from({length:Math.max(pin.length,min)},(_,i)=>el("i",{class:i<pin.length?"on":""}))); ok.disabled=pin.length<min||esperaSeg()>0; };
   const add=d=>{ if(pin.length<max&&esperaSeg()===0){ pin+=d; pintar(); } }, del=()=>{ pin=pin.slice(0,-1); pintar(); };
