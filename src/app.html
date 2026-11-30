@@ -1,33 +1,33 @@
 <title>Vacunatorio Tres Cerritos</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <script src="ocr/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 /* Layout: app de una columna para celular, encabezado fijo arriba y barra de pestañas abajo */
 :root{
-  --bg:#F5F7FA; --surface:#ffffff; --ink:#1A1A1A; --muted:#5b6472; --line:#d9e0ea;
-  --accent:#005B9F; --accent-ink:#ffffff; --accent-soft:#dcebf7; --accent2:#0a7ab8; --gold:#F2C94C; --rojo-inst:#C1121F;
-  --hdr1:#005B9F; --hdr2:#0a6fb4;
-  --bad:#C1121F; --bad-soft:#ffe3e0; --warn:#b86200; --warn-soft:#fff0d6;
-  --ok:#11873f; --ok-soft:#dcf5e5; --gray-soft:#edf1f7; --shadow:0 1px 2px rgba(12,29,51,.06),0 4px 14px rgba(12,29,51,.07);
-  --f-display:"Bricolage Grotesque", "Segoe UI", system-ui, sans-serif;
-  --f-body:"Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --bg:#F8FAFC; --surface:#ffffff; --ink:#0F172A; --muted:#556275; --line:#E2E8F0;
+  --accent:#0F5C6E; --accent-ink:#ffffff; --accent-soft:#DDF0F4; --accent2:#0E7490; --gold:#F2C94C; --rojo-inst:#B91C1C;
+  --hdr1:#0F5C6E; --hdr2:#164E63;
+  --bad:#B91C1C; --bad-soft:#FEE2E2; --warn:#B45309; --warn-soft:#FEF3C7;
+  --ok:#15803D; --ok-soft:#DCFCE7; --gray-soft:#F1F5F9; --shadow:0 1px 2px rgba(12,29,51,.06),0 4px 14px rgba(12,29,51,.07);
+  --f-display:"Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
+  --f-body:"Inter", "Plus Jakarta Sans", "Segoe UI", system-ui, sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0b1422; --surface:#132033; --ink:#e8f0fb; --muted:#a3b4ca; --line:#24354d;
-  --accent:#5aa2ff; --accent-ink:#04152b; --accent-soft:#16305a; --accent2:#38d1c6;
-  --hdr1:#0a3f86; --hdr2:#006f7c;
-  --bad:#ff7d70; --bad-soft:#3d1916; --warn:#ffbe55; --warn-soft:#3a2a10;
-  --ok:#5fdc8c; --ok-soft:#12321f; --gray-soft:#1a2a40; --shadow:0 1px 2px rgba(0,0,0,.3); color-scheme:dark}}
+  --bg:#0B1620; --surface:#12222D; --ink:#E6F0F5; --muted:#9FB3BF; --line:#22384A;
+  --accent:#4CC3DB; --accent-ink:#04202A; --accent-soft:#12414F; --accent2:#34D399;
+  --hdr1:#0B3F4D; --hdr2:#0F3A4A;
+  --bad:#F87171; --bad-soft:#3d1916; --warn:#FBBF24; --warn-soft:#3a2a10;
+  --ok:#4ADE80; --ok-soft:#12321f; --gray-soft:#1a2c38; --shadow:0 1px 2px rgba(0,0,0,.3); color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#0b1422; --surface:#132033; --ink:#e8f0fb; --muted:#a3b4ca; --line:#24354d;
-  --accent:#5aa2ff; --accent-ink:#04152b; --accent-soft:#16305a; --accent2:#38d1c6;
-  --hdr1:#0a3f86; --hdr2:#006f7c;
-  --bad:#ff7d70; --bad-soft:#3d1916; --warn:#ffbe55; --warn-soft:#3a2a10;
-  --ok:#5fdc8c; --ok-soft:#12321f; --gray-soft:#1a2a40; --shadow:0 1px 2px rgba(0,0,0,.3); color-scheme:dark}
+  --bg:#0B1620; --surface:#12222D; --ink:#E6F0F5; --muted:#9FB3BF; --line:#22384A;
+  --accent:#4CC3DB; --accent-ink:#04202A; --accent-soft:#12414F; --accent2:#34D399;
+  --hdr1:#0B3F4D; --hdr2:#0F3A4A;
+  --bad:#F87171; --bad-soft:#3d1916; --warn:#FBBF24; --warn-soft:#3a2a10;
+  --ok:#4ADE80; --ok-soft:#12321f; --gray-soft:#1a2c38; --shadow:0 1px 2px rgba(0,0,0,.3); color-scheme:dark}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:16px;line-height:1.45;padding-bottom:calc(76px + env(safe-area-inset-bottom,0px))}
@@ -269,17 +269,67 @@ img#logo-box{width:52px!important;height:52px!important;border-radius:14px!impor
 .hcard{flex:0 0 82%;max-width:320px;scroll-snap-align:start;display:flex;flex-direction:column;gap:8px;margin:0}
 .pill{display:inline-block;align-self:flex-start;padding:6px 12px;border-radius:999px;font-weight:800;font-size:.9rem}
 html,body{max-width:100%;overflow-x:hidden}img,video,canvas,table{max-width:100%}.toolbar>*{max-width:100%}
+
+/* ===================== REDISEÑO SANITARIO (UI/UX) ===================== */
+body{font-feature-settings:"tnum" 1,"cv11" 1;-webkit-font-smoothing:antialiased;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+h1,h2,h3{letter-spacing:-.015em}
+input,select,textarea{min-height:44px;border-radius:12px;border:1px solid #CBD5E1;font-size:16px}
+textarea{min-height:88px}
+input[type=checkbox],input[type=radio]{min-height:0}
+.btn{min-height:44px;border-radius:12px;padding:10px 16px;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:none}
+.btn.sm{min-height:44px;padding:8px 14px}
+button.chip,.chip[role=tab]{min-height:44px;padding:8px 14px;font-size:.85rem}
+.card,.list,.stat{border:1px solid #E2E8F0;border-radius:16px;box-shadow:0 1px 2px rgba(15,23,42,.05),0 4px 12px rgba(15,23,42,.04)}
+:root[data-theme="dark"] .card,:root[data-theme="dark"] .list,:root[data-theme="dark"] .stat{border-color:var(--line);box-shadow:none}
+.row{min-height:56px;align-items:center}
+.badge,.chip{border-radius:999px;font-weight:600}
+header{display:flex;flex-wrap:nowrap;align-items:center;gap:10px;background:linear-gradient(120deg,#0F5C6E,#164E63)!important;border:0!important;border-radius:0 0 18px 18px;padding-block:8px;box-shadow:0 2px 10px rgba(15,92,110,.25)}
+header .app-logo{width:38px;height:38px;border-radius:11px;background:#fff;display:flex;align-items:center;justify-content:center;box-shadow:none}
+header .app-logo img{width:36px;height:36px;border-radius:10px;display:block}
+header h1{font-size:1rem!important;font-weight:700;line-height:1.15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header p{font-size:.75rem;margin:1px 0 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header #btn-instalar{flex-basis:100%}
+.net{display:inline-flex;align-items:center;gap:6px;font-size:.75rem;font-weight:700;padding:5px 10px;border-radius:999px;background:rgba(255,255,255,.16);color:#fff;flex:none}
+.net i{width:9px;height:9px;border-radius:50%;background:#34D399;display:block}
+.net.off i{background:#FCA5A5}.net.off{background:rgba(185,28,28,.55)}
+.hbtn{width:44px!important;height:44px!important;border-radius:12px;flex:none}
+nav.tabs{grid-template-columns:repeat(5,1fr);border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -4px 16px rgba(15,23,42,.08)}
+nav.tabs button{min-height:60px;font-size:.72rem;font-weight:600;gap:2px;position:relative}
+nav.tabs button svg{width:24px;height:24px}
+nav.tabs button[aria-current="true"]{color:var(--accent)}
+nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6px;width:52px;height:32px;border-radius:16px;background:var(--accent-soft);z-index:-1}
+.mas-it .mas-ico{font-size:1.5rem;width:40px;height:40px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;flex:none}
+.hark-fab{right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));min-height:56px;padding:0 18px 0 14px;border-radius:999px;background:linear-gradient(135deg,#0F5C6E,#164E63);color:#fff;box-shadow:0 6px 18px rgba(15,92,110,.45);display:flex;align-items:center;gap:8px;font-weight:700}
+.hark-fab .fab-ico{font-size:1.5rem;line-height:1}
+.fab-badge{position:absolute;top:-4px;right:-2px;min-width:22px;height:22px;border-radius:11px;background:#DC2626;color:#fff;font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid var(--bg)}
+.sheet{position:fixed;inset:0;z-index:12;display:flex;align-items:flex-end;background:rgba(15,23,42,.45);animation:sfade .2s ease-out}
+.sheet-panel{width:100%;max-width:760px;margin:0 auto;height:84vh;height:84dvh;background:var(--bg);border-radius:22px 22px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(0,0,0,.25);animation:ssube .28s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom,0px)}
+.sheet-grab{width:44px;height:5px;border-radius:3px;background:#CBD5E1;margin:8px auto 2px;flex:none}
+.sheet-bar{display:flex;align-items:center;gap:8px;padding:4px 14px 8px;border-bottom:1px solid var(--line);flex:none;font-family:var(--f-display)}
+.sheet-body{flex:1;overflow-y:auto;padding:12px 16px 0;overscroll-behavior:contain}
+@keyframes sfade{from{opacity:0}to{opacity:1}} @keyframes ssube{from{transform:translateY(100%)}to{transform:none}}
+.lock{background:linear-gradient(160deg,#0F5C6E,#164E63)!important;color:#fff!important}
+.lock .btn.ghost{color:#fff;border-color:rgba(255,255,255,.8)}.lk-ok{color:#0F5C6E!important}
+@media (max-width:640px){
+ .t-card,.t-card tbody,.t-card tr,.t-card td{display:block;width:100%}
+ .t-card tr:has(>th){display:none}
+ .t-card tr{border:1px solid var(--line);border-radius:14px;padding:8px 12px;margin-bottom:8px;background:var(--surface)}
+ .t-card td{display:flex;justify-content:space-between;gap:12px;border:0!important;padding:4px 0!important;text-align:right}
+ .t-card td::before{content:attr(data-l);font-size:.75rem;font-weight:600;color:var(--muted);text-align:left;flex:none}
+ .tbl-wrap{overflow:visible}
+}
+@media (max-width:430px){.net.on b{display:none}.net.on{padding:8px}header h1{font-size:.95rem!important}}
+@media (prefers-reduced-motion:reduce){.sheet,.sheet-panel{animation:none}}
 </style>
 
 <header>
-  <span id="app-logo" class="app-logo"><svg aria-hidden="true" viewBox="0 0 512 512"><defs><linearGradient id="vgh" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0a4fa8"/><stop offset="1" stop-color="#13b3a6"/></linearGradient></defs><rect width="512" height="512" rx="112" fill="url(#vgh)"/><path d="M256 78 400 130v114c0 94-60 160-144 192-84-32-144-98-144-192V130z" fill="#fff"/>
-<g transform="translate(-8 10) rotate(-45 262 262)" fill="#0a4fa8"><rect x="118" y="234" width="16" height="56" rx="6"/><rect x="132" y="254" width="48" height="16"/><rect x="172" y="212" width="14" height="100" rx="6"/><rect x="186" y="226" width="150" height="72" rx="14"/><rect x="336" y="248" width="22" height="28" rx="5"/><rect x="356" y="258" width="62" height="8" rx="4"/><g fill="#fff"><rect x="214" y="226" width="7" height="30" rx="3"/><rect x="246" y="226" width="7" height="22" rx="3"/><rect x="278" y="226" width="7" height="30" rx="3"/><rect x="310" y="226" width="7" height="22" rx="3"/></g></g>
-<circle cx="372" cy="372" r="0" /></svg></span>
-  <div class="htxt"><h1>Vacunatorio</h1>
-  <p id="sub">Centro de Salud N° 41 · Tres Cerritos</p></div>
-  <span id="logo-box" class="logo-ph" title="Tocá para subir el logo del centro de salud" role="button" aria-label="Logo del centro de salud"><svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="21" fill="none" stroke="#fff" stroke-width="2.5" stroke-dasharray="5 4"/><path d="M24 15v18M15 24h18" stroke="#fff" stroke-width="3.2" stroke-linecap="round"/></svg></span>
-  <button id="btn-tema" class="hbtn" type="button" aria-label="Cambiar modo claro u oscuro" title="Modo claro / oscuro">◐</button>
-  <button id="btn-instalar" class="btn sm" hidden style="flex-basis:100%;background:#fff;color:#0a4fa8;border-color:#fff">Instalar la app en este celular</button>
+  <span id="app-logo" class="app-logo"><img src="icon.svg" alt="" width="36" height="36"></span>
+  <div class="htxt"><h1>CS N° 41 · Tres Cerritos</h1><p id="sub">Vacunatorio</p></div>
+  <span id="estado-red" class="net on" role="status" aria-live="polite" title="Con conexión"><i></i><b>Online</b></span>
+  <button id="btn-lock" class="hbtn" type="button" aria-label="Bloquear la app ahora" title="Bloquear ahora">🔒</button>
+  <span id="logo-box" class="logo-ph" title="Logo del centro de salud" role="button" aria-label="Logo del centro de salud" hidden></span>
+  <button id="btn-tema" class="hbtn" type="button" hidden aria-label="Cambiar modo claro u oscuro">◐</button>
+  <button id="btn-instalar" class="btn sm" hidden style="flex-basis:100%;background:#fff;color:#0F5C6E;border-color:#fff">Instalar la app en este celular</button>
 </header>
 
 <main id="view"></main>
@@ -288,15 +338,14 @@ html,body{max-width:100%;overflow-x:hidden}img,video,canvas,table{max-width:100%
 <circle cx="372" cy="372" r="0" /></svg></div><h1>Vacunatorio</h1><p>Centro de Salud N° 41 «Gerónimo Angeletti» · Tres Cerritos</p><div id="splash-logo" class="scentro"></div><div class="barra"><i></i></div></div>
 
 <nav class="tabs" aria-label="Secciones">
-  <button data-tab="pendientes" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg>Inicio</button>
-  <button data-tab="pacientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg>Pacientes</button>
-  <button data-tab="escuelas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/></svg>Escuelas</button>
-  <button data-tab="datos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/></svg>Registro</button>
-  <button data-tab="visitas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>Visitas</button>
-  <button data-tab="calendario"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>Esquema</button>
+  <button data-tab="pendientes" aria-current="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg><span>Inicio</span></button>
+  <button data-tab="pacientes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18 14.8c1.9.7 3.1 2.4 3.5 5.2"/></svg><span>Pacientes</span></button>
+  <button data-tab="datos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Registro</span></button>
+  <button data-tab="visitas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg><span>Visitas</span></button>
+  <button data-tab="mas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg><span>Más</span></button>
 </nav>
 
-<button id="hark-fab" class="hark-fab" type="button" aria-label="Abrir Gerónimo, el asistente del vacunatorio">🪶 Gerónimo</button>
+<button id="hark-fab" class="hark-fab" type="button" aria-label="Abrir Gerónimo, el asistente del vacunatorio"><span class="fab-ico" aria-hidden="true">🪶</span><span class="fab-txt">Gerónimo</span><span id="fab-badge" class="fab-badge" hidden aria-label="Alertas activas"></span></button>
 <div id="overlay" class="overlay" hidden></div>
 <div id="lock" class="lock" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -536,7 +585,7 @@ const $=s=>document.querySelector(s);
 function el(tag,attrs={},...kids){ const e=document.createElement(tag); for(const[k,v] of Object.entries(attrs)){ if(k==="class") e.className=v; else if(k.startsWith("on")) e.addEventListener(k.slice(2),v); else if(v!==false && v!=null) e.setAttribute(k,v===true?"":v); } kids.flat().forEach(k=>{ if(k==null||k===false) return; e.append(k.nodeType?k:document.createTextNode(String(k))); }); return e; }
 function toast(t){ const x=$("#toast"); x.textContent=t; x.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>x.hidden=true,2800); }
 let TAB="pendientes", filtro="", filtroPend="todos";
-function setTab(t){ TAB=t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===t?"true":"false")); render(); window.scrollTo(0,0); }
+function setTab(t){ TAB=t; const nt=(t==="escuelas"||t==="calendario")?"mas":t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===nt?"true":"false")); render(); window.scrollTo(0,0); }
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
 
 let ROL="admin"; const esAdmin=()=>ROL==="admin";
@@ -544,8 +593,10 @@ function aplicarRol(){ if(ROL!=="invitado") return; document.querySelectorAll(".
 new MutationObserver(()=>aplicarRol()).observe(document.documentElement,{childList:true,subtree:true});
 function render(){
   const v=$("#view"); v.replaceChildren(); v.classList.remove("entra"); void v.offsetWidth; v.classList.add("entra");
-  ({pendientes:vPendientes,pacientes:vPacientes,escuelas:vEscuelas,datos:vDatos,visitas:vVisitas,calendario:vCalendario})[TAB](v);
-  $("#sub").textContent = "CS N° 41 Tres Cerritos · "+S.pacientes.length+" pacientes";
+  if(TAB==="escuelas"||TAB==="calendario") v.append(el("button",{class:"btn ghost sm",type:"button",style:"align-self:flex-start",onclick:()=>setTab("mas")},"← Más"));
+  ({pendientes:vPendientes,pacientes:vPacientes,escuelas:vEscuelas,datos:vDatos,visitas:vVisitas,calendario:vCalendario,mas:vMas})[TAB](v);
+  tablasATarjetas(v); actualizarFab();
+  $("#sub").textContent = S.pacientes.length+" pacientes · Vacunatorio";
   const sp=$("#splash"); if(sp&&!sp.dataset.saliendo){ sp.dataset.saliendo="1"; setTimeout(()=>{ sp.classList.add("fuera"); setTimeout(()=>sp.remove(),600); },Math.max(0,900-performance.now())); }
 }
 function avisoEjemplos(v){
@@ -685,6 +736,7 @@ function abrirOverlay(titulo, cuerpo, acciones=[]){
     el("main",{},cuerpo));
   o.hidden=false; o.scrollTop=0; document.body.style.overflow="hidden";
   try{ agregarMicrofonos(o); }catch(e){}
+  try{ tablasATarjetas(o); }catch(e){}
 }
 /* ---- Dictado por voz (reconocimiento de voz del navegador; en Chrome usa los servidores de Google) ---- */
 const MESES_VOZ=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
@@ -2561,7 +2613,7 @@ function abrirAsistente(pre){
       el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } chatBorrar(); chatPintar(); toast("Charla borrada"); }},"🗑 Borrar la charla"))),
     msgs,caso(),form);
   if(!chatHistory.length){ const nd=resumenDiaNodos().filter(Boolean); chatHistory.push({id:uid(),r:"a",t:"",nodos:nd,loc:true}); }
-  abrirOverlay("Gerónimo · asistente del vacunatorio",c); chatPintar();
+  abrirSheet("🪶 Gerónimo · asistente del vacunatorio",c); chatPintar();
   if(pre) enviar(pre); else setTimeout(()=>{ q.focus(); },100);
 }
 
@@ -2642,7 +2694,7 @@ const RESULTADOS=[["vacunado","Se vacunó","#1f7a3a"],["nadie","No había nadie"
 const resInfo=k=>RESULTADOS.find(r=>r[0]===k)||RESULTADOS.find(r=>r[0]==="otro");
 const TIPOS_VIS=[["vacunacion","Visita domiciliaria / vacunación","#7CB342","VISITA DOMICILIARIA"],["dengue_pos","Dengue positivo","#A52714","DENGUE POSITIVOS"],["dengue","Caso sospechoso de dengue","#FFD600","CASO SOSPECHOSOS"],["foco","Foco de Aedes aegypti","#0288D1","FOCO DE AEDES AEGYPTI"],["notificado","Caso notificado (otra enfermedad)","#E65100","CASO NOTIFICADO"],["riesgo","Familia en riesgo social","#7a3fb5","RIESGO SOCIAL"]];
 const tipoInfo=k=>TIPOS_VIS.find(t=>t[0]===k)||TIPOS_VIS[0];
-let filtroTipo="todos";
+let filtroTipo="todos"; let FILTRO_VIS_Q="", FILTRO_VIS_T=null;
 let MAPA=null, CAPA=null, filtroVis="30";
 function mapaDisponible(){ return !!(window.L && navigator.onLine!==undefined); }
 function vVisitas(v){
@@ -2650,7 +2702,9 @@ function vVisitas(v){
   v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Visitas"),el("button",{class:"btn",onclick:()=>nuevaVisita(null)},"+ Nueva visita")));
   v.append(el("div",{class:"toolbar"},el("label",{class:"btn ghost sm"},"⬆ Subir visitas (Excel)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.kml,.kmz,application/vnd.google-earth.kml+xml",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) leerArchivo(f); }})),botonImportarMapa(),el("button",{class:"btn ghost sm",onclick:()=>exportarMapa(S.visitas.filter(x=>!x.ejemplo))},"🗺 Bajar mapas para Google My Maps")));
   v.append(barraRapida({visita:{adjuntar:f=>{ const x=nuevaVisita(null); setTimeout(()=>x&&x.adjuntar(f),50); }}}));
-  const lista=S.visitas.filter(x=>(filtroVis==="todas"||(hoy-parseISO(x.fecha))/86400000<=+filtroVis)&&(filtroTipo==="todos"||(x.tipo||"vacunacion")===filtroTipo)).sort((a,b)=>(b.fecha+b.hora)<(a.fecha+a.hora)?-1:1);
+  v.append(el("input",{id:"vis-q",type:"search",placeholder:"Buscar por dirección, persona, detalle o resultado",value:FILTRO_VIS_Q,"aria-label":"Buscar visitas",oninput:e=>{ FILTRO_VIS_Q=e.target.value; clearTimeout(FILTRO_VIS_T); FILTRO_VIS_T=setTimeout(()=>{ render(); const x=$("#vis-q"); if(x){ x.focus(); x.setSelectionRange(x.value.length,x.value.length); } },250); }}));
+  const qv=norm(FILTRO_VIS_Q);
+  const lista=S.visitas.filter(x=>(!qv||norm([x.direccion,x.personas,x.detalle,x.obs,x.dni,(resInfo(x.resultado)||[])[1],tipoInfo(x.tipo)[1]].join(" ")).includes(qv))&&(filtroVis==="todas"||(hoy-parseISO(x.fecha))/86400000<=+filtroVis)&&(filtroTipo==="todos"||(x.tipo||"vacunacion")===filtroTipo)).sort((a,b)=>(b.fecha+b.hora)<(a.fecha+a.hora)?-1:1);
   const porRes={}; lista.forEach(x=>porRes[x.resultado]=(porRes[x.resultado]||0)+1);
   v.append(el("select",{id:"f-vis","aria-label":"Período",onchange:e=>{filtroVis=e.target.value;render();}},[["7","Últimos 7 días"],["30","Últimos 30 días"],["365","Último año"],["todas","Todas"]].map(([k,t])=>el("option",{value:k,selected:filtroVis===k},t))));
   v.append(el("select",{id:"f-tipo","aria-label":"Tipo de visita",onchange:e=>{filtroTipo=e.target.value;render();}},[["todos","Todos los tipos (un mapa por tipo: elegí uno)"],...TIPOS_VIS.map(t=>[t[0],t[1]])].map(([k,t])=>el("option",{value:k,selected:filtroTipo===k},t))));
@@ -3208,6 +3262,39 @@ function consultaAnonima(p){
 }
 
 
+
+/* ===================== REDISEÑO: vistas "Más", estado de red, alertas de Gerónimo, bottom sheet, tablas como tarjetas ===================== */
+function alternarTema(){ if(!VAULT.dk) return; const o=["auto","light","dark"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%3]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro"})[S.ajustes.tema]); }
+function irADatos(titulo){ setTab("datos"); setTimeout(()=>{ const h=[...document.querySelectorAll("#view h3")].find(x=>x.textContent===titulo); if(h) h.scrollIntoView({block:"start"}); },60); }
+function vMas(v){
+  v.append(el("h2",{},"Más"));
+  const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
+  v.append(el("div",{class:"list"},
+    it("🏫","Escuelas","Campaña escolar, alumnos, docentes y planillas",()=>setTab("escuelas")),
+    it("📅","Esquema","Calendario de vacunas por edad",()=>setTab("calendario")),
+    it("🧮","Calculadora de esquema","Qué está atrasado según lo que ya recibió",calculadoraEsquema),
+    it("💾","Respaldos","Copia cifrada, restaurar y unir copias",()=>irADatos("Copia de seguridad")),
+    it("🔐","Seguridad","PIN, huella, invitados y clave de recuperación",()=>irADatos("Seguridad y usuarios")),
+    it("📚","Normativas y circulares","Manual 2025 y circulares 2026",()=>abrirNormas()),
+    it("📖","Guía de vacunas","Fichas de cada vacuna",()=>abrirGuia()),
+    it("◐","Modo claro / oscuro","Cambia el aspecto de la app",alternarTema),
+    it("🔒","Bloquear ahora","Vuelve a pedir el PIN o la huella",()=>bloquear())));
+  v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
+}
+function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
+addEventListener("online",actualizarRed); addEventListener("offline",actualizarRed);
+function actualizarFab(){ const b=$("#fab-badge"); if(!b) return; let n=0; try{ if(VAULT.dk){ const a=alertasStock(); n+=(a.vencidos?1:0)+(a.porvencer?1:0)+(a.poco?1:0); n+=tareasHark().filter(x=>!x.hecho).length; if(paraPasar().length) n++; } }catch(e){} b.hidden=!n; b.textContent=n>9?"9+":String(n); }
+function cerrarSheet(){ const sh=$("#sheet"); if(sh) sh.remove(); }
+function abrirSheet(titulo,cuerpo){ cerrarSheet();
+  const panel=el("div",{class:"sheet-panel",role:"dialog","aria-modal":"true","aria-label":titulo});
+  const bar=el("div",{class:"sheet-bar"},el("b",{style:"flex:1;min-width:0"},titulo),el("button",{class:"btn ghost sm",type:"button","aria-label":"Cerrar",onclick:cerrarSheet},"✕"));
+  const body=el("div",{class:"sheet-body"},cuerpo);
+  panel.append(el("div",{class:"sheet-grab"}),bar,body);
+  const sh=el("div",{id:"sheet",class:"sheet"},panel); sh.addEventListener("click",e=>{ if(e.target===sh) cerrarSheet(); });
+  let y0=null; bar.addEventListener("touchstart",e=>{ y0=e.touches[0].clientY; },{passive:true}); bar.addEventListener("touchmove",e=>{ if(y0!=null&&e.touches[0].clientY-y0>90){ y0=null; cerrarSheet(); } },{passive:true});
+  document.body.append(sh); try{ agregarMicrofonos(sh); }catch(e){} return body; }
+document.addEventListener("keydown",e=>{ if(e.key==="Escape"&&$("#sheet")&&$("#overlay").hidden) cerrarSheet(); });
+function tablasATarjetas(root){ (root||document).querySelectorAll("table").forEach(t=>{ if(t.dataset.tc) return; t.dataset.tc="1"; const ths=[...(t.querySelector("tr")||{children:[]}).children].filter(x=>x.tagName==="TH").map(x=>x.textContent.trim()); if(!ths.length) return; t.classList.add("t-card"); t.querySelectorAll("tr").forEach(tr=>{ [...tr.children].forEach((c,i)=>{ if(c.tagName==="TD"&&ths[i]) c.setAttribute("data-l",ths[i]); }); }); }); }
 /* ===================== SEGURIDAD: PIN con sal, bloqueo por intentos, cierre por inactividad, invitado de solo agregar ===================== */
 const LKEY="vtc_bloqueo";
 const lkGet=()=>{ try{ return JSON.parse(localStorage.getItem(LKEY))||{n:0,hasta:0}; }catch(e){ return {n:0,hasta:0}; } };
@@ -3326,7 +3413,7 @@ function nodoClaveRec(rec,continuar){ const chk=el("input",{type:"checkbox",id:"
     el("label",{class:"check"},chk,"Ya la guardé en un lugar seguro"),go); }
 function bloquear(){ return Promise.resolve(bovedaFlush()).then(()=>{ const h=VAULT.env&&VAULT.env.h&&VAULT.env.h[ROL==="admin"?"admin":"guest"]; if(VAULT.dk&&h&&!h.prf) bloquearSuave(); else location.reload(); }); }
 function bloquearSuave(){ cerrarOverlayQuieto(); $("#view").replaceChildren(); window.__invBase=null; lkSuave(); }
-function cerrarOverlayQuieto(){ const o=$("#overlay"); o.hidden=true; o.replaceChildren(); document.body.style.overflow=""; document.querySelectorAll(".hoja-fondo").forEach(x=>x.remove()); }
+function cerrarOverlayQuieto(){ cerrarSheet(); const o=$("#overlay"); o.hidden=true; o.replaceChildren(); document.body.style.overflow=""; document.querySelectorAll(".hoja-fondo").forEach(x=>x.remove()); }
 function lkSuave(){ const env=VAULT.env; const hay=env.h&&Object.keys(env.h).length;
   lkTeclado({titulo:"Ingresá tu PIN",aceptar:async pin=>{ const e=esperaSeg(); if(e>0) return "Esperá."; for(const [n,rol] of [["admin","admin"],["guest","invitado"]]){ const w=env.w[n]; if(w&&await desenvolver(pin,w)){ okPin(); ROL=rol; return entrarApp(false); } } falloPin(); return "PIN incorrecto"; },
     extra:[hay?el("button",{class:"btn ghost",type:"button",id:"lk-huella",onclick:async()=>{ try{ const r=await huellaPedir(env.h); if(r){ okPin(); ROL=r.nombre==="admin"?"admin":"invitado"; entrarApp(false); } }catch(e){ toast("No se pudo usar la huella. Usá el PIN."); } }},"👆 Usar huella"):null]}); }
@@ -3459,6 +3546,7 @@ function faltaAlumno(p){ if(p.esquema==="completo") return false; if(p.esquema==
 function vEscuelas(v){
   const docs=S.pacientes.filter(p=>p.docente&&p.escuela!==undefined);
   v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Escuelas")));
+  v.append(el("input",{id:"esc-f-q",type:"search",value:ESC.q,placeholder:"Buscar alumno o docente: apellido, nombre o DNI","aria-label":"Buscar en escuelas",oninput:e=>{ESC.q=e.target.value;clearTimeout(ESC._t);ESC._t=setTimeout(()=>{render();const x=$("#esc-f-q");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}},300);}}));
   v.append(barraRapida({escuela:ESC.escuela}));
   v.append(el("div",{class:"toolbar"},
     el("button",{class:"btn",onclick:()=>formAlumno(null,ESC.escuela)},"+ Alumno"),
@@ -3493,7 +3581,7 @@ function vEscuelas(v){
     el("label",{},"Escuela",el("select",{id:"esc-f-esc",onchange:e=>{ESC.escuela=e.target.value;render();}},el("option",{value:""},"Todas"),escs.map(x=>el("option",{value:x,selected:ESC.escuela===x},x)))),
     ESC.vista==="alumnos"? el("label",{},"Año de nacimiento",el("select",{id:"esc-f-coh",onchange:e=>{ESC.cohorte=e.target.value;render();}},el("option",{value:""},"Todos"),anios.map(y=>el("option",{value:y,selected:ESC.cohorte===String(y)},y+(y===A-5?" (ingreso escolar "+A+")":y===A-11?" (11 años en "+A+")":""))))):null,
     el("label",{},"Estado",el("select",{id:"esc-f-est",onchange:e=>{ESC.estado=e.target.value;render();}},[["","Todos"],["faltan","Les falta vacunar"],["completos","Al día"]].map(([k,t])=>el("option",{value:k,selected:ESC.estado===k},t)))),
-    el("label",{},"Buscar",el("input",{id:"esc-f-q",value:ESC.q,placeholder:"Apellido, nombre o DNI",oninput:e=>{ESC.q=e.target.value;clearTimeout(ESC._t);ESC._t=setTimeout(()=>{render();const x=$("#esc-f-q");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}},300);}}))));
+));
   const q=norm(ESC.q);
   const falta=p=>ESC.vista==="docentes"?(p.esquema==="incompleto"||(!p.esquema&&resumen(p).faltan>0)):faltaAlumno(p);
   const lista=base.filter(p=>(!ESC.escuela||p.escuela===ESC.escuela)&&(!ESC.cohorte||String(anioNac(p))===ESC.cohorte)&&(!ESC.estado||(ESC.estado==="faltan"?falta(p):!falta(p)))&&(!q||norm(nombreCompleto(p)+" "+(p.dni||"")).includes(q)));
@@ -4036,7 +4124,7 @@ function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.
 async function iniciar(){
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
-  $("#btn-tema").onclick=()=>{ if(!VAULT.dk) return; const o=["auto","light","dark"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%3]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro"})[S.ajustes.tema]); };
+  $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
   document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
   const est=bovedaEstado();
   if(est==="v2"){ lkEntrar(); }
