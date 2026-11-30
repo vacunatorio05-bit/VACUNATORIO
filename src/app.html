@@ -102,7 +102,8 @@ input:focus-visible,select:focus-visible,textarea:focus-visible,button:focus-vis
 table{border-collapse:collapse;width:100%;font-size:.9rem}
 th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 .lock{position:fixed;inset:0;z-index:30;background:var(--accent);color:var(--accent-ink);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px}
-body.bloqueado>*:not(#lock):not(#toast){display:none!important}
+body.bloqueado>*:not(#lock):not(#toast):not(.hoja-fondo){display:none!important}
+body.bloqueado>.hoja-fondo{z-index:90}
 .lock{overflow:auto}
 .lk-box{display:flex;flex-direction:column;align-items:center;gap:14px;max-width:340px;width:100%;text-align:center}
 .lk-ico{font-size:2.2rem}
@@ -3397,7 +3398,7 @@ function lkPantalla(...nodos){ clearInterval(LK_TM); LK_KEY=null; const lk=$("#l
 function lkTeclado(o){ let pin=""; const dots=el("div",{class:"lk-dots"}); const msg=el("p",{class:"small",id:"lock-msg",role:"alert"}); const min=o.min||4, max=o.max||8; const ok=el("button",{class:"btn lk-ok",id:"lock-ok",type:"button",disabled:true},o.boton||"Entrar");
   const pintar=()=>{ dots.replaceChildren(...Array.from({length:Math.max(pin.length,min)},(_,i)=>el("i",{class:i<pin.length?"on":""}))); ok.disabled=pin.length<min||esperaSeg()>0; };
   const add=d=>{ if(pin.length<max&&esperaSeg()===0){ pin+=d; pintar(); } }, del=()=>{ pin=pin.slice(0,-1); pintar(); };
-  const enviar=async()=>{ if(ok.disabled) return; ok.disabled=true; const p=pin; const r=await o.aceptar(p); if(r!==undefined){ pin=""; msg.textContent=r||""; pintar(); } };
+  const enviar=async()=>{ if(ok.disabled) return; ok.disabled=true; const p=pin; let r; try{ r=await o.aceptar(p); }catch(e){ r="Algo falló ("+((e&&e.message)||e)+"). Tus datos no se tocaron: probá de nuevo."; } if(r!==undefined){ pin=""; msg.textContent=r||""; pintar(); } };
   const tecla=(t,f,cl)=>el("button",{class:"lk-k"+(cl?" "+cl:""),type:"button","aria-label":t==="⌫"?"Borrar":t,onclick:f},t);
   const pad=el("div",{class:"lk-pad"},...[1,2,3,4,5,6,7,8,9].map(n=>tecla(String(n),()=>add(String(n)))),el("span"),tecla("0",()=>add("0")),tecla("⌫",del,"del"));
   ok.onclick=enviar; pintar();
@@ -3425,7 +3426,11 @@ function lkRecuperar(){ const env=bovedaEnv(); const inp=el("input",{id:"rec-in"
   const ir=async()=>{ if(esperaSeg()>0){ msg.textContent="Esperá un momento."; return; } const raw=await desenvolver(normRec(inp.value),env.w.rec); if(!raw){ falloPin(); msg.textContent="Esa clave no abre los datos."; return; } okPin(); await bovedaCargar(env,raw); ROL="admin";
     lkCrearPin("Elegí un PIN nuevo",async pin=>{ VAULT.env.w.admin=await envolver(pin,VAULT.raw); S.pinHash=await hashPin(pin); delete VAULT.env.h.admin; await bovedaPersistir(); save(); await bovedaFlush(); await entrarApp(false,"Entraste con la clave de recuperación: PIN nuevo guardado. Revisá la huella y el PIN de invitados en Registro."); }); };
   lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},"Recuperar con la clave"),el("p",{class:"small",style:"margin:0"},"Escribí la clave de recuperación de 25 letras y números que guardaste. Después elegís un PIN nuevo."),inp,msg,el("button",{class:"btn",id:"rec-ir",type:"button",onclick:ir},"Recuperar"),el("button",{class:"btn ghost sm",type:"button",onclick:lkEntrar},"Volver")); }
-async function migrarYEntrar(pin,habia){ try{ if(habia){ try{ const txt=await armarCopia(); await guardarArchivo("Copia_antes_de_cifrar_"+iso(hoy)+".json",txt); }catch(e){} }
+// Paso previo a cifrar: copia de seguridad con un botón (hace falta un toque para poder compartir/descargar)
+function pantallaCopia(pin){ const go=async(conCopia)=>{ if(conCopia){ try{ const txt=await armarCopia(); await guardarArchivo("Copia_antes_de_cifrar_"+iso(hoy)+".json",txt); }catch(e){} } await migrarYEntrar(pin,true,true); };
+  lkPantalla(el("h2",{style:"font-family:var(--f-display);margin:0"},"Antes de proteger los datos"),el("p",{class:"small",style:"margin:0"},"Vamos a cifrar todo con tu PIN. Por las dudas, guardá primero una copia de seguridad (queda en tu celular o en Drive). Es un solo toque."),
+    el("button",{class:"btn lk-ok",id:"copia-ir",type:"button",onclick:e=>{ e.target.disabled=true; go(true); }},"💾 Guardar copia y seguir"),el("button",{class:"btn ghost sm",id:"copia-no",type:"button",onclick:()=>go(false)},"Seguir sin copia")); }
+async function migrarYEntrar(pin,habia,copiaHecha){ try{
     const invAntes=!!(S.ajustes&&S.ajustes.pinInvitado); const rec=await bovedaCrear(pin); await adjuntosACifrar(); ROL="admin";
     lkPantalla(nodoClaveRec(rec,()=>entrarApp(!habia,invAntes?"Cifrado listo. El PIN de invitados hay que volver a ponerlo en Registro.":"Datos cifrados y protegidos.")));
   }catch(e){ lkPantalla(el("h2",{},"No se pudo proteger"),el("p",{class:"small"},"Algo falló al cifrar: "+((e&&e.message)||e)+". Tus datos siguen como estaban."),el("button",{class:"btn",type:"button",onclick:()=>location.reload()},"Reintentar")); } }
@@ -4130,8 +4135,8 @@ async function iniciar(){
   if(est==="v2"){ lkEntrar(); }
   else if(est==="v1"){ let v1=null; try{ v1=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
     if(v1&&typeof v1==="object"){ Object.assign(S,v1); const viejo=S.pinHash;
-      if(viejo){ lkTeclado({titulo:"Ingresá tu PIN",sub:"Primero vamos a proteger tus datos con cifrado. Se baja una copia de seguridad antes.",aceptar:async pin=>{ if(esperaSeg()>0) return "Esperá."; if(!(await pinOk(pin,viejo))){ falloPin(); return "PIN incorrecto"; } okPin(); await migrarYEntrar(pin,true); }}); }
-      else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,true)); }
+      if(viejo){ lkTeclado({titulo:"Ingresá tu PIN",sub:"Primero vamos a proteger tus datos con cifrado. Se baja una copia de seguridad antes.",aceptar:async pin=>{ if(esperaSeg()>0) return "Esperá."; if(!(await pinOk(pin,viejo))){ falloPin(); return "PIN incorrecto"; } okPin(); pantallaCopia(pin); }}); }
+      else lkCrearPin("Creá tu PIN de administrador",pin=>pantallaCopia(pin)); }
     else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,false)); }
   else lkCrearPin("Creá tu PIN de administrador",pin=>migrarYEntrar(pin,false));
 }
