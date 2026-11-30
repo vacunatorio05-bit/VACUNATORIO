@@ -2286,7 +2286,7 @@ function herramientasHark(q,n){
   // Turnos / agenda
   if(/\b(turnos?|agendar|agenda|citas?|sacar turno|reservar)\b/.test(n)){
     const vol=(S.visitas||[]).filter(x=>x.resultado==="volver"&&!x.ejemplo);
-    return [el("p",{},el("b",{},"Turnos: ")+"la app todavía no tiene agenda de turnos. Hoy podés anotar un domicilio para «volver otro día» al registrar una visita."),vol.length?el("p",{},"Tenés "+vol.length+" domicilios para volver."):null,btn("Registrar una visita",()=>nuevaVisita(null)),vol.length?btn("Ver visitas",()=>{ cerrarOverlay(); setTab("visitas"); }):null,cita("Si querés una agenda de turnos dentro de la app, pedíselo a Nelson/al equipo técnico.")].filter(Boolean); }
+    return [el("p",{},el("b",{},"Turnos: "),"la app todavía no tiene agenda de turnos. Hoy podés anotar un domicilio para «volver otro día» al registrar una visita."),vol.length?el("p",{},"Tenés "+vol.length+" domicilios para volver."):null,btn("Registrar una visita",()=>nuevaVisita(null)),vol.length?btn("Ver visitas",()=>{ cerrarOverlay(); setTab("visitas"); }):null,cita("Si querés una agenda de turnos dentro de la app, pedíselo a Nelson/al equipo técnico.")].filter(Boolean); }
   // Visitas / domicilios para volver
   if(/\b(domicilios?|volver|visitas? (de )?hoy|visitas pendientes)\b/.test(n)){
     const vol=(S.visitas||[]).filter(x=>x.resultado==="volver"&&!x.ejemplo), hoyV=(S.visitas||[]).filter(x=>x.fecha===iso(hoy)&&!x.ejemplo).length;
@@ -2303,6 +2303,78 @@ function herramientasHark(q,n){
       btn("Pendientes SISA / Acuario",abrirParaPasar),cita("Datos de este celular. Los nombres se ven solo acá: no se envían a ninguna IA.")].filter(Boolean); }
   return null; }
 function abrirMiHark(){ abrirAsistente(); const t=document.querySelector("#overlay h2,#overlay .ov-title,#overlay header b"); }
+/* ===== Mi Hark: memoria, resumen proactivo, pendientes y stock por lenguaje natural (todo local; a Gemini solo van conteos anónimos) ===== */
+const HARK_KEY="vacunatorio_hark_v1";
+function harkConfig(){ try{ return JSON.parse(localStorage.getItem(HARK_KEY)||"{}"); }catch(e){ return {}; } }
+function harkGuardar(c){ try{ localStorage.setItem(HARK_KEY,JSON.stringify(c)); return true; }catch(e){ return false; } }
+const harkMin=()=>{ const m=parseInt(harkConfig().stockMin,10); return m>0?m:10; };
+const tareasHark=()=>{ S.ajustes.tareas=S.ajustes.tareas||[]; return S.ajustes.tareas; };
+function stockPorVacuna(){ const m={}; (S.lotes||[]).forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
+// Datos de gestión SIN personas, para que la IA los lea al responder
+function harkContexto(){ const H=harkConfig(); let t=""; if((H.reglas||"").trim()) t+="\nReglas fijas del equipo (respetalas siempre): "+H.reglas.trim().slice(0,900); if((H.tono||"").trim()) t+="\nTono de respuesta pedido: "+H.tono.trim().slice(0,120);
+  const sp=stockPorVacuna(); const ks=Object.keys(sp); if(ks.length) t+="\nStock actual del vacunatorio (dosis por vacuna): "+ks.map(k=>k+" "+sp[k].t).join("; ")+". Stock mínimo de alerta: "+harkMin()+".";
+  const ab=tareasHark().filter(x=>!x.hecho).length; if(ab) t+="\nPendientes de gestión abiertos: "+ab+"."; return t; }
+function resumenDiaNodos(){
+  const min=harkMin(); const sp=stockPorVacuna(); const items=[]; const urg=[];
+  Object.keys(sp).forEach(k=>{ const v=sp[k]; if(v.venc) urg.push("⛔ "+k+": "+v.venc+" dosis en lotes VENCIDOS (no usar)"); if(v.porv) items.push("⏳ "+k+": "+v.porv+" dosis vencen en 30 días"); if(v.t<min) items.push("📉 "+k+": quedan "+v.t+" dosis (mínimo "+min+")"); });
+  const vol=(S.visitas||[]).filter(x=>x.resultado==="volver"&&!x.ejemplo).length; const pasar=paraPasar().length; const ab=tareasHark().filter(x=>!x.hecho);
+  const base=S.pacientes.filter(p=>!p.ejemplo&&p.nac); let atr=0; base.forEach(p=>{ try{ if(resumen(p).atrasada.length) atr++; }catch(e){} });
+  if(pasar) items.push("🔄 "+pasar+" aplicaciones sin cargar en SISA/Acuario");
+  if(vol) items.push("📍 "+vol+" domicilios para volver");
+  if(atr) items.push("🟥 "+atr+" pacientes con vacunas atrasadas");
+  if(ab.length) items.push("📝 "+ab.length+" pendientes tuyos sin tachar");
+  CAMPANIAS.forEach(c=>{ const [est,act]=estadoCampania(c); if(act&&c.hasta) items.push("📣 Campaña «"+c.t+"»: "+est); });
+  const dias=S.ultimaCopia?Math.floor((hoy-parseISO(S.ultimaCopia))/86400000):null; if(base.length&&(dias==null||dias>=7)) items.push("💾 "+(dias==null?"Todavía no hiciste copia de seguridad":"Última copia de seguridad hace "+dias+" días"));
+  const todo=[...urg,...items]; const fh=hoy.toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"});
+  return [el("p",{},el("b",{},"Buen día. Estado del "+fh+":")),todo.length?el("ul",{},todo.slice(0,10).map(x=>el("li",{},x))):el("p",{},"✅ Todo en orden: sin alertas de stock ni pendientes urgentes."),todo.length>10?el("p",{class:"small muted"},"y "+(todo.length-10)+" avisos más."):null,el("p",{class:"small muted"},"Calculado en este celular; no se envió nada a internet.")].filter(Boolean); }
+function faltaStockNodos(){ const min=harkMin(); const sp=stockPorVacuna(); const sin=VACUNAS.filter(v=>!sp[v]), bajo=Object.keys(sp).filter(k=>sp[k].t<min).sort();
+  return [el("p",{},el("b",{},"Qué falta en stock (mínimo "+min+" dosis):")),bajo.length?el("ul",{},bajo.map(k=>el("li",{},k+": "+sp[k].t+" dosis"))):el("p",{},"Ninguna vacuna cargada está bajo el mínimo."),sin.length?el("p",{class:"small muted"},"Sin lotes cargados: "+sin.join(", ")+"."):null,el("button",{class:"btn ghost sm",type:"button",onclick:abrirStock},"Abrir Stock")].filter(Boolean); }
+function tareasNodos(){ const T=tareasHark(); const ab=T.filter(x=>!x.hecho), hc=T.filter(x=>x.hecho).slice(-3);
+  const fila=(x,i)=>el("li",{style:"margin:6px 0"},el("span",{style:x.hecho?"text-decoration:line-through;color:var(--muted)":""},(i+1)+". "+x.t),esAdmin()?el("span",{style:"margin-left:8px"},!x.hecho?el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ x.hecho=iso(hoy); save(); toast("Tachado"); abrirAsistente("pendientes de hoy"); }},"✓ Tachar"):null,el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ S.ajustes.tareas=T.filter(y=>y!==x); save(); abrirAsistente("pendientes de hoy"); }},"🗑")):null);
+  return [el("p",{},el("b",{},"Tus pendientes:")),ab.length?el("ul",{style:"list-style:none;padding:0"},ab.map(fila)):el("p",{},"No tenés pendientes anotados."),hc.length?el("p",{class:"small muted"},"Tachados hace poco: "+hc.map(x=>x.t).join(" · ")):null,el("p",{class:"small muted"},"Para anotar uno escribí: «agregar pendiente: llamar al depósito». Para tachar: «tachar pendiente 1».")].filter(Boolean); }
+function confirmarHark(texto,aplicar,hecho){ const c=el("div",{class:"card",style:"display:flex;flex-direction:column;gap:8px"},el("p",{},texto),el("div",{class:"toolbar"},
+  el("button",{class:"btn",type:"button",onclick:()=>{ aplicar(); c.replaceChildren(el("p",{},"✓ "+hecho)); }},"Confirmar"),el("button",{class:"btn ghost",type:"button",onclick:()=>c.replaceChildren(el("p",{class:"muted"},"Cancelado, no cambié nada."))},"Cancelar"))); return c; }
+function comandosHark(q,n){
+  if(/^(?:el )?resumen del dia$|^estado del dia$|^como estamos hoy$/.test(n)) return resumenDiaNodos();
+  if(/(?:que )?falta(?:n)? en stock|stock bajo|poco stock|que vacunas faltan/.test(n)) return faltaStockNodos();
+  // ---- pendientes
+  const mAdd=/^\s*(?:agreg\w+|anot\w+|sum\w+|nuevo|crea\w*)\s+(?:(?:un|una|el|la)\s+)?(?:pendiente|tarea|recordatorio)\s*[:\-]?\s*(.+)$/i.exec(q)||/^\s*(?:record\w+|anot\w+)\s*(?:me)?\s*[:\-]?\s+(.{3,})$/i.exec(q);
+  if(mAdd){ if(!soloAdmin("anotar pendientes")) return [el("p",{},"Solo el administrador puede anotar pendientes.")]; const t=mAdd[1].trim().slice(0,160);
+    return [confirmarHark("¿Anoto este pendiente? «"+t+"»",()=>{ tareasHark().push({id:uid(),t,fecha:iso(hoy)}); save(); },"Pendiente anotado.")]; }
+  const mTa=/^\s*(?:tach\w+|complet\w+|marc\w+|hech\w+)\s+(?:como\s+hech\w+\s+)?(?:(?:el|la)\s+)?(?:pendiente|tarea)?\s*(?:n[°º.]?\s*)?(.+)$/i.exec(q);
+  const mDel=/^\s*(?:borr\w+|elimin\w+|quit\w+)\s+(?:(?:el|la)\s+)?(?:pendiente|tarea)\s*(?:n[°º.]?\s*)?(.+)$/i.exec(q);
+  if((mTa&&/pendiente|tarea|tach/i.test(q))||mDel){ if(!soloAdmin("tachar pendientes")) return [el("p",{},"Solo el administrador puede tachar o borrar pendientes.")]; const m=mTa&&!mDel?mTa:mDel; const ab=tareasHark().filter(x=>!x.hecho); const k=m[1].trim(); let hit=[];
+    if(/^\d+$/.test(k)){ const x=ab[+k-1]; if(x) hit=[x]; } else hit=ab.filter(x=>norm(x.t).includes(norm(k)));
+    if(hit.length!==1) return [el("p",{},hit.length?"Hay varios que coinciden: decime el número.":"No encontré ese pendiente."),...tareasNodos()];
+    const x=hit[0]; return [confirmarHark((mDel?"¿Borro":"¿Tacho")+" el pendiente «"+x.t+"»?",()=>{ if(mDel) S.ajustes.tareas=tareasHark().filter(y=>y!==x); else x.hecho=iso(hoy); save(); },mDel?"Pendiente borrado.":"Pendiente tachado.")]; }
+  if(/^\s*(?:ver\s+|mis\s+|lista(?:r)?\s+)?(?:mis\s+)?(?:pendientes|tareas)\s*(?:de hoy)?\s*$/.test(n)||/^pendientes de hoy$/.test(n)) return [...tareasNodos(),...(herramientasHark("resumen de hoy","resumen de hoy")||[])];
+  // ---- stock
+  const num=(q.match(/\b(\d{1,5})\b/)||[])[1];
+  const verbo=/^\s*(?:agreg\w+|sum\w+|ingres\w+|entraron|recib\w+|llegaron|dar? de baja|da de baja|descart\w+|baja\b|rest\w+|saca\w*|rompi\w*|perdi\w*)/.exec(norm(q));
+  const ajus=/\b(?:dej\w+|ajust\w+|pon\w+)\b.*\bstock\b.*\ben\s+(\d{1,5})/.exec(n);
+  if((verbo&&num&&/dosis|frasco|vacuna|lote|stock/.test(n))||ajus){
+    if(!soloAdmin("cambiar el stock")) return [el("p",{},"Solo el administrador puede cambiar el stock.")];
+    const vac=vacDeTextoStock(n).vac; const mL=/lote\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9\-\/]{2,})/i.exec(q); let lote=mL?mL[1].toUpperCase():"";
+    const tipo=ajus?"ajustar":/baja|descart|rest|saca|rompi|perdi/.test(verbo?verbo[0]:"")?"baja":"ingreso"; const cant=parseInt(ajus?ajus[1]:num,10);
+    if(!vac) return [el("p",{},"¿De qué vacuna? Por ejemplo: «sumar "+cant+" dosis de triple viral lote TV1234».")];
+    const ls=(S.lotes||[]).filter(l=>l.vacuna===vac);
+    if(!lote){ const act=ls.filter(l=>estadoLote(l).st>0); if(act.length===1) lote=act[0].lote; else if(ls.length===1) lote=ls[0].lote; else return [el("p",{},"¿De qué lote? "+(ls.length?"Tenés: "+ls.map(l=>l.lote+" ("+Math.max(0,estadoLote(l).st)+")").join(", ")+".":"No hay lotes de "+vac+" cargados."))]; }
+    const ex=ls.find(l=>l.lote===lote);
+    if(!ex){ if(tipo!=="ingreso") return [el("p",{},"No encontré el lote "+lote+" de "+vac+".")]; return [el("p",{},"El lote "+lote+" de "+vac+" es nuevo y necesito su vencimiento: completalo acá."),el("button",{class:"btn",type:"button",onclick:()=>formLote(null)},"+ Ingreso de lote")]; }
+    const st=stockLote(ex).stock; const motivo=MOTIVOS_BAJA.find(m=>{ const k=norm(m).split(" ")[0]; return n.includes(k.slice(0,6)); })||"Otro";
+    let delta=tipo==="ajustar"?cant-st:tipo==="baja"?-cant:cant; if(delta===0) return [el("p",{},"El stock ya es de "+st+" dosis: no hay nada que cambiar.")];
+    if(st+delta<0) return [el("p",{},"No puedo: el lote "+lote+" tiene "+st+" dosis y pedís sacar "+(-delta)+".")];
+    const frase=delta>0?"Sumar "+delta+" dosis":"Dar de baja "+(-delta)+" dosis"+(tipo!=="ajustar"?" (motivo: "+motivo+")":"");
+    return [confirmarHark("¿"+frase+" al lote "+lote+" de "+vac+"? El stock pasaría de "+st+" a "+(st+delta)+".",()=>{ ex.movs.push(delta>0?{tipo:"ingreso",cant:delta,fecha:iso(hoy),motivo:tipo==="ajustar"?"Ajuste desde Mi Hark":""}:{tipo:"baja",cant:-delta,fecha:iso(hoy),motivo:tipo==="ajustar"?"Otro":motivo}); save(); },"Stock actualizado: "+vac+" lote "+lote+" ahora "+(st+delta)+" dosis.")]; }
+  return null; }
+function abrirReglasHark(){
+  const H=harkConfig(); const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const reg=el("textarea",{rows:5,placeholder:"Ej.: El vacunatorio atiende de lunes a viernes de 8 a 14. Las vacunas de campaña se aplican los miércoles.",style:"width:100%;box-sizing:border-box"},H.reglas||"");
+  const min=el("input",{type:"number",min:1,inputmode:"numeric",value:H.stockMin||10}); const tono=el("input",{placeholder:"Ej.: corto y directo, con voseo",value:H.tono||"",style:"width:100%;box-sizing:border-box"});
+  c.append(el("div",{class:"note bad"},"🔒 Estas reglas se guardan solo en este celular y la IA (Gemini) las lee antes de responder. NO escribas nombres, DNI ni datos de pacientes: la app lo bloquea si lo detecta."),
+    el("label",{},"Reglas fijas (horarios, normas del centro…)",reg),el("label",{},"Stock mínimo de alerta (dosis por vacuna)",min),el("label",{},"Tono de las respuestas",tono),
+    el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{ const m1=datosPersonales(reg.value+" "+tono.value); if(m1){ toast("No se guardó: "+m1); return; } if(!harkGuardar({reglas:reg.value.trim(),stockMin:parseInt(min.value,10)||10,tono:tono.value.trim()})){ toast("No se pudo guardar en este celular"); return; } toast("Reglas guardadas"); abrirAsistente(); }},"Guardar"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"Volver")));
+  abrirOverlay("Reglas / Memoria de Mi Hark",c); }
 function responder(q){
   const n=norm(q); if(!n) return [el("p",{class:"muted"},"Escribí una pregunta o tocá una de las de abajo.")];
   // 1) Paciente cargado (DNI o apellido)
@@ -2311,7 +2383,7 @@ function responder(q){
   if(!pac&&/(paciente|falta|le toca|ficha|alumno|de )/.test(n)){ const ws=n.split(" ").filter(w=>w.length>=4&&!["vacunas","vacuna","falta","faltan","paciente","tiene","toca","alumno","ficha","cuales","quien","sobre","para"].includes(w));
     const ap=p=>norm(p.apellido||"").split(" "); pac=S.pacientes.find(p=>!p.ejemplo&&ws.some(w=>ap(p).includes(w)))||S.pacientes.find(p=>ws.some(w=>ap(p).includes(w))); }
   if(pac) return respuestaPaciente(pac);
-  { const hk=herramientasHark(q,n); if(hk) return hk; }
+  { const cm=comandosHark(q,n); if(cm) return cm; const hk=herramientasHark(q,n); if(hk) return hk; }
   const vs=vacunasEnTexto(q); const A=edadEnTexto(q);
   { const fn=fechaDeVoz((q.match(/\b\d{1,2}[\/\-.]\d{1,2}[\/\-.]\d{2,4}\b/)||[""])[0].replace(/[.]/g,"/")); if(fn&&fn<=iso(hoy)&&/(nacio|nacid|nac\b|fecha)/.test(n)||(fn&&fn<=iso(hoy)&&/(falta|toca|corresponde|atras)/.test(n))){
       const fake={id:"_",nac:fn,apellido:"Consulta",nombre:"",aplicadas:{},historial:[],grupos:[],riesgos:[],embarazada:/embaraz/.test(n)};
@@ -2401,11 +2473,13 @@ function abrirAsistente(pre){
   const hacer=()=>{ const nodos=responder(q.value).filter(Boolean); res.replaceChildren(...nodos); const sin=nodos.some(n=>n.classList&&n.classList.contains("sin-resp")), libre=nodos.some(n=>n.classList&&n.classList.contains("busq-libre")); if(q.value.trim()&&(sin||libre)) iaEnBot(q.value.trim(),res,sin); };
   const form=el("form",{class:"toolbar",style:"flex-wrap:nowrap"},q,el("button",{class:"btn",type:"submit"},"Preguntar"));
   form.addEventListener("submit",e=>{ e.preventDefault(); hacer(); q.blur(); });
+  const rap=(t,txt)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:()=>{ q.value=txt; hacer(); }},t);
   c.append(el("p",{class:"small muted",style:"margin:0"},"Soy Mi Hark, el asistente del vacunatorio. Respondo con el manual 2025, el calendario y los datos de este celular (stock, pendientes, visitas, campañas), sin internet. Si no sé algo, se lo paso a la IA (Gemini) sin datos de personas. Toda indicación médica la confirma un profesional de la salud."),form,
+    el("div",{class:"toolbar"},rap("📋 Resumen del día","resumen del día"),rap("📉 Qué falta en stock","qué falta en stock"),rap("📝 Pendientes de hoy","pendientes de hoy"),el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:abrirReglasHark},"⚙ Reglas / Memoria")),
     el("div",{class:"chips"},PREG_FREC.map(t=>el("button",{class:"chip",type:"button",style:"cursor:pointer;border:0;background:var(--accent-soft);color:var(--accent);padding:6px 10px;white-space:normal;text-align:left",onclick:()=>{ q.value=t.includes("(escribí")?"¿Qué le falta a ":t; if(t.includes("(escribí")){ q.focus(); return; } hacer(); }},t))),
     res, el("button",{class:"btn ghost",type:"button",onclick:calculadoraEsquema},"🧮 Calculadora de esquema (qué está atrasado)"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirGemini},"✨ Consulta con IA (Gemini)"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirGuia()},"📖 Ver la Guía de vacunas completa"),
     (S.ajustes.sinRespuesta||[]).length?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ const t=S.ajustes.sinRespuesta.map(x=>x.f+" · "+x.q).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Copiado. Pegalo en el chat para que lo aprenda"); }catch(e){ guardarArchivo("preguntas_sin_respuesta.txt",t,"text/plain"); } }},"Copiar las "+S.ajustes.sinRespuesta.length+" preguntas que no supe responder"):null);
-  if(pre) hacer(); else res.replaceChildren(el("p",{class:"muted"},"Escribí una pregunta o tocá una de arriba."));
+  if(pre) hacer(); else res.replaceChildren(...resumenDiaNodos());
   abrirOverlay("Mi Hark · asistente del vacunatorio",c); setTimeout(()=>{ if(!pre) q.focus(); },100);
 }
 
@@ -2911,7 +2985,7 @@ function resumenCalendario(){ const v=new Map(); CAL.forEach(r=>{ (v.get(r.vac)|
 async function preguntarGemini(pregunta,op={}){
   const c=gemConfig(); if(!c.key) throw new Error("Falta la clave: pegala en Registro → Consulta con IA (Gemini).");
   if(navigator.onLine===false) throw new Error("No hay internet. Probá con el bot sin internet.");
-  const sistema="Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en este orden: 1) Manual de Vacunación de Salta 2025 (manda siempre); 2) Calendario Nacional y normativas 2026, solo donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada, y avisalo. Si dos fuentes chocan, gana la de número más bajo. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario();
+  const sistema="Sos un asistente de consultas de vacunación para el equipo de salud de un vacunatorio en Salta, Argentina. Respondé en español rioplatense, corto y claro, para un vacunador. Basate en este orden: 1) Manual de Vacunación de Salta 2025 (manda siempre); 2) Calendario Nacional y normativas 2026, solo donde actualizan o completan el 2025; 3) manuales 2013, 2011 y 2008 solo si lo anterior no dice nada, y avisalo. Si dos fuentes chocan, gana la de número más bajo. Si no estás seguro, o si el tema depende de una circular 2026, decilo y recomendá confirmar en el manual. No des diagnósticos ni indicaciones para un paciente puntual. Calendario de la app, para que lo uses de referencia:\n"+resumenCalendario()+harkContexto();
   const usaPens=m=>/flash|lite/i.test(m)&&!/pro/i.test(m);
   const extraerSSE=buf=>{ let t="",err=null; buf.split("\n").forEach(l=>{ if(!/^data:/.test(l)) return; try{ const j=JSON.parse(l.slice(5)); if(j.error) err=j; const ps=((((j.candidates||[])[0]||{}).content||{}).parts)||[]; t+=ps.map(x=>x.text||"").join(""); }catch(e){} }); return {t,err}; };
   // Respuesta en vivo (streaming): si no llega NADA en unos segundos se corta y se prueba otro modelo; si llega, se va mostrando el texto a medida que sale.
@@ -3778,7 +3852,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="6e62a8f40f";
+window.APP_VER="6a5cd9c049";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
