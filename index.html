@@ -7,7 +7,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -339,7 +338,7 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 </style>
 
 <header>
-  <span id="app-logo" class="app-logo"><img src="icon.svg" alt="" width="36" height="36"></span>
+  <span id="app-logo" class="app-logo"><img src="icon-192.png" alt="" width="36" height="36"></span>
   <div class="htxt"><h1>CS N° 41 · Tres Cerritos</h1><p id="sub">Vacunatorio</p></div>
   <span id="estado-red" class="net on" role="status" aria-live="polite" title="Con conexión"><i></i><b>Online</b></span>
   <button id="btn-lock" class="hbtn" type="button" aria-label="Bloquear la app ahora" title="Bloquear ahora">🔒</button>
@@ -4372,7 +4371,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="cdf2769869";
+window.APP_VER="6eb7ecc02f";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
