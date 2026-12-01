@@ -2934,7 +2934,7 @@ async function chatEnviar(q){
   const catP=catDePregunta(q)||CAT_CTX; const prompt="PREGUNTA ACTUAL DEL VACUNADOR (puede ser informal o tener errores de tipeo): "+q+"\n\n"+(catP?"El vacunador consulta desde la sección «"+catNombre(catP)+"»: priorizá los fragmentos de documentos de esa sección.\n\n":"")+(caso?caso.txt+"\n\n":"")+calendarioTexto()+"\n\n"+REGLAS_ATRASO+"\n\n"+(frag.length?"FRAGMENTOS DE LOS DOCUMENTOS (base de normativas del vacunatorio y Biblioteca; citá la fuente de lo que uses):\n"+frag.map((f,i)=>"["+(i+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")").join("\n"):"No hay fragmentos de los documentos para esta pregunta: usá solo el calendario y las reglas de arriba y decí claramente qué no podés confirmar.")+(casoAnonimo&&!caso?"\n\nCaso anónimo consultado antes en el celular (sin identidad): "+casoAnonimo:"");
   const extra="\n\nSos un asistente que RAZONA para un vacunador. Pensá paso a paso: 1) edad o grupo de la persona; 2) qué corresponde a esa edad según el calendario de arriba; 3) qué recibió (lo que dice la pregunta y el cálculo de la app); 4) qué falta o está atrasado; 5) cómo completar: dosis, intervalos mínimos, qué se puede dar el mismo día, sin reiniciar el esquema; 6) excepciones o precauciones de los fragmentos. FORMATO de la respuesta, en español simple y corto: empezá con «Conclusión:» (1 a 3 líneas con lo que hay que hacer), después «Detalle:» con una lista corta (vacuna, dosis, intervalo) y al final «Fuente:» con los documentos usados (ej.: Manual 2025, Circular N° 7/2026). Si falta un dato clave para decidir (por ejemplo qué vacunas ya recibió, la edad exacta, si está embarazada o inmunosuprimida), hacé UNA repregunta corta y mientras tanto decí lo que sí se puede afirmar. Basate solo en el calendario, las reglas y los fragmentos; si algo no está, escribí «No lo encuentro en los documentos cargados» y sugerí confirmarlo en el Manual 2025 o con el nivel superior. No inventes dosis, edades ni intervalos. Tené en cuenta la charla anterior. Nunca pidas ni uses nombres, DNI ni datos de personas.";
   const am=chatAgregar({r:"a",t:"",pend:true}); chatOcupado=true;
-  try{ const op={razonar:true,max:(caso?1500:900),sistema:undefined,extra,historial:sinHist,libre:[calendarioTexto(),REGLAS_ATRASO,caso?caso.txt:"",...frag.filter(f=>f.tipo!=="biblioteca").map((f,i)=>"["+(frag.indexOf(f)+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")")],progreso:tx=>{ am.t=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); chatActualizar(am); }};
+  try{ const op={razonar:true,web:false,max:(caso?1500:900),sistema:undefined,extra,historial:sinHist,libre:[calendarioTexto(),REGLAS_ATRASO,caso?caso.txt:"",...frag.filter(f=>f.tipo!=="biblioteca").map((f,i)=>"["+(frag.indexOf(f)+1)+"] "+f.titulo+": "+f.texto+" (Fuente: "+f.fuente+")")],progreso:tx=>{ am.t=tx.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• "); chatActualizar(am); }};
     op.revisar=[q,...sinHist.map(h=>h.t)]; const a=await preguntarIA(prompt,op); am.pend=false; am.t=a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• ").trim();
     const fuentes=[...new Set(frag.map(f=>f.fuente.replace(/, pág\. \d+/,"")))].slice(0,4);
     am.pie="⚙ Motor: Gemini «"+(op.usado||"?")+"» · 🧠 razonó con el calendario de la app"+(frag.length?" y "+frag.length+" fragmentos":"")+(op.aviso?" · "+op.aviso:"")+(fuentes.length?" · 📖 "+fuentes.join(" · "):"")+" · Lo médico lo confirma un profesional.";
@@ -3458,7 +3458,7 @@ async function listarModelosGemini(key){
 function gemConfig(){ let o={}; try{ o=JSON.parse(localStorage.getItem(GEM_KEY)||"{}"); }catch(e){}
   try{ if(S&&S.ajustes&&VAULT.dk){ const k=S.ajustes.gemKey; if(k){ if(o.key&&window.__gemSet!==k){ delete o.key; localStorage.setItem(GEM_KEY,JSON.stringify(o)); } o.key=k; } else if(o.key){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } } }catch(e){} return o; }
 // «Probar» (lo toca la persona): prueba el modelo principal y, solo si ese falla, el secundario (máximo 2 pedidos). Guarda cuál anda y descarta el que no.
-async function gemPruebaUno(m,key){ const t0=Date.now(); try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),12000); const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Respondé solo: OK"}]}],generationConfig:{maxOutputTokens:16}})}); clearTimeout(t); let j={}; try{ j=await r.json(); }catch(e){} gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?j.usageMetadata:null,gemMsg(j)); return {ok:r.ok,status:r.status,j}; }catch(e){ gemRegistrar(m,"red",Date.now()-t0,null,""); return {ok:false,status:"red",j:{}}; } }
+async function gemPruebaUno(m,key){ const t0=Date.now(); try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),12000); const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Respondé solo: OK"}]}],generationConfig:{maxOutputTokens:16}})}); clearTimeout(t); let j={}; try{ j=await r.json(); }catch(e){} gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?j.usageMetadata:null,gemMsg(j,r.status===429)); return {ok:r.ok,status:r.status,j}; }catch(e){ gemRegistrar(m,"red",Date.now()-t0,null,""); return {ok:false,status:"red",j:{}}; } }
 async function gemProbar(key){ const c0=gemConfig(); let l=c0.lista||[]; if(!gemListaVigente(c0)) l=await listarModelosGemini(key); const c=gemConfig(); const mm=gemElegirModelos(Object.assign({},c,{listaOk:[],descartados:[]}),l); const ok=[],malos=[]; let ult=null;
   for(const m of [mm.p,mm.s].filter(Boolean)){ const r=await gemPruebaUno(m,key); if(r.ok){ ok.push(m); break; } ult=r; if(r.status===401||r.status===403||r.status==="red") break; malos.push(m); }
   const n=gemConfig(); n.listaOk=ok; n.descartados=malos; gemGuardar(n);
@@ -3505,11 +3505,13 @@ function gemLimiteDia(){ const l=parseInt(gemConfig().limiteDia,10); return l>0?
 // Lee el error completo de Google: tipo de límite y cuánto esperar
 function gemClasif429(j){ const t=JSON.stringify(j||{}); let seg=0; const m=t.match(/"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"/)||t.match(/retry in (\d+(?:\.\d+)?)s/i); if(m) seg=Math.ceil(parseFloat(m[1]));
   let tipo="min"; if(/limit:\s*0/.test(t)) tipo="cuota0"; else if(/PerDay|per day|daily/i.test(t)) tipo="dia"; else if(/token/i.test(t)&&/PerMinute|per minute/i.test(t)) tipo="tokens"; else if(seg>120) tipo="dia"; else if(/PerMinute|per minute/i.test(t)||seg>0) tipo="min"; else tipo="desconocido";
-  return {tipo,seg,msg:gemMsg(j)}; }
-function gemMsg(j){ try{ return String((j&&j.error&&j.error.message)||"").replace(/\s+/g," ").replace(/AIza[\w-]{10,}/g,"[clave]").slice(0,300); }catch(e){ return ""; } }
+  return {tipo,seg,msg:gemMsg(j,true)}; }
+// Qué cuota falló según los detalles del error de Google (quotaId / quotaMetric / modelo), si los trae
+function gemCuotaTxt(j){ try{ const t=[]; const d=(j&&j.error&&j.error.details)||[]; d.forEach(x=>{ (x.violations||[]).forEach(v=>{ const q=[v.quotaId,v.quotaMetric&&String(v.quotaMetric).split("/").pop(),v.quotaDimensions&&v.quotaDimensions.model].filter(Boolean); if(q.length) t.push(q.join(" · ")); }); }); return t.length?"Cuota que falló: "+[...new Set(t)].join(" | ")+". ":""; }catch(e){ return ""; } }
+function gemMsg(j,conCuota){ try{ const m=String((j&&j.error&&j.error.message)||"").replace(/\s+/g," ").replace(/AIza[\w-]{10,}/g,"[clave]"); const c=conCuota?(gemCuotaTxt(j)||"Google no indicó qué cuota falló. "):""; return (c+m).slice(0,400); }catch(e){ return ""; } }
 function gemDetalle(p){ const h=p.hasta&&p.tipo!=="clave"?" Vuelve a probar solo a las "+gemHora(p.hasta)+" (en "+gemDuracion(p.hasta-Date.now())+").":"";
   return ({dia:"Se acabó el cupo gratis del día de tu clave."+h,cuota0:"Tu clave no tiene cupo gratis para este modelo (Google devolvió límite 0). Hace falta otra clave: aistudio.google.com → Create API key en un proyecto nuevo, y pegarla en Registro → Consulta con IA.",factura:"Google dice que hay un problema de facturación o de plan con esta clave."+h,min:"Google pidió esperar un momento por muchas consultas juntas."+h,desconocido:"Google dijo que se superó un límite, pero no aclaró si es por minuto o por día."+h,tokens:"Se alcanzó el límite de texto por minuto de Google."+h,sat:"Google está saturado en este momento."+h,clave:"Google rechazó la clave (error 401/403). Revisala en Registro → Consulta con IA.",red:"No pude conectar con Google."+h,tiempo:"Google no respondió a tiempo."+h,limite:"Llegaste al límite de consultas por día que tenés puesto en Registro → Consulta con IA. Mañana se renueva, o subilo ahí.",sin_modelo:"No encontré un modelo de Gemini disponible para tu clave. En Registro → Consulta con IA tocá «Actualizar modelos»."}[p.tipo])||"La IA no está disponible ahora."; }
-function gemLocal(tipo,hasta,extra,msg){ const p={tipo,hasta}; const e=new Error(LOCAL_TXT+"\nMotivo: "+gemDetalle(p)+(extra?" "+extra:"")+(msg?"\nGoogle respondió: «"+msg.slice(0,160)+"»":"")); e.local=true; e.tipo=tipo; return e; }
+function gemLocal(tipo,hasta,extra,msg){ const p={tipo,hasta}; const e=new Error(LOCAL_TXT+"\nMotivo: "+gemDetalle(p)+(extra?" "+extra:"")+(msg?"\nGoogle respondió: «"+msg.slice(0,300)+"»":"")); e.local=true; e.tipo=tipo; return e; }
 function gemEstado(){ const c=gemConfig(); if(!c.key) return {k:"local",t:"⚪ Funcionamiento local (falta la clave de Gemini)"}; if(navigator.onLine===false) return {k:"local",t:"⚪ Funcionamiento local (sin internet)"};
   const p=gemPausaActiva(); if(p){ if(p.tipo==="clave") return {k:"local",t:"⚪ Funcionamiento local (Google rechazó la clave)"}; if(["dia","cuota0","factura"].includes(p.tipo)) return {k:"sin",t:"🔴 IA sin cuota disponible"+(p.tipo==="dia"?" hasta las "+gemHora(p.hasta):"")}; return {k:"lim",t:"🟡 IA temporalmente limitada hasta las "+gemHora(p.hasta)}; }
   return {k:"ok",t:"🟢 IA disponible (sin límites conocidos)"}; }
@@ -3546,12 +3548,13 @@ async function preguntarGemini(pregunta,op={}){
   const dormir=ms=>new Promise(ok=>setTimeout(ok,window.GEM_TEST_MS?50:ms));
   const mods=await gemModelosConsulta(c); if(!mods.p) throw gemLocal("sin_modelo");
   let llamadas=0, r=null, jj=null, usado=mods.p; const probados=[];
-  const uno=async(m,sinPens)=>{ llamadas++; usado=m; const t0=Date.now(); r=await llamar(m,quiereWeb,!!sinPens); jj=null; if(!r.ok){ try{ jj=await r.json(); }catch(e){} } probados.push(m+":"+r.status); gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?r.usage:null,gemMsg(jj)); return r; };
+  let webUsada=quiereWeb; const uno=async(m,sinPens,web)=>{ llamadas++; usado=m; const t0=Date.now(); webUsada=web===undefined?quiereWeb:web; r=await llamar(m,webUsada,!!sinPens); jj=null; if(!r.ok){ try{ jj=await r.json(); }catch(e){} } probados.push(m+":"+r.status); gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?r.usage:null,gemMsg(jj,r.status===429)); return r; };
   const saturado=(st,j)=>st===503||st===500||st===502||st===504||/high demand|overloaded|UNAVAILABLE/i.test(JSON.stringify(j||{}));
   gemConsulta();
   await uno(mods.p,false);
   if(!r.ok&&r.status!=="cancelado"){
     if(r.status===400&&usaPens(mods.p)&&!/billing|FAILED_PRECONDITION|location is not supported/i.test(JSON.stringify(jj||{}))) await uno(mods.p,true);
+    else if(r.status===429&&quiereWeb&&llamadas<2){ await uno(mods.p,false,false); }
     else if(r.status===429){ const w=gemClasif429(jj); if((w.tipo==="min"||w.tipo==="tokens")&&w.seg>0&&w.seg<=20){ await dormir(w.seg*1000+500); await uno(mods.p,false); } }
     else if(saturado(r.status,jj)){ await dormir(2000); await uno(mods.s||mods.p,false); }
     else if(r.status===404&&mods.s){ const n=gemConfig(); n.listaT=0; gemGuardar(n); await uno(mods.s,false); } }
@@ -3565,7 +3568,8 @@ async function preguntarGemini(pregunta,op={}){
     else{ e=new Error(st===400?"Gemini rechazó la consulta (error 400). Probá con otra redacción.":st===404?"El modelo de Gemini ya no existe. En Registro → Consulta con IA tocá «Actualizar modelos».":"Gemini dio un error ("+st+"). Probá de nuevo en unos minutos."); }
     e.tecnico="pedidos: "+probados.join(", "); throw e; }
   const j=await r.json().catch(()=>({})); gemPausar(null);
-  op.aviso=quiereWeb?"con búsqueda web":""; op.usado=usado+(quiereWeb?" + web":""); op.pedidos=llamadas;
+  let apagoWeb=quiereWeb&&!webUsada; if(apagoWeb){ const n=gemConfig(); n.web=false; gemGuardar(n); }
+  op.aviso=apagoWeb?"Google no dejó usar la búsqueda en la web con tu clave: la apagué y respondí sin buscar.":webUsada?"con búsqueda web":""; op.usado=usado+(webUsada?" + web":""); op.pedidos=llamadas;
   const t=(((j.candidates||[])[0]||{}).content||{}).parts; const txt=(t||[]).map(x=>x.text||"").join("").trim(); if(!txt) throw new Error("Gemini no devolvió respuesta. Probá con otra pregunta.");
   return txt; }
 function abrirGemini(){
@@ -4860,7 +4864,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="ddeb1a9321";
+window.APP_VER="84b7a282be";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
