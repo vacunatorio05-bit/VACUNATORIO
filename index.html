@@ -974,6 +974,24 @@ function vPendientes(v){
 }
 
 /* ===================== PESTAÑA: PACIENTES ===================== */
+/* Respuesta rápida «¿se vacunó sí o no?» al buscar por nombre o DNI. Solo lee lo que hay cargado en el celular; no envía nada. */
+function respuestaVacunacion(l,f){
+  if(!l.length) return el("div",{class:"card"},el("b",{},"No encontré a «"+f+"» entre los pacientes cargados."),el("div",{class:"small muted"},"Puede que no esté cargado todavía, o que esté escrito distinto. Probá solo con el apellido o con el DNI sin puntos."));
+  if(l.length>5) return el("div",{class:"small muted",style:"margin:6px 0"},l.length+" coincidencias. Escribí más del nombre o el DNI para ver la respuesta «¿se vacunó?».");
+  return el("div",{style:"display:flex;flex-direction:column;gap:8px;margin:8px 0"},l.map(p=>{
+    const r=resumen(p), ap=p.aplicadas||{}; const ids=Object.keys(ap).filter(k=>ap[k]); const nombres=k=>{ const c=CAL.find(x=>x.id===k); return c?corto(c):k; };
+    const ult=ids.map(k=>({k,f:String(ap[k])})).sort((a,b)=>b.f.localeCompare(a.f))[0];
+    const si=ids.length>0;
+    return el("div",{class:"card"},
+      el("div",{style:"display:flex;gap:8px;align-items:center;flex-wrap:wrap"},el("b",{},nombreCompleto(p)),p.dni?el("span",{class:"small muted"},"DNI "+p.dni):null,el("span",{class:"chip "+(si?"ok":"bad")},si?"SÍ: "+ids.length+" dosis registradas":"NO: ninguna dosis registrada")),
+      ult?el("div",{class:"small"},"Última registrada: "+nombres(ult.k)+" · "+fmt(ult.f)):null,
+      r.atrasada.length?el("div",{class:"small"},el("b",{},"Atrasadas ("+r.atrasada.length+"): "),r.atrasada.slice(0,8).map(corto).join(", ")+(r.atrasada.length>8?"…":"")):null,
+      r.pendiente.length?el("div",{class:"small"},el("b",{},"Le tocan ahora ("+r.pendiente.length+"): "),r.pendiente.slice(0,8).map(corto).join(", ")+(r.pendiente.length>8?"…":"")):null,
+      !r.faltan&&si?el("div",{class:"small"},"✅ No tiene vacunas atrasadas ni pendientes."):null,
+      el("div",{class:"small muted"},"Según lo cargado en esta app (si figura sin dosis, puede estar en NomiVac y no acá)."),
+      el("button",{class:"btn ghost",type:"button",style:"min-height:44px",onclick:()=>abrirPaciente(p.id)},"Ver ficha completa"));
+  }));
+}
 function vPacientes(v){
   v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
@@ -982,8 +1000,9 @@ function vPacientes(v){
   const cont=el("div"); v.append(cont);
   function pintar(){
     const f=filtro.trim().toLowerCase();
-    const l=S.pacientes.filter(p=>!f||(p.apellido+" "+p.nombre+" "+p.dni).toLowerCase().includes(f)).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b)));
-    cont.replaceChildren(l.length? el("div",{class:"list"},l.slice(0,300).map(p=>filaPaciente(p,p.escuela?p.escuela+" "+p.curso:p.domicilio))) : el("p",{class:"muted"},"No hay pacientes que coincidan."));
+    const pal=norm(f).split(" ").filter(Boolean), fd=f.replace(/[.\s]/g,"");
+    const l=S.pacientes.filter(p=>!f||(()=>{ const t=norm((p.apellido||"")+" "+(p.nombre||"")+" "+(p.dni||"")); return pal.every(w=>t.includes(w))||(fd.length>=3&&/^\d+$/.test(fd)&&String(p.dni||"").replace(/\D/g,"").includes(fd)); })()).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b)));
+    cont.replaceChildren(...(f?[respuestaVacunacion(l,f)]:[]), l.length? el("div",{class:"list"},l.slice(0,300).map(p=>filaPaciente(p,p.escuela?p.escuela+" "+p.curso:p.domicilio))) : el("p",{class:"muted"},"No hay pacientes que coincidan."));
     if(l.length>300) cont.append(el("p",{class:"small muted"},"Mostrando 300 de "+l.length+". Usá el buscador."));
   }
   pintar();
@@ -4915,7 +4934,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="b8159559b8";
+window.APP_VER="ceab15ce65";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
