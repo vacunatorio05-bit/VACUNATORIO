@@ -1507,12 +1507,13 @@ function unirCopia(d){
     (l.movs||[]).forEach(m=>{ if(!ex.movs.some(x=>x.tipo===m.tipo&&x.cant===m.cant&&x.fecha===m.fecha&&(x.motivo||"")===(m.motivo||""))) ex.movs.push(Object.assign({},m)); });
     if(!ex.vence&&l.vence) ex.vence=l.vence; if(l.desde&&(!ex.desde||l.desde<ex.desde)) ex.desde=l.desde; });
   S.adjuntos=S.adjuntos||[]; (d.adjuntos||[]).forEach(a=>{ if(!S.adjuntos.some(x=>x.id===a.id)){ S.adjuntos.push(Object.assign({},a)); res.adjuntos=(res.adjuntos||0)+1; } });
+  S.organismos=S.organismos||[]; (d.organismos||[]).forEach(o=>{ if(!S.organismos.some(x=>x.id===o.id)) S.organismos.push(Object.assign({},o)); }); S.adjOrg=S.adjOrg||[]; (d.adjOrg||[]).forEach(a=>{ if(!S.adjOrg.some(x=>x.id===a.id)) S.adjOrg.push(Object.assign({},a)); });
   guardarArchivosDeCopia(d); if(d.logo&&!S.ajustes.logo){ S.ajustes.logo=d.logo; setTimeout(pintarLogo,0); }
   save(); return res;
 }
 async function guardarArchivosDeCopia(d){ const ar=d.archivos||{}; for(const [id,data] of Object.entries(ar)){ try{ if(!(await ADJ.get(id))) await ADJ.put(id,data); }catch(e){} } }
-async function armarCopia(){ const archivos={}; for(const a of (S.adjuntos||[])){ try{ const x=await ADJ.get(a.id); if(x) archivos[a.id]=x; }catch(e){} }
-  return JSON.stringify({version:3,fecha:iso(hoy),pacientes:S.pacientes,visitas:S.visitas||[],lotes:S.lotes||[],adjuntos:S.adjuntos||[],logo:S.ajustes.logo||null,archivos}); }
+async function armarCopia(){ const archivos={}; for(const a of [...(S.adjuntos||[]),...(S.adjOrg||[])]){ try{ const x=await ADJ.get(a.id); if(x) archivos[a.id]=x; }catch(e){} }
+  return JSON.stringify({version:3,fecha:iso(hoy),pacientes:S.pacientes,visitas:S.visitas||[],lotes:S.lotes||[],adjuntos:S.adjuntos||[],organismos:S.organismos||[],adjOrg:S.adjOrg||[],logo:S.ajustes.logo||null,archivos}); }
 
 
 /* ===================== FLUJO RÁPIDO: REGISTRAR APLICACIÓN ===================== */
@@ -3823,10 +3824,70 @@ function abrirBiblioteca(){
   pintar(); abrirOverlay("Biblioteca",c);
   bibRevisarNuevos().then(n=>{ if(n>=0&&document.querySelector("#overlay .bar h2")?.textContent==="Biblioteca") pintar(); });
 }
+/* ===================== ORGANISMOS (geriátricos, escuelas, hogares, otros) =====================
+   Datos solo en el celular (S.organismos, S.adjOrg + archivos en IndexedDB). No van al repo ni a Gemini. */
+const ORG_CATS=[["geriatrico","Geriátricos","🧓"],["escuela","Escuelas","🏫"],["hogar","Hogares y niños","🧒"],["otro","Otros","🏢"]];
+let ORG={cat:"geriatrico",q:""};
+MASICO.org='<defs><linearGradient id="og" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#cfe6ec"/></linearGradient></defs><rect x="10" y="22" width="44" height="32" rx="3" fill="url(#og)" stroke="#0F5C6E" stroke-width="2.5"/><path d="M6 24 32 8l26 16z" fill="#0F5C6E"/><rect x="26" y="38" width="12" height="16" rx="1.5" fill="#0F5C6E"/><rect x="15" y="28" width="8" height="7" fill="#7dd3e8" stroke="#0F5C6E" stroke-width="1.5"/><rect x="41" y="28" width="8" height="7" fill="#7dd3e8" stroke="#0F5C6E" stroke-width="1.5"/>';
+function orgClasificar(t){ t=norm(t||""); if(/tercera edad|geriatr|ancianos|adultos mayores/.test(t)) return "geriatrico"; if(/ninos|infantil|casita|hogar/.test(t)&&!/\bnivel\b|escuela|colegio/.test(t)) return "hogar"; if(/\bnivel\b|\besc\b|escuela|colegio|primari|secundari|inicial/.test(t)) return "escuela"; return "otro"; }
+const orgEsTel=c=>{ const t=String(c); return /^[\d\s\-().+ ]+$/.test(t)&&t.replace(/\D/g,"").length>=7; };
+function orgDeFilas(A){ const out=[];
+  for(const row of A){ const cs=row.map(c=>String(c==null?"":c).replace(/ /g," ").trim()).filter(Boolean); if(cs.length<3||!/^\d{1,3}$/.test(cs[0])) continue; const r=cs.slice(1);
+    const nombre=r[0].replace(/\s+/g," "); let rest=r.slice(1); const detalle=rest.shift()||"";
+    const notas=rest.filter(c=>/no funciona|nadie|autoridades nuevas|en venta|nuevas/i.test(c)); rest=rest.filter(c=>!notas.includes(c));
+    const tel=rest.find(orgEsTel)||""; rest=rest.filter(c=>c!==tel); const dir=rest.find(c=>/\d|s\/n/i.test(c))||""; rest=rest.filter(c=>c!==dir);
+    out.push({nombre,detalle,cat:orgClasificar(nombre+" "+detalle),resp:rest.join(" · "),dir,tel,nota:notas.join(" · "),estado:/no funciona/i.test(notas.join(" "))?"no funciona":"activo"}); }
+  return out; }
+async function orgImportarArchivo(file){
+  await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); const wb=XLSX.read(u8,{type:"array"}); let n=0,dup=0; S.organismos=S.organismos||[];
+  for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true});
+    for(const o of orgDeFilas(A)){ if(S.organismos.some(x=>norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle))){ dup++; continue; } S.organismos.push(Object.assign({id:uid()},o)); n++; } }
+  save(); return {n,dup}; }
+function orgAdjuntos(id){ return (S.adjOrg||[]).filter(a=>a.orgId===id); }
+async function orgAdjuntar(file,o){
+  if(file.size>20*1024*1024){ toast("El archivo es muy grande (más de 20 MB)"); return null; }
+  const esImg=/^image\//.test(file.type); let data=await leerComoDataURL(file); if(esImg) data=await achicarFoto(data);
+  const ext=((file.name||"").split(".").pop()||"").toLowerCase();
+  const a={id:uid(),orgId:o.id,nombre:file.name||("foto_"+iso(hoy)+".jpg"),tipo:esImg?"foto":(ext||"archivo"),fecha:iso(hoy),tam:Math.round(data.length*0.75)};
+  try{ await ADJ.put(a.id,data); }catch(e){ toast("No se pudo guardar el archivo en este celular"); return null; }
+  S.adjOrg=S.adjOrg||[]; S.adjOrg.push(a); save(); return a; }
+async function orgVerAdjunto(a){ let d=null; try{ d=await ADJ.get(a.id); }catch(e){} if(!d){ toast("El archivo no está en este celular"); return; }
+  if(a.tipo==="foto"){ abrirSheet(a.nombre,el("div",{},el("img",{src:d,alt:a.nombre,style:"width:100%;border-radius:12px;border:1px solid var(--line);background:#fff"}),el("div",{class:"toolbar",style:"margin-top:8px"},el("button",{class:"btn ghost",onclick:()=>guardarArchivo(a.nombre.replace(/\.(heic|png|webp)$/i,".jpg"),dataURLaBlob(d))},"Descargar")))); return; }
+  const bl=dataURLaBlob(d); if(a.tipo==="pdf"){ const w=window.open(URL.createObjectURL(bl),"_blank"); if(!w) guardarArchivo(a.nombre,bl); } else guardarArchivo(a.nombre,bl); }
+function abrirOrganismos(){
+  S.organismos=S.organismos||[]; const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const imp=el("input",{type:"file",accept:".xlsx,.xls,.csv",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const r=await orgImportarArchivo(f); toast(r.n?("Se cargaron "+r.n+" organismos"+(r.dup?" ("+r.dup+" ya estaban)":"")):(r.dup?"Ya estaban cargados":"No encontré organismos en esa planilla")); pintar(); }catch(err){ toast("No pude leer esa planilla"); } }});
+  const tabs=el("div",{class:"chips",role:"tablist"}); const q=el("input",{type:"search",placeholder:"Buscar organismo, responsable o dirección",value:ORG.q,oninput:e=>{ ORG.q=e.target.value; pintarLista(); }});
+  const lista=el("div");
+  function pintarTabs(){ tabs.replaceChildren(...ORG_CATS.map(([k,t,i])=>el("button",{type:"button",role:"tab",class:"chip"+(ORG.cat===k?" ok":""),style:"min-height:44px;border:1px solid var(--line);cursor:pointer","aria-selected":ORG.cat===k?"true":"false",onclick:()=>{ ORG.cat=k; pintar(); }},i+" "+t+" ("+S.organismos.filter(o=>o.cat===k).length+")"))); }
+  function pintarLista(){ const f=norm(ORG.q||""); const l=S.organismos.filter(o=>o.cat===ORG.cat&&(!f||norm([o.nombre,o.detalle,o.resp,o.dir].join(" ")).includes(f))).sort((a,b)=>a.nombre.localeCompare(b.nombre));
+    lista.replaceChildren(l.length?el("div",{class:"list"},l.map(o=>el("button",{class:"row",type:"button",onclick:()=>abrirOrganismo(o.id)},el("div",{class:"main"},el("div",{class:"name"},o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.nota||o.estado==="no funciona"?el("div",{class:"small"},"⚠ "+(o.nota||"No funciona")):null),el("span",{class:"small muted","aria-hidden":"true"},orgAdjuntos(o.id).length?"📎"+orgAdjuntos(o.id).length:"")))):el("p",{class:"muted"},S.organismos.length?"No hay organismos en esta categoría.":"Todavía no cargaste organismos. Tocá «Importar planilla» o «+ Nuevo organismo."+"»")); }
+  function pintar(){ pintarTabs(); pintarLista(); }
+  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
+    el("p",{class:"small muted"},"Los datos quedan solo en este celular: no se mandan a Gemini ni a internet."),tabs,q,lista); pintar();
+  abrirOverlay("Organismos",cuerpo); }
+function abrirOrganismo(id){
+  S.organismos=S.organismos||[]; let o=id?S.organismos.find(x=>x.id===id):null; const nuevo=!o; if(nuevo) o={id:uid(),nombre:"",detalle:"",cat:ORG.cat,resp:"",dir:"",tel:"",nota:"",estado:"activo"};
+  const inp=(k,et,extra)=>el("label",{class:"small"},et,el("input",Object.assign({type:"text",value:o[k]||"",oninput:e=>{ o[k]=e.target.value; }},extra||{})));
+  const sel=el("select",{onchange:e=>{ o.cat=e.target.value; }},ORG_CATS.map(([k,t])=>el("option",{value:k,selected:o.cat===k},t)));
+  const sEst=el("select",{onchange:e=>{ o.estado=e.target.value; }},["activo","no funciona","sin respuesta"].map(t=>el("option",{value:t,selected:o.estado===t},t)));
+  const adj=el("div"); const pintarAdj=()=>{ const l=orgAdjuntos(o.id); adj.replaceChildren(l.length?el("div",{class:"list"},l.map(a=>el("div",{class:"row"},el("button",{type:"button",class:"main",style:"text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;min-height:44px",onclick:()=>orgVerAdjunto(a)},el("div",{class:"name"},({foto:"📷",pdf:"📄",xlsx:"📊",xls:"📊",csv:"📊"}[a.tipo]||"📎")+" "+a.nombre),el("div",{class:"small muted"},"Cargado el "+fmt(a.fecha))),el("button",{type:"button",class:"btn ghost sm","aria-label":"Quitar archivo",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="¿Seguro?"; return; } try{ await ADJ.del(a.id); }catch(e){} S.adjOrg=(S.adjOrg||[]).filter(x=>x.id!==a.id); save(); pintarAdj(); }},"🗑")))):el("p",{class:"small muted"},"Sin archivos todavía.")); };
+  const subir=async e=>{ if(nuevo&&!S.organismos.includes(o)){ if(!o.nombre.trim()){ toast("Primero escribí el nombre del organismo"); e.target.value=""; return; } S.organismos.push(o); save(); } for(const f of e.target.files) await orgAdjuntar(f,o); e.target.value=""; pintarAdj(); toast("Archivo guardado en este celular"); };
+  const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:10px"},
+    inp("nombre","Nombre"),inp("detalle","Tipo / detalle"),el("label",{class:"small"},"Categoría",sel),inp("resp","A cargo"),inp("dir","Dirección"),inp("tel","Teléfono",{inputmode:"tel"}),inp("nota","Observaciones"),el("label",{class:"small"},"Estado",sEst),
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ if(!o.nombre.trim()){ toast("Escribí el nombre"); return; } if(!S.organismos.includes(o)) S.organismos.push(o); save(); toast("Guardado"); abrirOrganismos(); }},"Guardar"),
+      o.tel?el("a",{class:"btn ghost",href:"tel:"+o.tel.replace(/[^\d+]/g,"")},"📞 Llamar"):null,
+      o.dir?el("a",{class:"btn ghost",target:"_blank",rel:"noopener noreferrer",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.dir+", Salta, Argentina")},"🗺 Mapa ↗"):null),
+    el("h3",{},"Archivos de este organismo"),el("p",{class:"small muted"},"Excel, PDF, fotos o capturas (listas, autorizaciones, imágenes que te manden). Se guardan solo en este celular."),
+    el("div",{class:"toolbar"},el("label",{class:"btn ghost"},"📎 Elegir archivo",el("input",{type:"file",multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx",hidden:true,onchange:subir})),el("label",{class:"btn ghost"},"📷 Sacar foto",el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:subir}))),adj,
+    nuevo?null:el("button",{class:"btn danger",type:"button",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="Tocá de nuevo para borrar el organismo y sus archivos"; return; } for(const a of orgAdjuntos(o.id)){ try{ await ADJ.del(a.id); }catch(e){} } S.adjOrg=(S.adjOrg||[]).filter(x=>x.orgId!==o.id); S.organismos=S.organismos.filter(x=>x.id!==o.id); save(); toast("Organismo borrado"); abrirOrganismos(); }},"🗑 Borrar organismo"));
+  pintarAdj(); abrirOverlay(nuevo?"Nuevo organismo":o.nombre,cuerpo,[el("button",{class:"btn ghost sm",type:"button",onclick:abrirOrganismos},"Lista")]); }
+
 function vMas(v){
   v.append(el("h2",{},"Más"));
   const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
   v.append(el("div",{class:"pais mas"},
+    tileMas("org","Organismos",abrirOrganismos),
     tileMas("esc","Escuelas",()=>setTab("escuelas")),
     tileMas("cal","Esquema",()=>setTab("calendario")),
     tileMas("calc","Calculadora",calculadoraEsquema),
@@ -3877,7 +3938,7 @@ function soloAdmin(que){ if(esAdmin()) return true; toast("Solo el administrador
 // El invitado solo puede AGREGAR: pacientes nuevos, vacunas nuevas, visitas nuevas. Lo que ya estaba cargado al entrar no se puede borrar ni cambiar.
 const vKey=x=>{ const o=Object.assign({},x); delete o.pasadoAcu; return JSON.stringify(o); };
 const hKey=x=>{ const o=Object.assign({},x); delete o.pasado; delete o.pasadoAcu; return JSON.stringify(o); };
-function snapInvitado(){ const b={pa:new Map(),vi:new Map(),lotes:JSON.stringify(S.lotes||[]),aj:{},adj:new Set((S.adjuntos||[]).map(a=>a&&a.id)),pin:S.pinHash};
+function snapInvitado(){ const b={pa:new Map(),vi:new Map(),lotes:JSON.stringify(S.lotes||[]),org:JSON.stringify([S.organismos||[],(S.adjOrg||[]).map(a=>a.id)]),aj:{},adj:new Set((S.adjuntos||[]).map(a=>a&&a.id)),pin:S.pinHash};
   S.pacientes.forEach(p=>{ const r=JSON.parse(JSON.stringify(p)); const h=new Set((p.historial||[]).map(hKey)); delete r.historial; delete r.aplicadas; b.pa.set(p.id,{r,s:JSON.stringify(r),h}); });
   (S.visitas||[]).forEach(v=>b.vi.set(v.id,vKey(v)));
   CLAVES_AJ_ADMIN.forEach(k=>{ b.aj[k]=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); }); return b; }
@@ -3890,6 +3951,7 @@ function violacionInvitado(){ const b=window.__invBase; if(!b) return "";
     const hs=new Set((p.historial||[]).map(hKey)); for(const h of o.h) if(!hs.has(h)) return "quitar ni cambiar vacunas ya registradas"; }
   const vi=new Map((S.visitas||[]).map(v=>[v.id,vKey(v)])); for(const [id,j] of b.vi) if(vi.get(id)!==j) return "borrar ni modificar visitas ya cargadas";
   if(JSON.stringify(S.lotes||[])!==b.lotes) return "modificar el stock de vacunas";
+  if(JSON.stringify([S.organismos||[],(S.adjOrg||[]).map(a=>a.id)])!==b.org) return "modificar los organismos";
   for(const k of CLAVES_AJ_ADMIN){ const act=JSON.stringify(S.ajustes[k]===undefined?null:S.ajustes[k]); if(act!==b.aj[k]&&(k==="pinInvitado"||!cambioPermitido(JSON.parse(b.aj[k]),JSON.parse(act)))) return "cambiar los ajustes del centro"; }
   const ad=new Set((S.adjuntos||[]).map(a=>a&&a.id)); for(const id of b.adj) if(!ad.has(id)) return "borrar archivos adjuntos";
   return ""; }
