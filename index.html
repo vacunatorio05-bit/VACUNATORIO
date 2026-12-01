@@ -3454,8 +3454,9 @@ async function listarModelosGemini(key){
   const l=todos.filter(m=>(m.supportedGenerationMethods||[]).includes("generateContent")&&/gemini/i.test(m.name)&&!GEM_NO_CHAT.test(m.name)).map(m=>m.name.replace(/^models\//,""));
   if(!l.length) throw new Error("Google no devolvió modelos");
   const n=gemConfig(); n.lista=gemOrden([...new Set(l)]); n.listaT=Date.now(); gemGuardar(n); return n.lista; }
+// La clave se guarda en los datos cifrados por el PIN (S.ajustes.gemKey). La copia del localStorage NO se borra hasta una sesión posterior en la que la clave ya vuelve desde los datos cifrados (así no se pierde si la app se recarga antes de que termine de guardar).
 function gemConfig(){ let o={}; try{ o=JSON.parse(localStorage.getItem(GEM_KEY)||"{}"); }catch(e){}
-  try{ if(S&&S.ajustes&&VAULT.dk){ if(o.key){ if(!S.ajustes.gemKey){ S.ajustes.gemKey=o.key; save(true); } delete o.key; localStorage.setItem(GEM_KEY,JSON.stringify(o)); } if(S.ajustes.gemKey) o.key=S.ajustes.gemKey; } }catch(e){} return o; }
+  try{ if(S&&S.ajustes&&VAULT.dk){ const k=S.ajustes.gemKey; if(k){ if(o.key&&window.__gemSet!==k){ delete o.key; localStorage.setItem(GEM_KEY,JSON.stringify(o)); } o.key=k; } else if(o.key){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } } }catch(e){} return o; }
 // «Probar» (lo toca la persona): prueba el modelo principal y, solo si ese falla, el secundario (máximo 2 pedidos). Guarda cuál anda y descarta el que no.
 async function gemPruebaUno(m,key){ const t0=Date.now(); try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),12000); const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Respondé solo: OK"}]}],generationConfig:{maxOutputTokens:16}})}); clearTimeout(t); let j={}; try{ j=await r.json(); }catch(e){} gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?j.usageMetadata:null,gemMsg(j)); return {ok:r.ok,status:r.status,j}; }catch(e){ gemRegistrar(m,"red",Date.now()-t0,null,""); return {ok:false,status:"red",j:{}}; } }
 async function gemProbar(key){ const c0=gemConfig(); let l=c0.lista||[]; if(!gemListaVigente(c0)) l=await listarModelosGemini(key); const c=gemConfig(); const mm=gemElegirModelos(Object.assign({},c,{listaOk:[],descartados:[]}),l); const ok=[],malos=[]; let ult=null;
@@ -3463,7 +3464,7 @@ async function gemProbar(key){ const c0=gemConfig(); let l=c0.lista||[]; if(!gem
   const n=gemConfig(); n.listaOk=ok; n.descartados=malos; gemGuardar(n);
   if(ok.length) gemPausar(null); else if(ult){ if(ult.status===429){ const w=gemClasif429(ult.j); gemPausar({tipo:w.tipo,hasta:Date.now()+(["dia","cuota0"].includes(w.tipo)?Math.min((w.seg||6*3600)*1000,24*3600000):w.tipo==="desconocido"?600000:Math.min(Math.max(w.seg,15)*1000,600000)),msg:w.msg}); } else if(ult.status===401||ult.status===403) gemPausar({tipo:"clave",hasta:Date.now()+31536e6,msg:gemMsg(ult.j)}); }
   return ok; }
-function gemGuardar(c){ try{ const o=Object.assign({},c); try{ if(S&&S.ajustes&&VAULT.dk){ if(o.key&&S.ajustes.gemKey!==o.key){ S.ajustes.gemKey=o.key; save(true); } delete o.key; } }catch(e){} localStorage.setItem(GEM_KEY,JSON.stringify(o)); return true; }catch(e){ return false; } }
+function gemGuardar(c){ try{ const o=Object.assign({},c); try{ if(S&&S.ajustes&&VAULT.dk&&o.key){ if(S.ajustes.gemKey!==o.key){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } if(window.__gemSet!==o.key) delete o.key; } }catch(e){} localStorage.setItem(GEM_KEY,JSON.stringify(o)); return true; }catch(e){ return false; } }
 // Devuelve un motivo si el texto parece traer datos de personas; si no, "".
 const LIBRES_PRIV=new Set(["vacuna","vacunas","dosis","refuerzo","triple","viral","gripe","dengue","hepatitis","varicela","sarampion","rubeola","papera","polio","salk","sabin","quintuple","pentavalente","meningococo","neumococo","rotavirus","embarazada","embarazo","adulto","adulta","bebe","nino","nina","menor","mayor","calendario","atrasada","atrasado","esquema","intervalo","cuando","como","para","entre","tiene","puede","debe","anos","meses","semanas","dias","aplicar","aplica","aplicacion","contraindicacion","contraindicaciones","amarilla","fiebre","tetanos","difteria","tos","convulsa","pertussis","cadena","frio","paciente","persona","segunda","primera","tercera","ultima","unica","antigripal","indicada","indicado","oportuna"]);
 // ESCUDO: antes de salir hacia Gemini se revisa TODO lo que se manda. Si aparece un DNI, teléfono, nombre, apellido, domicilio o fecha de nacimiento de alguien cargado en la app, no sale nada.
@@ -4859,7 +4860,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="c7d63a1cf9";
+window.APP_VER="ddeb1a9321";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
