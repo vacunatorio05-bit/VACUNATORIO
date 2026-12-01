@@ -2901,7 +2901,7 @@ function burbuja(m){ const d=el("div",{class:"hk-m "+(m.r==="u"?"hk-u":"hk-a")+(
   if(m.pend){ d.append(el("div",{class:"hk-pens"},"Pensando",el("span",{class:"hk-pt"},"."),el("span",{class:"hk-pt"},"."),el("span",{class:"hk-pt"},".")),m.t?el("div",{class:"hk-txt"},m.t):null,el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ try{ if(GEM_AC){ GEM_AC.cancelado=true; GEM_AC.abort(); } }catch(e){} }},"Parar")); return d; }
   if(m.nodos) d.append(...m.nodos.filter(Boolean)); else d.append(el("div",{class:"hk-txt"},m.t));
   if(m.pie) d.append(el("div",{class:"small muted",style:"margin-top:6px"},m.pie));
-  if(m.contrastar&&m.r==="a"&&!m.pend){ const w=m.web; d.append(!w?el("button",{class:"btn ghost sm",type:"button",style:"margin-top:8px;min-height:44px",title:"Hace 1 consulta extra a Google",onclick:()=>contrastarWeb(m)},"🌐 Contrastar con la web (SAVE, Ministerio, OPS, CDC)"):w.pend?el("div",{class:"small muted",style:"margin-top:8px"},"🌐 Buscando en la web…"):w.err?el("div",{class:"note",style:"margin-top:8px;white-space:pre-wrap"},w.err):el("div",{class:"card",style:"margin-top:8px"},el("b",{},"🌐 Contraste con la web"),el("div",{class:"hk-txt",style:"white-space:pre-wrap;margin-top:4px"},w.t),w.fuentes&&w.fuentes.length?el("div",{class:"small",style:"margin-top:6px"},"Fuentes que encontró Google: ",...w.fuentes.slice(0,5).flatMap((f,i)=>[i?" · ":"",el("a",{href:f.uri,target:"_blank",rel:"noopener noreferrer"},f.title||"enlace")])):el("div",{class:"small muted",style:"margin-top:6px"},"Google no devolvió enlaces de fuentes: confirmá en el manual."),el("div",{class:"small muted",style:"margin-top:6px"},w.pie))); }
+  if(m.contrastar&&m.r==="a"&&!m.pend){ const w=m.web; d.append(!w?el("button",{class:"btn ghost sm",type:"button",style:"margin-top:8px;min-height:44px",title:"Hace 1 consulta extra a Google",onclick:()=>contrastarWeb(m)},"🌐 Contrastar con la web (SAVE, Ministerio, OPS, CDC)"):w.pend?el("div",{class:"small muted",style:"margin-top:8px"},"🌐 Buscando en la web…"):w.err?el("div",{class:"note",style:"margin-top:8px"},el("div",{style:"white-space:pre-wrap"},w.err),el("div",{class:"small",style:"margin-top:6px"},"Para contrastar a mano: ",...[["SAVE","https://save.org.ar/"],["Ministerio de Salud de la Nación","https://www.argentina.gob.ar/salud"],["Marco Vacunas","https://www.marco.care/"],["OPS","https://www.paho.org/es"]].flatMap(([t,u],i)=>[i?" · ":"",el("a",{href:u,target:"_blank",rel:"noopener noreferrer"},t+" ↗")]))):el("div",{class:"card",style:"margin-top:8px"},el("b",{},"🌐 Contraste con la web"),el("div",{class:"hk-txt",style:"white-space:pre-wrap;margin-top:4px"},w.t),w.fuentes&&w.fuentes.length?el("div",{class:"small",style:"margin-top:6px"},"Fuentes que encontró Google: ",...w.fuentes.slice(0,5).flatMap((f,i)=>[i?" · ":"",el("a",{href:f.uri,target:"_blank",rel:"noopener noreferrer"},f.title||"enlace")])):el("div",{class:"small muted",style:"margin-top:6px"},"Google no devolvió enlaces de fuentes: confirmá en el manual."),el("div",{class:"small muted",style:"margin-top:6px"},w.pie))); }
   if(m.loc&&m.r==="a") d.append(el("div",{class:"small muted",style:"margin-top:4px"},"🔒 Resuelto en este celular. No se manda a la IA ni queda guardado en el historial."));
   return d; }
 async function contrastarWeb(m){ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } const ctx=m.contrastar||{}; m.web={pend:true}; chatActualizar(m); chatOcupado=true;
@@ -3566,6 +3566,8 @@ async function preguntarGemini(pregunta,op={}){
   const dormir=ms=>new Promise(ok=>setTimeout(ok,window.GEM_TEST_MS?50:ms));
   const mods=await gemModelosConsulta(c); if(!mods.p) throw gemLocal("sin_modelo");
   let llamadas=0, r=null, jj=null, usado=mods.p; const probados=[];
+  // El paso de «contrastar con la web» usa un Flash completo (2.5 Flash si la lista lo trae): la búsqueda web gratis suele no andar con los Flash-Lite. No cambia el modelo del chat normal.
+  if(op.soloWeb){ const l=c.lista||[]; const pref=l.includes("gemini-2.5-flash")?"gemini-2.5-flash":(mods.s&&!/lite/i.test(mods.s)?mods.s:null); if(pref) mods.p=pref; }
   let webUsada=quiereWeb; const uno=async(m,sinPens,web)=>{ llamadas++; usado=m; const t0=Date.now(); webUsada=web===undefined?quiereWeb:web; r=await llamar(m,webUsada,!!sinPens); jj=null; if(!r.ok){ try{ jj=await r.json(); }catch(e){} } probados.push(m+":"+r.status); gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?r.usage:null,gemMsg(jj,r.status===429)); return r; };
   const saturado=(st,j)=>st===503||st===500||st===502||st===504||/high demand|overloaded|UNAVAILABLE/i.test(JSON.stringify(j||{}));
   gemConsulta();
@@ -3578,7 +3580,7 @@ async function preguntarGemini(pregunta,op={}){
     else if(saturado(r.status,jj)){ await dormir(2000); await uno(mods.s||mods.p,false); }
     else if(r.status===404&&mods.s){ const n=gemConfig(); n.listaT=0; gemGuardar(n); await uno(mods.s,false); } }
   if(r.status==="cancelado") throw new Error("Cancelaste la consulta.");
-  if(!r.ok&&op.soloWeb){ const st=r.status; const gm=gemMsg(jj,st===429); const e=new Error("La búsqueda en la web no está disponible ahora"+(st===429?" (Google dijo que se superó un cupo)":st==="tiempo"?" (Google tardó demasiado)":st==="red"?" (sin conexión)":" (error "+st+")")+". Te dejo la respuesta de arriba, basada en las normativas."+(gm?"\nGoogle respondió: «"+gm.slice(0,300)+"»":"")); e.web=true; e.tecnico="pedidos: "+probados.join(", "); throw e; }
+  if(!r.ok&&op.soloWeb){ const st=r.status; const gm=gemMsg(jj,st===429); const e=new Error("La búsqueda en la web no está disponible ahora"+(st===429?" con tu clave gratis (Google dijo que se superó un cupo de búsquedas: tu clave no tiene búsqueda web habilitada ahora)":st==="tiempo"?" (Google tardó demasiado)":st==="red"?" (sin conexión)":" (error "+st+")")+". Te dejo la respuesta de arriba, basada en las normativas."+(gm?"\nGoogle respondió: «"+gm.slice(0,300)+"»":"")); e.web=true; e.tecnico="pedidos: "+probados.join(", "); throw e; }
   if(!r.ok){ const st=r.status; let e;
     if(st===429){ const w=gemClasif429(jj); const dura=["dia","cuota0"].includes(w.tipo)?Math.min((w.seg||6*3600)*1000,24*3600000):w.tipo==="desconocido"?10*60000:Math.min(Math.max(w.seg,15)*1000,10*60000); const p={tipo:w.tipo,hasta:Date.now()+dura,msg:w.msg}; gemPausar(p); e=gemLocal(w.tipo,p.hasta,"",w.msg); }
     else if(saturado(st,jj)){ const p={tipo:"sat",hasta:Date.now()+120000,msg:gemMsg(jj)}; gemPausar(p); e=gemLocal("sat",p.hasta,"",gemMsg(jj)); }
@@ -4887,7 +4889,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="415ed3f3a2";
+window.APP_VER="9ee04611e9";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
