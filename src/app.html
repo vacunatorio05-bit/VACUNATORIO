@@ -302,6 +302,16 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 .mas-it .mas-ico{font-size:1.5rem;width:40px;height:40px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;flex:none}
 .hark-fab{right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));min-height:56px;padding:0 18px 0 14px;border-radius:999px;background:linear-gradient(135deg,#0F5C6E,#164E63);color:#fff;box-shadow:0 6px 18px rgba(15,92,110,.45);display:flex;align-items:center;gap:8px;font-weight:700}
 .hark-fab .fab-ico{font-size:1.5rem;line-height:1}
+.marco-fab{position:fixed;right:18px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:7;width:46px;height:46px;border-radius:50%;border:2px solid #0F5C6E;background:var(--card,#fff);color:#0F5C6E;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.28)}
+.marco-fab svg{width:26px;height:26px}
+.marco-fab:focus-visible{outline:3px solid #ffd54f}
+@media (prefers-color-scheme:dark){.marco-fab{background:#1b2a30;color:#7dd3e8;border-color:#7dd3e8}}
+:root[data-theme="dark"] .marco-fab{background:#1b2a30;color:#7dd3e8;border-color:#7dd3e8}
+:root[data-theme="light"] .marco-fab{background:#fff;color:#0F5C6E;border-color:#0F5C6E}
+.marco-aviso{position:fixed;right:14px;bottom:calc(204px + env(safe-area-inset-bottom,0px));z-index:8;max-width:min(280px,calc(100vw - 28px));background:var(--card,#fff);color:var(--text,#111);border:2px solid #0F5C6E;border-radius:14px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:.9rem}
+.marco-aviso a,.marco-aviso button{display:inline-flex;align-items:center;min-height:44px;margin:8px 8px 0 0;padding:0 14px;border-radius:10px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.marco-aviso a{background:#0F5C6E;color:#fff;border:0}
+.marco-aviso button{background:transparent;color:inherit;border:1px solid currentColor}
 .fab-badge{position:absolute;top:-4px;right:-2px;min-width:22px;height:22px;border-radius:11px;background:#DC2626;color:#fff;font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid var(--bg)}
 .sheet{position:fixed;inset:0;z-index:25;display:flex;align-items:flex-end;background:rgba(15,23,42,.45);animation:sfade .2s ease-out}
 .sheet-panel{width:100%;max-width:760px;margin:0 auto;height:84vh;height:84dvh;background:var(--bg);border-radius:22px 22px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(0,0,0,.25);animation:ssube .28s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -375,6 +385,8 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 </nav>
 
 <button id="hark-fab" class="hark-fab" type="button" aria-label="Abrir Gerónimo, el asistente del vacunatorio"><span class="fab-ico" aria-hidden="true">🪶</span><span class="fab-txt">Gerónimo</span><span id="fab-badge" class="fab-badge" hidden aria-label="Alertas activas"></span></button>
+<button id="marco-fab" class="marco-fab" type="button" aria-label="Marco Vacunas (SAVE), se abre afuera de la app" title="Marco Vacunas (SAVE)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5l6 6-2 2-6-6z"/><path d="M13 7l-8 8 .5 3.5L9 19l8-8"/><path d="M5 21h6"/><circle cx="18.5" cy="17.5" r="2.5"/></svg></button>
+<div id="marco-aviso" class="marco-aviso" role="dialog" aria-label="Aviso Marco" hidden><b>Marco Vacunas (SAVE)</b><br>Se abre en otra pestaña, afuera de la app. No se manda nada desde la app. <b>No escribas nombres, DNI ni datos de pacientes.</b><br><a href="https://www.marco.care/" target="_blank" rel="noopener noreferrer" id="marco-ir">Entendido, abrir Marco ↗</a><button type="button" id="marco-no">Cerrar</button></div>
 <div id="overlay" class="overlay" hidden></div>
 <div id="lock" class="lock" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -3265,6 +3277,14 @@ async function gemDiagnostico(){ const c=gemConfig(); const m=gemElegirModelos(c
   const pasos=[["Pedido chico","Decí OK"],["Pedido del tamaño del chat (≈"+Math.round((calendarioTexto().length+RESUMEN_MANUAL.length)/3.5)+" tokens)","Decí solo OK. Contexto de referencia:\n"+RESUMEN_MANUAL+"\n"+calendarioTexto()]];
   for(const [et,txt] of pasos){ const t0=Date.now(); try{ const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":streamGenerateContent?alt=sse",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":c.key},body:JSON.stringify({systemInstruction:{parts:[{text:"Respondé solo: OK"}]},contents:[{role:"user",parts:[{text:txt}]}],generationConfig:Object.assign({maxOutputTokens:16},gemUsaPens(m)?{thinkingConfig:{thinkingBudget:0}}:{})})}); const tx=await r.text(); let j={}; if(!r.ok){ try{ j=JSON.parse(tx); }catch(e){} } let um=null; if(r.ok){ const mm=tx.match(/"promptTokenCount"\s*:\s*(\d+)/); um=mm?+mm[1]:null; }
       gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok&&um!=null?{promptTokenCount:um}:null,gemMsg(j,r.status===429)); out.push((r.ok?"✅ ":"❌ ")+et+" · "+m+": "+(r.ok?"anda"+(um!=null?" ("+um+" tokens de entrada)":""):"error "+r.status+" · "+(gemMsg(j,true)||"sin detalle"))); }catch(e){ out.push("❌ "+et+": no hubo conexión"); break; } }
+  { /* Paso web: 1 pedido mínimo con google_search (formato REST oficial: tools:[{google_search:{}}]) sobre el modelo Flash que usa el botón «Contrastar con la web». Muestra el error completo. */
+    const l=(c.lista||[]).filter(x=>!GEM_NO_CHAT.test(x)&&/flash/i.test(x)&&!/lite/i.test(x)&&!/(^|-)pro(-|$)/i.test(x)); const o=gemOrden(l); const sp=o.filter(x=>!/preview|exp/i.test(x)); const mw=(sp.length?sp:o)[0]||m; const t0=Date.now();
+    try{ const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(mw)+":generateContent",{method:"POST",headers:{"Content-Type":"application/json","x-goog-api-key":c.key},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Buscá en la web y decime en una línea qué es el Calendario Nacional de Vacunación de Argentina."}]}],tools:[{google_search:{}}],generationConfig:{maxOutputTokens:64}})}); const j=await r.json().catch(()=>({}));
+      gemRegistrar(mw,r.ok?200:r.status,Date.now()-t0,null,gemMsg(j,r.status===429));
+      if(r.ok){ const gm=((j.candidates||[])[0]||{}).groundingMetadata; out.push("✅ Búsqueda web (google_search) · "+mw+": anda"+(gm?" (devolvió fuentes)":" (respondió, pero no usó fuentes esta vez)")); }
+      else{ const e=j.error||{}; const det=[]; (e.details||[]).forEach(d=>{ (d.violations||[]).forEach(v=>{ det.push([v.quotaMetric&&"quotaMetric="+v.quotaMetric,v.quotaId&&"quotaId="+v.quotaId,v.quotaDimensions&&"modelo="+(v.quotaDimensions.model||"")].filter(Boolean).join(" ")); }); if(d.retryDelay) det.push("retryDelay="+d.retryDelay); });
+        out.push("❌ Búsqueda web (google_search) · "+mw+": error "+r.status+" "+(e.status||"")+" · «"+String(e.message||"sin detalle").slice(0,400)+"»"+(det.length?" · "+det.join(" | "):"")+" · Formato enviado: tools:[{google_search:{}}] (el de la documentación). Esto no prueba que tu plan gratis NO la incluya: solo que Google dijo que se superó un cupo de búsqueda."); }
+    }catch(e){ out.push("❌ Búsqueda web: no hubo conexión"); } }
   return out; }
 async function gemProbar(key){ const c0=gemConfig(); let l=c0.lista||[]; if(!gemListaVigente(c0)) l=await listarModelosGemini(key); const c=gemConfig(); const mm=gemElegirModelos(Object.assign({},c,{listaOk:[],descartados:[]}),l); const ok=[],malos=[]; let ult=null;
   for(const m of [mm.p,mm.s].filter(Boolean)){ const r=await gemPruebaUno(m,key); if(r.ok){ ok.push(m); break; } ult=r; if(r.status===401||r.status===403||r.status==="red") break; malos.push(m); }
@@ -3373,7 +3393,7 @@ async function preguntarGemini(pregunta,op={}){
     else if(r.status===404&&mods.s){ const n=gemConfig(); n.listaT=0; gemGuardar(n); await uno(mods.s,false); } }
   if(r.status==="cancelado") throw new Error("Cancelaste la consulta.");
   if(op.soloWeb&&!r.ok&&r.status===404&&op.candWeb&&op.candWeb[1]&&llamadas<2){ const n=gemConfig(); n.descartados=[...new Set([...(n.descartados||[]),op.candWeb[0]])]; gemGuardar(n); await uno(op.candWeb[1],false); }
-  if(!r.ok&&op.soloWeb){ const st=r.status; const gm=gemMsg(jj,st===429); const e=new Error("La búsqueda en la web no está disponible ahora"+(st===429?" con tu clave gratis (Google dijo que se superó un cupo de búsquedas: tu clave no tiene búsqueda web habilitada ahora)":st==="tiempo"?" (Google tardó demasiado)":st==="red"?" (sin conexión)":" (error "+st+")")+". Te dejo la respuesta de arriba, basada en las normativas."+(gm?"\nGoogle respondió: «"+gm.slice(0,300)+"»":"")); e.web=true; e.tecnico="pedidos: "+probados.join(", "); throw e; }
+  if(!r.ok&&op.soloWeb){ const st=r.status; const gm=gemMsg(jj,st===429); const e=new Error("La búsqueda en la web no está disponible ahora"+(st===429?" con tu clave gratis (Google dijo que se superó un cupo de búsqueda; puede ser que tu plan gratis no lo incluya, pero no está confirmado. En Diagnóstico podés ver el detalle)":st==="tiempo"?" (Google tardó demasiado)":st==="red"?" (sin conexión)":" (error "+st+")")+". Te dejo la respuesta de arriba, basada en las normativas."+(gm?"\nGoogle respondió: «"+gm.slice(0,300)+"»":"")); e.web=true; e.tecnico="pedidos: "+probados.join(", "); throw e; }
   if(!r.ok){ const st=r.status; let e;
     if(st===429){ const w=gemClasif429(jj); const dura=["dia","cuota0"].includes(w.tipo)?Math.min((w.seg||6*3600)*1000,24*3600000):w.tipo==="desconocido"?10*60000:Math.min(Math.max(w.seg,15)*1000,10*60000); const p={tipo:w.tipo,hasta:Date.now()+dura,msg:w.msg}; gemPausar(p); e=gemLocal(w.tipo,p.hasta,"",w.msg); }
     else if(saturado(st,jj)){ const p={tipo:"sat",hasta:Date.now()+120000,msg:gemMsg(jj)}; gemPausar(p); e=gemLocal("sat",p.hasta,"",gemMsg(jj)); }
@@ -4665,6 +4685,11 @@ async function avisoDiario(){
 }
 function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t); const b=$("#btn-tema"); if(b){ b.textContent=t==="dark"?"☾":t==="light"?"☀":"◐"; b.title="Modo: "+({auto:"automático",light:"claro",dark:"oscuro"})[t]; } }
 async function iniciar(){
+  { const mf=document.getElementById("marco-fab"), ma=document.getElementById("marco-aviso"); if(mf&&ma){
+    const visto=()=>{ try{ return localStorage.getItem("vacunatorio_marco_aviso")==="1"; }catch(e){ return false; } };
+    mf.onclick=()=>{ if(visto()){ window.open(MARCO_URL,"_blank","noopener,noreferrer"); } else ma.hidden=!ma.hidden; };
+    document.getElementById("marco-ir").onclick=()=>{ try{ localStorage.setItem("vacunatorio_marco_aviso","1"); }catch(e){} ma.hidden=true; };
+    document.getElementById("marco-no").onclick=()=>{ ma.hidden=true; }; } }
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
