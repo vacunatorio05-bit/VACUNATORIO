@@ -2905,7 +2905,7 @@ function burbuja(m){ const d=el("div",{class:"hk-m "+(m.r==="u"?"hk-u":"hk-a")+(
   if(m.loc&&m.r==="a") d.append(el("div",{class:"small muted",style:"margin-top:4px"},"🔒 Resuelto en este celular. No se manda a la IA ni queda guardado en el historial."));
   return d; }
 async function contrastarWeb(m){ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } const ctx=m.contrastar||{}; m.web={pend:true}; chatActualizar(m); chatOcupado=true;
-  const op={razonar:true,web:true,soloWeb:true,max:1200,sistema:SIS_WEB,extra:"",revisar:[ctx.q,m.t]}; const pre="PREGUNTA DEL VACUNADOR: "+ctx.q+"\n\nRESPUESTA BASADA EN LAS NORMATIVAS Y CIRCULARES LOCALES (a contrastar):\n"+String(m.t||"").slice(0,1800)+"\n\nBuscá en la web y contrastá.";
+  const op={razonar:true,web:true,soloWeb:true,max:1200,sistema:SIS_WEB,extra:"",revisar:[ctx.q]}; /* el filtro de fechas/números se aplica a lo que escribió la persona; la respuesta de la IA lleva fechas de circulares (no son de pacientes), pero igual pasa por el escudo de nombres, DNI, domicilio y fechas de nacimiento cargados en la app */ const pre="PREGUNTA DEL VACUNADOR: "+ctx.q+"\n\nRESPUESTA BASADA EN LAS NORMATIVAS Y CIRCULARES LOCALES (a contrastar):\n"+String(m.t||"").slice(0,1800)+"\n\nBuscá en la web y contrastá.";
   try{ const a=await preguntarIA(pre,op); m.web={t:a.replace(/\*\*/g,"").replace(/^\s*\*\s/gm,"• ").trim(),fuentes:op.fuentes||[],pie:"⚙ Motor: Gemini «"+(op.usado||"?")+"» con búsqueda web · Puede equivocarse: lo médico lo confirma un profesional."}; }
   catch(e){ m.web={err:(e&&(e.web||/privacidad/.test(e.message))?e.message:"La búsqueda en la web no está disponible ahora"+(e&&e.local?" ("+String(e.message).split("Motivo:")[1].trim().split("\n")[0]+")":"")+". Te dejo la respuesta de arriba, basada en las normativas.")}; }
   chatOcupado=false; chatActualizar(m); gemEstadoPintar(); }
@@ -4890,7 +4890,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="f5e7e694e9";
+window.APP_VER="6baa78459a";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
