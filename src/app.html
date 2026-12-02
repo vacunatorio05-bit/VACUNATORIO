@@ -302,16 +302,6 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 .mas-it .mas-ico{font-size:1.5rem;width:40px;height:40px;border-radius:12px;background:var(--accent-soft);display:flex;align-items:center;justify-content:center;flex:none}
 .hark-fab{right:14px;bottom:calc(84px + env(safe-area-inset-bottom,0px));min-height:56px;padding:0 18px 0 14px;border-radius:999px;background:linear-gradient(135deg,#0F5C6E,#164E63);color:#fff;box-shadow:0 6px 18px rgba(15,92,110,.45);display:flex;align-items:center;gap:8px;font-weight:700}
 .hark-fab .fab-ico{font-size:1.5rem;line-height:1}
-.marco-fab{position:fixed;right:18px;bottom:calc(150px + env(safe-area-inset-bottom,0px));z-index:7;width:46px;height:46px;border-radius:50%;border:2px solid #0F5C6E;background:var(--card,#fff);color:#0F5C6E;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer;box-shadow:0 4px 12px rgba(0,0,0,.28)}
-.marco-fab svg{width:26px;height:26px}
-.marco-fab:focus-visible{outline:3px solid #ffd54f}
-@media (prefers-color-scheme:dark){.marco-fab{background:#1b2a30;color:#7dd3e8;border-color:#7dd3e8}}
-:root[data-theme="dark"] .marco-fab{background:#1b2a30;color:#7dd3e8;border-color:#7dd3e8}
-:root[data-theme="light"] .marco-fab{background:#fff;color:#0F5C6E;border-color:#0F5C6E}
-.marco-aviso{position:fixed;right:14px;bottom:calc(204px + env(safe-area-inset-bottom,0px));z-index:8;max-width:min(280px,calc(100vw - 28px));background:var(--card,#fff);color:var(--text,#111);border:2px solid #0F5C6E;border-radius:14px;padding:12px;box-shadow:0 6px 18px rgba(0,0,0,.35);font-size:.9rem}
-.marco-aviso a,.marco-aviso button{display:inline-flex;align-items:center;min-height:44px;margin:8px 8px 0 0;padding:0 14px;border-radius:10px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
-.marco-aviso a{background:#0F5C6E;color:#fff;border:0}
-.marco-aviso button{background:transparent;color:inherit;border:1px solid currentColor}
 .fab-badge{position:absolute;top:-4px;right:-2px;min-width:22px;height:22px;border-radius:11px;background:#DC2626;color:#fff;font-size:.75rem;font-weight:800;display:flex;align-items:center;justify-content:center;padding:0 5px;border:2px solid var(--bg)}
 .sheet{position:fixed;inset:0;z-index:25;display:flex;align-items:flex-end;background:rgba(15,23,42,.45);animation:sfade .2s ease-out}
 .sheet-panel{width:100%;max-width:760px;margin:0 auto;height:84vh;height:84dvh;background:var(--bg);border-radius:22px 22px 0 0;display:flex;flex-direction:column;box-shadow:0 -8px 30px rgba(0,0,0,.25);animation:ssube .28s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom,0px)}
@@ -385,8 +375,6 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 </nav>
 
 <button id="hark-fab" class="hark-fab" type="button" aria-label="Abrir Gerónimo, el asistente del vacunatorio"><span class="fab-ico" aria-hidden="true">🪶</span><span class="fab-txt">Gerónimo</span><span id="fab-badge" class="fab-badge" hidden aria-label="Alertas activas"></span></button>
-<button id="marco-fab" class="marco-fab" type="button" aria-label="Marco Vacunas (SAVE), se abre afuera de la app" title="Marco Vacunas (SAVE)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5l6 6-2 2-6-6z"/><path d="M13 7l-8 8 .5 3.5L9 19l8-8"/><path d="M5 21h6"/><circle cx="18.5" cy="17.5" r="2.5"/></svg></button>
-<div id="marco-aviso" class="marco-aviso" role="dialog" aria-label="Aviso Marco" hidden><b>Marco Vacunas (SAVE)</b><br>Se abre en otra pestaña, afuera de la app. No se manda nada desde la app. <b>No escribas nombres, DNI ni datos de pacientes.</b><br><a href="https://www.marco.care/" target="_blank" rel="noopener noreferrer" id="marco-ir">Entendido, abrir Marco ↗</a><button type="button" id="marco-no">Cerrar</button></div>
 <div id="overlay" class="overlay" hidden></div>
 <div id="lock" class="lock" hidden></div>
 <div id="toast" class="toast" hidden></div>
@@ -2784,7 +2772,7 @@ function abrirAsistente(pre,cat){ CAT_CTX=cat||categoriaActual();
     el("div",{class:"toolbar"},rap("📋 Resumen del día","resumen del día"),rap("📉 Qué falta en stock","qué falta en stock"),rap("📝 Pendientes de hoy","pendientes de hoy"),el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:abrirReglasHark},"⚙ Reglas / Memoria")),
     el("details",{},el("summary",{class:"small",style:"cursor:pointer;padding:6px 0"},"Más herramientas y preguntas frecuentes"),el("div",{style:"display:flex;flex-direction:column;gap:8px;margin-top:6px"},
       el("div",{class:"chips"},PREG_FREC.map(t=>el("button",{class:"chip",type:"button",style:"cursor:pointer;border:0;background:var(--accent-soft);color:var(--accent);padding:6px 10px;white-space:normal;text-align:left",onclick:()=>{ if(t.includes("(escribí")){ q.value="¿Qué le falta a "; q.focus(); return; } enviar(t); }},t))),
-      el("button",{class:"btn ghost",type:"button",onclick:calculadoraEsquema},"🧮 Calculadora de esquema (qué está atrasado)"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirNormas},"📚 Normativas y circulares ("+NORMAS.length+")"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirGemini},"✨ Consulta con IA (Gemini)"),enlaceMarco(),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirGuia()},"📖 Ver la Guía de vacunas completa"),
+      el("button",{class:"btn ghost",type:"button",onclick:calculadoraEsquema},"🧮 Calculadora de esquema (qué está atrasado)"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirNormas},"📚 Normativas y circulares ("+NORMAS.length+")"),el("button",{class:"btn ghost",type:"button",style:"min-height:48px",onclick:abrirGemini},"✨ Consulta con IA (Gemini)"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirGuia()},"📖 Ver la Guía de vacunas completa"),
       (S.ajustes.sinRespuesta||[]).length?el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ const t=S.ajustes.sinRespuesta.map(x=>x.f+" · "+x.q).join("\n"); try{ await navigator.clipboard.writeText(t); toast("Copiado. Pegalo en el chat para que lo aprenda"); }catch(e){ guardarArchivo("preguntas_sin_respuesta.txt",t,"text/plain"); } }},"Copiar las "+S.ajustes.sinRespuesta.length+" preguntas que no supe responder"):null,
       el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta"); return; } chatBorrar(); chatPintar(); toast("Charla borrada"); }},"🗑 Borrar la charla"))),
     el("div",{class:"toolbar",style:"justify-content:flex-end"},(()=>{ const b=el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px"},"🗑 Nueva conversación"); let t=null; b.onclick=()=>{ if(chatOcupado){ toast("Esperá que termine la respuesta (o tocá Parar)"); return; } if(!b.dataset.s){ b.dataset.s="1"; b.textContent="Tocá de nuevo para borrar todo"; t=setTimeout(()=>{ delete b.dataset.s; b.textContent="🗑 Nueva conversación"; },3500); return; } clearTimeout(t); chatBorrar(); chatHistory.push({id:uid(),r:"a",t:"",nodos:resumenDiaNodos().filter(Boolean),loc:true}); chatPintar(); delete b.dataset.s; b.textContent="🗑 Nueva conversación"; toast("Conversación nueva: se borró lo anterior"); }; return b; })()),
@@ -3897,7 +3885,6 @@ function vMas(v){
     tileMas("nube","Biblioteca (Drive)",abrirBiblioteca),
     tileMas("gui","Guía de vacunas",()=>abrirGuia()),
     tileMas("blq","Bloquear ahora",()=>bloquear())));
-  v.append(el("div",{class:"card"},enlaceMarco()));
   v.append(el("div",{class:"list"},it("◐","Modo claro / oscuro","Cambia el aspecto de la app",alternarTema)));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
@@ -4766,11 +4753,6 @@ async function avisoDiario(){
 }
 function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t); const b=$("#btn-tema"); if(b){ b.textContent=t==="dark"?"☾":t==="light"?"☀":"◐"; b.title="Modo: "+({auto:"automático",light:"claro",dark:"oscuro"})[t]; } }
 async function iniciar(){
-  { const mf=document.getElementById("marco-fab"), ma=document.getElementById("marco-aviso"); if(mf&&ma){
-    const visto=()=>{ try{ return localStorage.getItem("vacunatorio_marco_aviso")==="1"; }catch(e){ return false; } };
-    mf.onclick=()=>{ if(visto()){ window.open(MARCO_URL,"_blank","noopener,noreferrer"); } else ma.hidden=!ma.hidden; };
-    document.getElementById("marco-ir").onclick=()=>{ try{ localStorage.setItem("vacunatorio_marco_aviso","1"); }catch(e){} ma.hidden=true; };
-    document.getElementById("marco-no").onclick=()=>{ ma.hidden=true; }; } }
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
