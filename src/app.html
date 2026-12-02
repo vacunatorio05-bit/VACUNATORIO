@@ -3760,14 +3760,14 @@ function abrirFrio(){
     const aviso=el("div",{});
     const f=el("form",{class:"card form"},el("h3",{style:"margin:0"},"🌡️ Registrar temperatura de la heladera"),el("label",{},"Temperatura (°C)",t),el("label",{},"Momento",tn),el("label",{},"Fecha",fe),el("label",{},"Nota",no),aviso,el("button",{class:"btn",type:"submit"},"Guardar registro"));
     f.addEventListener("submit",e=>{ e.preventDefault(); const v=parseFloat(String(t.value).replace(",",".")); if(isNaN(v)||v<-40||v>40){ toast("Escribí una temperatura válida"); return; }
-      S.frio.push({id:uid(),fecha:fe.value||hoyS,turno:tn.value,temp:v,nota:no.value.trim()}); save(); pintar(); toast(fuera(v)?"⚠️ Fuera de 2–8 °C":"Registro guardado"); });
+      Almacen.save("frio",{id:uid(),fecha:fe.value||hoyS,turno:tn.value,temp:v,nota:no.value.trim()}); pintar(); toast(fuera(v)?"⚠️ Fuera de 2–8 °C":"Registro guardado"); });
     const hoyR=S.frio.filter(x=>x.fecha===hoyS); const fal=["mañana","tarde"].filter(m=>!hoyR.some(x=>x.turno===m)&&(m==="mañana"||new Date().getHours()>=14));
     const ult=R[0]; const alertaHoy=hoyR.some(x=>fuera(x.temp));
     c.replaceChildren(btnDocs("frio"),
       el("div",{class:"note",style:alertaHoy?"background:var(--bad-soft,#fde8e8);color:var(--bad,#a11)":""},alertaHoy?"⚠️ Hoy hubo una temperatura fuera de 2–8 °C. No uses las vacunas hasta confirmar con el responsable de cadena de frío y seguir lo que indica el Manual.":(fal.length?"Falta el registro de hoy ("+fal.join(" y ")+").":"Hoy está al día. Rango correcto: entre 2 y 8 °C.")),
       f,
       el("h3",{style:"margin:4px 0"},"Historial"),
-      R.length?el("div",{class:"list"},...R.slice(0,60).map(x=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name",style:fuera(x.temp)?"color:var(--bad,#b00)":""},x.temp.toFixed(1)+" °C"+(fuera(x.temp)?" ⚠️ fuera de rango":"")),el("div",{class:"small muted"},fmt(x.fecha)+" · "+x.turno+(x.nota?" · "+x.nota:""))),el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este registro?")){ S.frio=S.frio.filter(y=>y!==x); save(); pintar(); } }},"Borrar")))):el("div",{class:"note"},"Todavía no hay registros."));
+      R.length?el("div",{class:"list"},...R.slice(0,60).map(x=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name",style:fuera(x.temp)?"color:var(--bad,#b00)":""},x.temp.toFixed(1)+" °C"+(fuera(x.temp)?" ⚠️ fuera de rango":"")),el("div",{class:"small muted"},fmt(x.fecha)+" · "+x.turno+(x.nota?" · "+x.nota:""))),el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este registro?")){ Almacen.delete("frio",x); pintar(); } }},"Borrar")))):el("div",{class:"note"},"Todavía no hay registros."));
   };
   pintar(); abrirOverlay("Cadena de frío",c);
 }
