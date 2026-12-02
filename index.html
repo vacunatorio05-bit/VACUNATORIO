@@ -3955,26 +3955,37 @@ function abrirTurnos(){
     abrirSheet("Nuevo turno",f); };
   pintar(); abrirOverlay("Turnos",c);
 }
+function heladerasLista(){ const a=S.ajustes=S.ajustes||{}; if(!Array.isArray(a.heladeras)||!a.heladeras.length) a.heladeras=[{id:"h1",nombre:"Heladera 1"},{id:"h2",nombre:"Heladera 2"}]; return a.heladeras; }
+function nombreHeladera(id){ const h=heladerasLista().find(x=>x.id===id); return h?h.nombre:"Sin especificar"; }
+function editarHeladeras(volver){ const HL=heladerasLista(); const filas=el("div",{style:"display:flex;flex-direction:column;gap:8px"});
+  const campos=[]; const pintarF=()=>{ filas.replaceChildren(...HL.map((h,i)=>{ const inp=el("input",{value:h.nombre,"aria-label":"Nombre de la heladera "+(i+1),placeholder:"Nombre del equipo"}); campos[i]=inp; return el("label",{},"Heladera "+(i+1),inp); })); };
+  pintarF(); const msg=el("div",{class:"small muted"},"Podés poner el nombre real del equipo (por ejemplo «Heladera 1 - Vacunatorio»). Los registros ya cargados no se pierden aunque cambies el nombre.");
+  const guardar=()=>{ HL.forEach((h,i)=>{ const v=(campos[i].value||"").trim(); if(v) h.nombre=v; }); S.ajustes.heladeras=HL; save(); cerrarSheet(); if(volver) volver(); toast("Heladeras guardadas"); };
+  const f=el("div",{class:"form"},msg,filas,el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:guardar},"Guardar"),el("button",{class:"btn ghost",type:"button",onclick:()=>{ HL.forEach((h,i)=>{ const v=(campos[i].value||"").trim(); if(v) h.nombre=v; }); HL.push({id:uid(),nombre:"Heladera "+(HL.length+1)}); pintarF(); }},"+ Agregar heladera"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarSheet()},"Cancelar")));
+  abrirSheet("Heladeras",f); }
 function abrirFrio(){
   S.frio=S.frio||[]; const hoyS=iso(new Date()); const turnoAhora=new Date().getHours()<14?"mañana":"tarde";
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
-  const fuera=t=>t<2||t>8;
-  const pintar=()=>{
-    const R=S.frio.slice().sort((a,b)=>(a.fecha+(a.turno==="tarde"?"1":"0"))<(b.fecha+(b.turno==="tarde"?"1":"0"))?1:-1);
+  const fuera=t=>t<2||t>8; let filtroH="todas";
+  const pintar=()=>{ const HL=heladerasLista();
+    const R=S.frio.filter(x=>filtroH==="todas"||(filtroH==="sin"?!x.heladeraId||!HL.some(h=>h.id===x.heladeraId):x.heladeraId===filtroH)).sort((a,b)=>(a.fecha+(a.turno==="tarde"?"1":"0"))<(b.fecha+(b.turno==="tarde"?"1":"0"))?1:-1);
     const t=el("input",{type:"number",step:"0.1",inputmode:"decimal",placeholder:"Ej: 4.5",style:"font-size:1.4rem;font-weight:800"});
     const tn=el("select",{},el("option",{value:"mañana"},"Mañana"),el("option",{value:"tarde"}," Tarde")); tn.value=turnoAhora;
     const fe=el("input",{type:"date",value:hoyS}); const no=el("input",{type:"text",placeholder:"Nota (opcional)"});
+    const he=el("select",{},HL.map(h=>el("option",{value:h.id},h.nombre))); he.value=(S.ajustes.heladeraUlt&&HL.some(h=>h.id===S.ajustes.heladeraUlt))?S.ajustes.heladeraUlt:HL[0].id;
     const aviso=el("div",{});
-    const f=el("form",{class:"card form"},el("h3",{style:"margin:0"},"🌡️ Registrar temperatura de la heladera"),el("label",{},"Temperatura (°C)",t),el("label",{},"Momento",tn),el("label",{},"Fecha",fe),el("label",{},"Nota",no),aviso,el("button",{class:"btn",type:"submit"},"Guardar registro"));
+    const f=el("form",{class:"card form"},el("h3",{style:"margin:0"},"🌡️ Registrar temperatura de la heladera"),el("label",{},"Heladera",he),el("label",{},"Temperatura (°C)",t),el("label",{},"Momento",tn),el("label",{},"Fecha",fe),el("label",{},"Nota",no),aviso,el("button",{class:"btn",type:"submit"},"Guardar registro"));
     f.addEventListener("submit",e=>{ e.preventDefault(); const v=parseFloat(String(t.value).replace(",",".")); if(isNaN(v)||v<-40||v>40){ toast("Escribí una temperatura válida"); return; }
-      Almacen.save("frio",{id:uid(),fecha:fe.value||hoyS,turno:tn.value,temp:v,nota:no.value.trim()}); pintar(); toast(fuera(v)?"⚠️ Fuera de 2–8 °C":"Registro guardado"); });
-    const hoyR=S.frio.filter(x=>x.fecha===hoyS); const fal=["mañana","tarde"].filter(m=>!hoyR.some(x=>x.turno===m)&&(m==="mañana"||new Date().getHours()>=14));
-    const ult=R[0]; const alertaHoy=hoyR.some(x=>fuera(x.temp));
+      S.ajustes.heladeraUlt=he.value; Almacen.save("frio",{id:uid(),heladeraId:he.value,fecha:fe.value||hoyS,turno:tn.value,temp:v,nota:no.value.trim()}); pintar(); toast(fuera(v)?"⚠️ Fuera de 2–8 °C en "+nombreHeladera(he.value):"Registro guardado en "+nombreHeladera(he.value)); });
+    const hoyR=S.frio.filter(x=>x.fecha===hoyS); const fal=[]; HL.forEach(h=>["mañana","tarde"].forEach(m=>{ if(!hoyR.some(x=>x.turno===m&&x.heladeraId===h.id)&&(m==="mañana"||new Date().getHours()>=14)) fal.push((HL.length>1?h.nombre+" ":"")+m); }));
+    const ult=R[0]; const fuera_hoy=hoyR.filter(x=>fuera(x.temp)); const alertaHoy=fuera_hoy.length>0; const nomFuera=[...new Set(fuera_hoy.map(x=>nombreHeladera(x.heladeraId)))].join(", ");
     c.replaceChildren(btnDocs("frio"),
-      el("div",{class:"note",style:alertaHoy?"background:var(--bad-soft,#fde8e8);color:var(--bad,#a11)":""},alertaHoy?"⚠️ Hoy hubo una temperatura fuera de 2–8 °C. No uses las vacunas hasta confirmar con el responsable de cadena de frío y seguir lo que indica el Manual.":(fal.length?"Falta el registro de hoy ("+fal.join(" y ")+").":"Hoy está al día. Rango correcto: entre 2 y 8 °C.")),
+      el("div",{class:"note",style:alertaHoy?"background:var(--bad-soft,#fde8e8);color:var(--bad,#a11)":""},alertaHoy?"⚠️ Hoy hubo una temperatura fuera de 2–8 °C en: "+nomFuera+". No uses las vacunas hasta confirmar con el responsable de cadena de frío y seguir lo que indica el Manual.":(fal.length?"Falta el registro de hoy ("+fal.join(", ")+").":"Hoy está al día. Rango correcto: entre 2 y 8 °C.")),
       f,
+      el("div",{class:"card small"},el("b",{},"Última temperatura por heladera"),...HL.map(h=>{ const u=S.frio.filter(x=>x.heladeraId===h.id).sort((a,b)=>(a.fecha+(a.turno==="tarde"?"1":"0"))<(b.fecha+(b.turno==="tarde"?"1":"0"))?1:-1)[0]; return el("div",{style:u&&fuera(u.temp)?"color:var(--bad,#b00)":""},h.nombre+": "+(u?u.temp.toFixed(1)+" °C · "+fmt(u.fecha)+" "+u.turno+(fuera(u.temp)?" ⚠️":""):"sin registros")); }),el("div",{class:"toolbar",style:"margin-top:6px"},el("button",{class:"btn ghost sm",type:"button",onclick:()=>editarHeladeras(pintar)},"⚙ Nombres de heladeras"))),
       el("h3",{style:"margin:4px 0"},"Historial"),
-      R.length?el("div",{class:"list"},...R.slice(0,60).map(x=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name",style:fuera(x.temp)?"color:var(--bad,#b00)":""},x.temp.toFixed(1)+" °C"+(fuera(x.temp)?" ⚠️ fuera de rango":"")),el("div",{class:"small muted"},fmt(x.fecha)+" · "+x.turno+(x.nota?" · "+x.nota:""))),el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este registro?")){ Almacen.delete("frio",x); pintar(); } }},"Borrar")))):el("div",{class:"note"},"Todavía no hay registros."));
+      el("label",{class:"small"},"Ver: ",(()=>{ const sel=el("select",{"aria-label":"Filtrar por heladera"},el("option",{value:"todas"},"Todas las heladeras"),...HL.map(h=>el("option",{value:h.id},h.nombre)),el("option",{value:"sin"},"Sin especificar")); sel.value=filtroH; sel.addEventListener("change",()=>{ filtroH=sel.value; pintar(); }); return sel; })()),
+      R.length?el("div",{class:"list"},...R.slice(0,60).map(x=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name",style:fuera(x.temp)?"color:var(--bad,#b00)":""},x.temp.toFixed(1)+" °C"+(fuera(x.temp)?" ⚠️ fuera de rango":"")),el("div",{class:"small muted"},nombreHeladera(x.heladeraId)+" · "+fmt(x.fecha)+" · "+x.turno+(x.nota?" · "+x.nota:"")),(!x.heladeraId||!HL.some(h=>h.id===x.heladeraId))?el("select",{"aria-label":"Asignar heladera",onchange:e=>{ if(e.target.value){ x.heladeraId=e.target.value; Almacen.save("frio",x); pintar(); } }},el("option",{value:""},"Asignar a una heladera…"),...HL.map(h=>el("option",{value:h.id},h.nombre))):null),el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este registro?")){ Almacen.delete("frio",x); pintar(); } }},"Borrar")))):el("div",{class:"note"},"Todavía no hay registros."));
   };
   pintar(); abrirOverlay("Cadena de frío",c);
 }
@@ -3984,7 +3995,7 @@ function avisosApp(){
   try{ const n=paraPasar().length; if(n) L.push({n:"warn",t:n+" aplicaciones por cargar en SISA / Acuario",s:"Lo registrado acá hay que cargarlo también en NomiVac",f:abrirParaPasar}); }catch(e){}
   (S.turnos||[]).filter(t=>t.fecha===hoyS).length&&L.push({n:"",t:(S.turnos||[]).filter(t=>t.fecha===hoyS).length+" turnos para hoy",s:"Abrí Turnos",f:abrirTurnos});
   const sinMarcar=(S.turnos||[]).filter(t=>t.fecha<hoyS&&!t.estado).length; if(sinMarcar) L.push({n:"warn",t:sinMarcar+" turnos pasados sin marcar",s:"Marcá si asistieron o no",f:abrirTurnos});
-  const fr=S.frio||[]; if(fr.some(x=>x.fecha===hoyS&&(x.temp<2||x.temp>8))) L.push({n:"bad",t:"Heladera fuera de 2–8 °C hoy",s:"Cadena de frío",f:abrirFrio}); else if(!fr.some(x=>x.fecha===hoyS)) L.push({n:"warn",t:"Falta registrar la temperatura de la heladera de hoy",s:"Cadena de frío",f:abrirFrio});
+  const fr=S.frio||[]; const frF=fr.filter(x=>x.fecha===hoyS&&(x.temp<2||x.temp>8)); if(frF.length) L.push({n:"bad",t:"Heladera fuera de 2–8 °C hoy: "+[...new Set(frF.map(x=>nombreHeladera(x.heladeraId)))].join(", "),s:"Cadena de frío",f:abrirFrio}); else { const sinH=heladerasLista().filter(h=>!fr.some(x=>x.fecha===hoyS&&x.heladeraId===h.id)); if(sinH.length) L.push({n:"warn",t:"Falta registrar la temperatura de hoy: "+sinH.map(h=>h.nombre).join(", "),s:"Cadena de frío",f:abrirFrio}); }
   try{ tareasHark().filter(x=>!x.hecho).forEach(x=>L.push({n:"",t:"Tarea: "+x.t,s:"Pendiente",f:()=>abrirAsistente()})); }catch(e){}
   const reales=S.pacientes.filter(p=>!p.ejemplo).length; const dias=S.ultimaCopia?Math.floor((new Date()-parseISO(S.ultimaCopia))/86400000):null;
   if(reales&&(dias==null||dias>=7)) L.push({n:"warn",t:dias==null?"Todavía no hiciste copia de seguridad":"Última copia de seguridad: hace "+dias+" días",s:"Respaldos",f:()=>{ cerrarOverlay(); irADatos("Copia de seguridad"); }});
@@ -5209,7 +5220,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="5ee95dc4b1";
+window.APP_VER="0807d6c362";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
