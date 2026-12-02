@@ -1,5 +1,5 @@
 # Genera los SVG sueltos de "Más" (carpeta iconos-mas/) y el bloque MASICO dentro de src/app.html.
-import re, json, os
+import re, json, os, math
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def defs(p):
     return (f'<defs>'
@@ -98,7 +98,101 @@ def blq():
     f'<rect x="12" y="29" width="40" height="13" rx="8" fill="{G(p)}" opacity=".55"/>'
     f'<circle cx="32" cy="40" r="4.800" fill="{B(p)}"/><path d="M32 43l-2.400 7h4.800z" fill="{B(p)}"/>'
     f'<circle cx="32" cy="40" r="1.800" fill="#46dbe0"/>')
-ICONS={'escuelas':('esc',esc),'esquema':('cal',cal),'calculadora':('calc',calc),'respaldos':('res',res),'seguridad':('seg',seg),'normativas':('nor',nor),'biblioteca':('nube',nube),'guia-vacunas':('gui',gui),'bloquear':('blq',blq)}
+
+def vac():
+    p='v'
+    return (defs(p)+'<g transform="rotate(-45 32 32)">'
+    f'<rect x="5" y="31" width="12" height="2.600" rx="1.300" fill="{M(p)}"/>'
+    f'<rect x="16" y="28.500" width="5" height="7.600" rx="1.500" fill="{M(p)}"/>'
+    f'<rect x="20" y="25" width="26" height="14" rx="4.500" fill="{W(p)}"/>'
+    f'<rect x="22" y="31" width="13" height="6" rx="2.500" fill="{T(p)}"/>'
+    +''.join(f'<rect x="{x}" y="25" width="1.800" height="{h}" fill="#8fbde3"/>' for x,h in ((37,4),(40,6),(43,4)))+
+    f'<rect x="19" y="21" width="3.600" height="22" rx="1.800" fill="{B(p)}"/>'
+    f'<rect x="46" y="29" width="9" height="6" rx="2" fill="{M(p)}"/>'
+    f'<rect x="54" y="22" width="4" height="20" rx="2" fill="{B(p)}"/>'
+    '</g>')
+def tur():
+    p='t'
+    sq=''.join(f'<rect x="{x}" y="{y}" width="7" height="6" rx="2" fill="{T(p)}"/>' for x in (14,24,34) for y in (30,40))
+    return (defs(p)+
+    f'<rect x="7" y="12" width="46" height="44" rx="8" fill="{W(p)}"/>'
+    f'<path d="M7 20a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v6H7z" fill="{B(p)}"/>'
+    f'<rect x="17" y="7" width="5" height="11" rx="2.500" fill="{T(p)}"/><rect x="38" y="7" width="5" height="11" rx="2.500" fill="{T(p)}"/>'
+    +sq+
+    f'<circle cx="47" cy="45" r="13" fill="#0b3f86"/><circle cx="47" cy="45" r="10.500" fill="{W(p)}"/>'
+    f'<path d="M47 38v7.500l5 3" fill="none" stroke="{B(p)}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>')
+def pac():
+    p='a'
+    return (defs(p)+
+    f'<circle cx="16" cy="27" r="6" fill="{T(p)}"/><path d="M4 50c0-9 5-14 12-14 3 0 5 .8 6.500 2V50z" fill="{T(p)}"/>'
+    f'<circle cx="48" cy="27" r="6" fill="{T(p)}"/><path d="M60 50c0-9-5-14-12-14-3 0-5 .8-6.500 2V50z" fill="{T(p)}"/>'
+    f'<circle cx="32" cy="22" r="9.500" fill="{W(p)}"/><path d="M13 56c0-14 7-22 19-22s19 8 19 22z" fill="{W(p)}"/>'
+    f'<path d="M13 56c0-14 7-22 19-22s19 8 19 22z" fill="{G(p)}" opacity=".6"/>')
+def reg():
+    p='q'
+    rows=''.join(f'<path d="M20 {y}l2.600 2.600 4.600-5.400" fill="none" stroke="{T(p)}" stroke-width="2.800" stroke-linecap="round" stroke-linejoin="round"/><rect x="31" y="{y-2}" width="14" height="3.600" rx="1.800" fill="{B(p)}"/>' for y in (28,38,48))
+    return (defs(p)+
+    f'<rect x="11" y="9" width="42" height="49" rx="8" fill="{B(p)}"/><rect x="14.500" y="12.500" width="35" height="42" rx="5" fill="{W(p)}"/>'
+    f'<rect x="23" y="5" width="18" height="9" rx="4" fill="{M(p)}"/><circle cx="32" cy="9.500" r="2" fill="{B(p)}"/>'
+    +rows)
+def stk():
+    p='o'
+    return (defs(p)+
+    f'<rect x="21" y="6" width="22" height="11" rx="3.500" fill="{B(p)}"/><rect x="24" y="16" width="16" height="6" rx="2" fill="{M(p)}"/>'
+    f'<rect x="15" y="21" width="34" height="38" rx="9" fill="{W(p)}"/>'
+    f'<rect x="15" y="31" width="34" height="19" fill="{B(p)}"/>'
+    f'<rect x="29" y="34" width="6" height="13" rx="1.500" fill="#fff"/><rect x="25.500" y="37.500" width="13" height="6" rx="1.500" fill="#fff"/>'
+    f'<rect x="19" y="24" width="5" height="30" rx="2.500" fill="{G(p)}" opacity=".8"/>')
+def fri():
+    p='f'
+    flake=''.join(f'<path d="M{47-7*math.cos(a)} {38-7*math.sin(a)}L{47+7*math.cos(a)} {38+7*math.sin(a)}" stroke="#fff" stroke-width="2.400" stroke-linecap="round"/>' for a in (0,math.pi/3,2*math.pi/3))
+    return (defs(p)+
+    f'<rect x="20" y="7" width="16" height="38" rx="8" fill="{W(p)}"/><circle cx="28" cy="46" r="13" fill="{W(p)}"/>'
+    f'<rect x="25" y="17" width="6" height="28" rx="3" fill="{B(p)}"/><circle cx="28" cy="46" r="8" fill="{B(p)}"/>'
+    f'<rect x="22.500" y="10" width="2.600" height="14" rx="1.300" fill="#fff" opacity=".8"/>'
+    +flake)
+def inf():
+    p='i'
+    bars=''.join(f'<rect x="{x}" y="{56-h}" width="9" height="{h}" rx="2.500" fill="{W(p)}"/>' for x,h in ((7,14),(19,22),(31,30),(43,38)))
+    return (defs(p)+bars+
+    f'<path d="M8 36l12-9 10 6 20-17" fill="none" stroke="{T(p)}" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/>'
+    f'<path d="M42 14h12v12" fill="none" stroke="{T(p)}" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/>')
+def rep():
+    p='y'
+    return (defs(p)+
+    f'<path d="M10 10a5 5 0 0 1 5-5h22l15 15v34a5 5 0 0 1-5 5H15a5 5 0 0 1-5-5z" fill="{W(p)}"/>'
+    f'<path d="M37 5l15 15H42a5 5 0 0 1-5-5z" fill="#8fbde3"/>'
+    f'<rect x="16" y="20" width="16" height="3.200" rx="1.600" fill="{B(p)}"/><rect x="16" y="28" width="22" height="3.200" rx="1.600" fill="{B(p)}"/><rect x="16" y="36" width="12" height="3.200" rx="1.600" fill="{B(p)}"/>'
+    f'<circle cx="44" cy="46" r="13" fill="#0b3f86"/><circle cx="44" cy="46" r="10.500" fill="{T(p)}"/>'
+    f'<path d="M44 46V35.500A10.500 10.500 0 1 1 33.500 46z" fill="{B(p)}"/><path d="M44 46l7.400 7.400" stroke="#fff" stroke-width="2" stroke-linecap="round"/>')
+def cfg():
+    p='h'
+    pts=[]
+    for i in range(8):
+        a=i*math.pi/4
+        for da,r in ((-0.20,18),(-0.13,26),(0.13,26),(0.20,18)):
+            pts.append((32+r*math.cos(a+da),32+r*math.sin(a+da)))
+    d='M'+' L'.join(f'{x:.1f} {y:.1f}' for x,y in pts)+'z'
+    return (defs(p)+
+    f'<path d="{d}" fill="{W(p)}" stroke="#0b3f86" stroke-width="2" stroke-linejoin="round"/>'
+    f'<circle cx="32" cy="32" r="12" fill="{B(p)}"/><circle cx="32" cy="32" r="7.500" fill="{W(p)}"/>')
+def avi():
+    p='m'
+    return (defs(p)+
+    f'<rect x="14" y="38" width="9" height="16" rx="3.500" fill="{B(p)}" transform="rotate(-12 18 46)"/>'
+    f'<path d="M12 26L38 12v40L12 38z" fill="{W(p)}"/>'
+    f'<rect x="6" y="25" width="11" height="14" rx="3.500" fill="{B(p)}"/>'
+    f'<ellipse cx="38" cy="32" rx="5" ry="20" fill="{T(p)}"/><ellipse cx="38" cy="32" rx="2.600" ry="13" fill="#0c8aa0" opacity=".5"/>'
+    f'<path d="M48 24q5 8 0 16M53 18q9 14 0 28" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/>')
+def con():
+    p='u'
+    return (defs(p)+
+    f'<path d="M12 58c0-13 8-19 20-19s20 6 20 19z" fill="{W(p)}"/><path d="M28 40l4 8 4-8" fill="{B(p)}"/>'
+    f'<ellipse cx="32" cy="26" rx="10" ry="11.500" fill="#f4dcc8"/><path d="M21.500 27a10.500 12 0 0 1 21 0c-3-1-8-5-10-9-3 4-8 8-11 9z" fill="{B(p)}"/>'
+    f'<path d="M17 28a15 15 0 0 1 30 0" fill="none" stroke="{B(p)}" stroke-width="4" stroke-linecap="round"/>'
+    f'<rect x="12.500" y="26" width="7" height="12" rx="3.500" fill="{B(p)}"/><rect x="44.500" y="26" width="7" height="12" rx="3.500" fill="{B(p)}"/>'
+    f'<path d="M16 37c0 6 6 9 13 9" fill="none" stroke="{B(p)}" stroke-width="2.200" stroke-linecap="round"/><circle cx="30" cy="46" r="2.600" fill="{T(p)}"/>')
+ICONS={'inicio-aplicar':('vac',vac),'inicio-turnos':('tur',tur),'inicio-pacientes':('pac',pac),'inicio-registros':('reg',reg),'inicio-stock':('stk',stk),'inicio-frio':('fri',fri),'inicio-informes':('inf',inf),'inicio-reportes':('rep',rep),'inicio-config':('cfg',cfg),'inicio-avisos':('avi',avi),'inicio-contacto':('con',con),'escuelas':('esc',esc),'esquema':('cal',cal),'calculadora':('calc',calc),'respaldos':('res',res),'seguridad':('seg',seg),'normativas':('nor',nor),'biblioteca':('nube',nube),'guia-vacunas':('gui',gui),'bloquear':('blq',blq)}
 os.makedirs(ROOT+'/iconos-mas',exist_ok=True)
 js={}
 for name,(k,f) in ICONS.items():
