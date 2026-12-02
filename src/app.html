@@ -2101,10 +2101,12 @@ function parsePantallaSalud(texto){ const T=String(texto||""); const lineas=T.sp
   const o={}; let m;
   if((m=/[dp]ocumento\s+nacional\s+de\s+\S{0,3}[dg]\w{0,2}ntidad\s*[:;.,]?\s*(\d[\d.\s]{5,13})/i.exec(J))||(m=/identidad\s*[:;.,]\s*(\d[\d.\s]{5,13})/i.exec(J))){ const d=m[1].replace(/\D/g,"").slice(0,8); if(d.length>=7) o.dni=d; }
   if((m=/[pn]acimiento\s*[:;.,]?\s*(\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{4})/i.exec(J))){ const f=fechaTextoALibre(m[1]); if(f) o.nac=f; }
-  if((m=/[dp]irecci[oó]n\s+particular\s*[:;!]?\s*(.*?)(?=\s*[tp]?el[eé]fono|\s*\.?efono|\s*e-?mail|\s*mail\b|$)/i.exec(J))){ let d=m[1].replace(/^calle\s*[:;]?\s*/i,"").replace(/(\d)[%*|]/g,"$1").replace(/[\s.,;:]+$/,"").trim(); if(domicilioValido(d)) o.domicilio=d; }
+  { const iD=J.search(/[dp]irecci[oó]n\s+particular/i); if(iD>=0){ let r=J.slice(iD).replace(/^[dp]irecci[oó]n\s+particular\s*[:;!]?\s*/i,""); const cut=r.search(/\s*[tp]?el[eé]fono|\s*\.?efono|\s*e-?mail|\s*mail\b|sin conexi|datos\s+(materno|socio)/i); if(cut>=0) r=r.slice(0,cut);
+      const e=r.search(/\b(calle|barrio|b°|manzana|mza|grupo|av\.|avenida|pasaje|psje|ruta|sector)\s*[:;]/i); if(e>=0) r=r.slice(e); const fin=/^(.*?(?:,\s*SALTA(?:\s*,\s*[A-Za-zÁÉÍÓÚ]+)?))/i.exec(r); if(fin) r=fin[1]; r=r.slice(0,110);
+      let d=r.replace(/^calle\s*[:;]?\s*/i,"").replace(/(\d)[%*|]/g,"$1").replace(/[\s.,;:]+$/,"").trim(); if(domicilioValido(d)) o.domicilio=d; } }
   if((m=/(?:[tp]el[eé]fono|\.?efono)\s*(?:celular|cetular|particular|laboral|fijo)?\s*[:;]?\s*([+(\s]*\d[\d\s()+*\-]{5,28})/i.exec(J))){ let tl=m[1].replace(/[+(\s]*\+?\s*54\s*\)?\s*/,"").replace(/[()+*]/g," ").replace(/\s+/g," ").trim(); if(tl.replace(/\D/g,"").length>=7) o.telefono=tl; }
   // Nombre: línea(s) grande(s) en MAYÚSCULAS arriba de «Documento Nacional de Identidad» (termina con «()»). Viene «NOMBRE APELLIDO». En el celular puede partirse en 2 líneas.
-  const palabrasNombre=ln=>{ const w=ln.replace(/\(\s*\)|\(.*?\)/g," ").split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(x=>x.length>=2); return w; };
+  const palabrasNombre=ln=>{ if(/\(\s*\)/.test(ln)) ln=ln.slice(0,ln.search(/\(\s*\)/)); const w=ln.replace(/\(.*?\)/g," ").split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(x=>x.length>=2); while(w.length>1&&w[0]!==w[0].toUpperCase()) w.shift(); return w; };
   const esMay=w=>w===w.toUpperCase();
   const lineaNombre=(ln,max)=>{ const w=palabrasNombre(ln); if(!w.length||w.length>max||!w.every(esMay)||!w.every(x=>x.length>=3||/^(DE|DA|DI|DO|LA|EL)$/.test(x))||!w.some(x=>/[AEIOUÁÉÍÓÚ]/.test(x))||w.some(x=>/(.)\1\1/.test(x))) return null; return w; };
   let idx=lineas.findIndex(x=>/[dp]ocumento\s+nacional|\S?[dg]entidad\s*[:;]?/i.test(x)); if(idx<0) idx=lineas.findIndex(x=>/identidad/i.test(x));
@@ -2135,23 +2137,46 @@ function arreglarPegado(v){ v=String(v||"").trim(); const T=v.split(/\s+/).filte
   return {v,cambio:false,duda:T.length===1&&T[0].length>=10}; }
 function agruparLineasOCR(words){ const W=(words||[]).filter(w=>w&&w.text&&w.text.trim()&&w.bbox); const cy=w=>(w.bbox.y0+w.bbox.y1)/2, hh=w=>w.bbox.y1-w.bbox.y0; W.sort((a,b)=>cy(a)-cy(b)); const L=[];
   W.forEach(w=>{ const l=L[L.length-1]; if(l&&Math.abs(cy(w)-l.cy)<0.55*Math.max(hh(w),l.h)){ l.w.push(w); l.cy=(l.cy*(l.w.length-1)+cy(w))/l.w.length; l.h=Math.max(l.h,hh(w)); } else L.push({cy:cy(w),h:hh(w),w:[w]}); });
-  return L.map(l=>{ l.w.sort((a,b)=>a.bbox.x0-b.bbox.x0); return {txt:l.w.map(w=>w.text).join(" "),x0:Math.min(...l.w.map(w=>w.bbox.x0)),x1:Math.max(...l.w.map(w=>w.bbox.x1)),y0:Math.min(...l.w.map(w=>w.bbox.y0)),y1:Math.max(...l.w.map(w=>w.bbox.y1)),h:l.h}; }); }
+  return L.map(l=>{ l.w.sort((a,b)=>a.bbox.x0-b.bbox.x0); return {txt:l.w.map(w=>w.text).join(" "),x0:Math.min(...l.w.map(w=>w.bbox.x0)),x1:Math.max(...l.w.map(w=>w.bbox.x1)),y0:Math.min(...l.w.map(w=>w.bbox.y0)),y1:Math.max(...l.w.map(w=>w.bbox.y1)),h:l.h,w:l.w,xr:(()=>{ let r=l.w[0].bbox.x1; for(let i=1;i<l.w.length;i++){ if(l.w[i].bbox.x0-l.w[i-1].bbox.x1>5*l.h) break; r=l.w[i].bbox.x1; } return r; })()}; }); }
 async function leerPantallaSalud(cv,prog){
-  const w=await ocrWorker(); const k=Math.min(1,1000/cv.width); if(prog) prog("Paso 1 de 3: mirando la imagen…");
-  const rq=await w.recognize(prepararGris(reducirCanvas(cv,k))); const L=agruparLineasOCR(rq.data.words); const tq=rq.data.text||"";
-  const iDoc=L.findIndex(l=>/[dp]ocument\w*\s+nacional|nacional\s+de\s+\S*ntidad|identidad\s*[:;]/i.test(l.txt)); if(iDoc<0) return {quick:tq,campos:null};
+  const w=await ocrWorker(); let k=Math.min(1,1000/cv.width), L=[], tq="", iDoc=-1; if(prog) prog("Paso 1 de 4: mirando la imagen…");
+  for(const an of [1000,1700]){ k=Math.min(1,an/cv.width); const rq=await w.recognize(prepararGris(reducirCanvas(cv,k))); L=agruparLineasOCR(rq.data.words); tq=rq.data.text||"";
+    iDoc=L.findIndex(l=>/[dp]ocument\w*\s+nacional|nacional\s+de\s+\S*ntidad|identidad\s*[:;]/i.test(l.txt)); if(iDoc>=0||k>=1||cv.width<=1000) break; if(prog) prog("Paso 1 de 4: mirando la imagen con más detalle…"); }
+  if(iDoc<0) return {quick:tq,campos:null};
   let iFin=L.findIndex((l,i)=>i>iDoc&&/e-?mail|mail\s+part|@/i.test(l.txt)); if(iFin<0) iFin=L.findIndex((l,i)=>i>iDoc&&/efono/i.test(l.txt)); if(iFin<0) iFin=Math.min(L.length-1,iDoc+7); iFin=Math.min(L.length-1,iFin+0);
   const iIni=Math.max(0,iDoc-3); const zona=L.slice(iIni,iFin+1); const marg=Math.round(8/k);
-  let x0=Math.max(0,Math.floor(Math.min(...zona.map(l=>l.x0))/k)-marg), x1=Math.min(cv.width,Math.ceil(Math.max(...zona.map(l=>l.x1))/k)+marg), y0=Math.max(0,Math.floor(zona[0].y0/k)-marg), y1=Math.min(cv.height,Math.ceil(zona[zona.length-1].y1/k)+marg);
+  let x0=Math.max(0,Math.floor(Math.min(...zona.map(l=>l.x0))/k)-marg), x1=Math.min(cv.width,Math.ceil(Math.max(...zona.map(l=>l.xr))/k)+marg), y0=Math.max(0,Math.floor(zona[0].y0/k)-marg), y1=Math.min(cv.height,Math.ceil(zona[zona.length-1].y1/k)+marg);
   const hs=L.slice(iDoc,iFin+1).map(l=>l.h).sort((a,b)=>a-b); const hFull=(hs[Math.floor(hs.length/2)]||20)/k; const s=Math.max(0.8,Math.min(2.5,36/Math.max(8,hFull)));
   const cw=x1-x0, ch=y1-y0; if(cw<100||ch<60) return {quick:tq,campos:null};
   const mk=()=>{ const c=document.createElement("canvas"); c.width=Math.round(cw*s); c.height=Math.round(ch*s); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(cv,x0,y0,cw,ch,0,0,c.width,c.height); return c; };
-  let u=null, texto=""; try{ await w.setParameters({tessedit_pageseg_mode:"6"});
-    for(const [i,f] of [prepararGris,prepararAdaptativo].entries()){ if(prog) prog(i?"Paso 3 de 3: reforzando la lectura…":"Paso 2 de 3: leyendo los datos ampliados…"); const r=await w.recognize(f(mk())); const v=camposDeTextoDNI(r.data.text||""); texto=texto||(r.data.text||"");
+  let u=null, texto="", tablaTxt="", dniC=[]; const mk2=(X0,Y0,W0,H0,ss)=>{ const c=document.createElement("canvas"); c.width=Math.max(8,Math.round(W0*ss)); c.height=Math.max(8,Math.round(H0*ss)); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(cv,X0,Y0,W0,H0,0,0,c.width,c.height); return c; };
+  try{ await w.setParameters({tessedit_pageseg_mode:"6"});
+    for(const [i,f] of [prepararGris,prepararAdaptativo].entries()){ if(prog) prog(i?"Paso 3 de 4: reforzando la lectura…":"Paso 2 de 4: leyendo los datos ampliados…"); const r=await w.recognize(f(mk())); const v=camposDeTextoDNI(r.data.text||""); texto=texto||(r.data.text||"");
+      if(v.campos&&v.campos.dni) dniC.push(v.campos.dni);
       if(!u) u=v; else { for(const [kk,val] of Object.entries(v.campos)){ if(val&&!u.campos[kk]){ u.campos[kk]=val; u.dudas.add(kk); } } }
       if(u.pantalla&&u.campos.apellido&&u.campos.dni&&u.campos.nac&&(u.campos.domicilio||u.campos.telefono)) break; }
-  }finally{ try{ await w.setParameters({tessedit_pageseg_mode:"3"}); }catch(e){} }
-  return {quick:tq,campos:u?u.campos:null,dudas:u?u.dudas:new Set(),pantalla:!!(u&&u.pantalla),texto,pantallaVista:true}; }
+    // DNI: se relee solo el número, ampliado, y se vota dígito por dígito
+    const numW=L[iDoc].w.find(x=>{ const d=String(x.text||"").replace(/\D/g,""); return d.length>=7&&d.length<=9; });
+    if(numW){ try{ const bb=numW.bbox, pad=Math.round(6/k), cx0=Math.max(0,Math.floor(bb.x0/k)-pad), cx1=Math.min(cv.width,Math.ceil(bb.x1/k)+pad), cy0=Math.max(0,Math.floor(bb.y0/k)-pad), cy1=Math.min(cv.height,Math.ceil(bb.y1/k)+pad); const ss=Math.max(1,Math.min(4,70/Math.max(8,cy1-cy0)));
+      await w.setParameters({tessedit_pageseg_mode:"7",tessedit_char_whitelist:"0123456789"});
+      for(const f of [prepararGris,prepararAdaptativo]){ const r=await w.recognize(f(mk2(cx0,cy0,cx1-cx0,cy1-cy0,ss))); const d=String(r.data.text||"").replace(/\D/g,""); if(d.length>=7&&d.length<=8) dniC.push(d); }
+      await w.setParameters({tessedit_char_whitelist:""}); }catch(e){ try{ await w.setParameters({tessedit_char_whitelist:""}); }catch(_){} } }
+    const q=parsePantallaSalud(tq); if(q&&q.dni) dniC.push(q.dni);
+    if(dniC.length){ const cnt={}; dniC.forEach(d=>cnt[d.length]=(cnt[d.length]||0)+1); const len=+Object.keys(cnt).sort((a,b)=>cnt[b]-cnt[a]||b-a)[0]; const C=dniC.filter(d=>d.length===len); let r=""; for(let i=0;i<len;i++){ const c2={}; C.forEach(d=>c2[d[i]]=(c2[d[i]]||0)+1); r+=Object.keys(c2).sort((a,b)=>c2[b]-c2[a])[0]; }
+      if(!u) u={campos:{},dudas:new Set(),pantalla:false}; u.campos.dni=r; if(C.some(d=>d!==r)||dniC.some(d=>d.length!==len)||C.length<2){ u.dudas.add("dni"); u.notas=Object.assign(u.notas||{},{dni:"verificá el DNI"}); } else u.dudas.delete("dni"); }
+    // Tabla de vacunas (Acuario «Vacunas»): se recorta lo que está debajo de los datos y se lee ampliado
+    const iTab=L.findIndex((l,i)=>i>iDoc&&/vacunas?\s+dosis|dosis\s+fecha|fecha\s+op\b|prestador/i.test(l.txt)); const yIni=iTab>=0?L[iTab].y0/k:(L[iFin].y1/k+marg);
+    if(cv.height-yIni>=Math.max(120,cv.height*0.12)){ if(prog) prog("Paso 4 de 4: leyendo la tabla de vacunas…"); await w.setParameters({tessedit_pageseg_mode:"3"}); const ty0=Math.max(0,Math.floor(yIni-marg)); const ss=Math.max(0.8,Math.min(2,2400/cv.width,s)); const r=await w.recognize(prepararGris(mk2(0,ty0,cv.width,cv.height-ty0,ss))); const filas=agruparLineasOCR(r.data.words).map(l=>l.txt).join("\n"); if(/dosis|lote/i.test(filas)) tablaTxt=filas; }
+  }finally{ try{ await w.setParameters({tessedit_pageseg_mode:"3",tessedit_char_whitelist:""}); }catch(e){} }
+  let vacunas=[]; if(tablaTxt){ const vistos=new Set(); for(const tx of [texto,tablaTxt]) for(const v of parseTablaAcuario(tx)){ const kk=[v.vac,v.dosis,v.fecha].join("|"); if(!vistos.has(kk)){ vistos.add(kk); vacunas.push(v); } } if(!vacunas.length) vacunas=parseVacunasTexto(tablaTxt).vacunas; }
+  return {quick:tq,campos:u?u.campos:null,dudas:u?u.dudas:new Set(),notas:u&&u.notas||{},pantalla:!!(u&&u.pantalla),texto:texto+(tablaTxt?"\n"+tablaTxt:""),pantallaVista:true,vacunas}; }
+function parseTablaAcuario(texto){ const L=String(texto).split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); const out=[]; const reF=/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/;
+  for(let i=0;i<L.length;i++){ const ln=L[i].replace(/(?<=\d)[Oo](?=[\d\/])/g,"0").replace(/(?<=[\d\/])[Oo](?=\d)/g,"0"); const fm=reF.exec(ln); if(!fm) continue; const n=norm(ln); if(!/dosis|refuerzo|unica|adicional/.test(n)) continue; const f=fechaTextoALibre(fm[0]); if(!f||f>iso(hoy)) continue;
+    const antes=ln.slice(0,fm.index); const nomTxt=antes.replace(/\s*(\d+\s*[a-zº°]{0,3}\s*)?dosis.*$/i,"").replace(/\s*(refuerzo|adicional).*$/i,"").trim(); const sig=[L[i+1],L[i+2]].filter(x=>x&&!reF.test(x)); const nxt=sig.join(" ");
+    const par=(sig.find(x=>/^\(/.test(x))||"").replace(/lote.*$/i,"").trim(); const r=vacResolver(norm((nomTxt.replace(/[^A-Za-z]/g,"").length>=3?nomTxt:"")+" | "+par)); let d=dosisDeLinea(norm(antes)); const mL=/lote\s*[:;.]?\s*([A-Za-z0-9][A-Za-z0-9\-\/.]{2,24})/i.exec(ln.slice(fm.index)+" "+nxt); const lo=mL?mL[1].replace(/[.\-]+$/,"").toUpperCase():"";
+    const duda=[]; if(r.estado!=="ok") duda.push(r.nota||"revisá la vacuna"); else if(r.nota) duda.push(r.nota); if(!d) duda.push("no dice la dosis"); if(!lo) duda.push("no leí el lote"); else if(!/\d/.test(lo)||lo.length<4) duda.push("revisá el lote");
+    out.push({vac:r.estado==="nada"?"":r.vac,cands:r.cands,dosis:d,fecha:f,lote:lo,vacunador:"",cond:"",duda,raw:ln}); }
+  return out; }
 // Código de barras PDF417 del dorso del DNI argentino
 async function leerPDF417(canvas){
   if("BarcodeDetector" in window){ try{ const d=new BarcodeDetector({formats:["pdf417"]}); const r=await d.detect(canvas); if(r.length&&r[0].rawValue) return r[0].rawValue; }catch(e){} }
@@ -2285,7 +2310,7 @@ async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; cons
   if(res.esImagen){ const cv=await imagenACanvas(file); let ps=null; try{ ps=await leerPantallaSalud(cv,prog); }catch(e){ ps=null; }
     const esPant=!!(ps&&ps.campos&&ps.pantalla&&ps.campos.apellido&&(ps.campos.dni||ps.campos.nac)); const camp={}; let sure=false;
     if(!esPant&&!(ps&&ps.pantallaVista)){ prog("Buscando el código de barras del DNI…"); const cod=await leerPDF417(cv); if(cod){ const o=parseDNIcodigo(cod); if(o){ Object.assign(camp,o); sure=true; } } }
-    if(esPant){ window._ocrUltimo={text:ps.texto||ps.quick}; res.personas.push({campos:ps.campos,dudas:new Set([...ps.dudas,"apellido","nombre"].filter(k=>ps.campos[k]||k==="nombre")),vacunas:[],sueltas:[],fuentes:[nom],codigo:false,deCodigo:[],texto:String(ps.texto||ps.quick||"").slice(0,1500)});
+    if(esPant){ window._ocrUltimo={text:ps.texto||ps.quick}; res.personas.push({campos:ps.campos,dudas:new Set([...ps.dudas,"apellido","nombre"].filter(k=>ps.campos[k]||k==="nombre")),vacunas:ps.vacunas||[],sueltas:[],notas:ps.notas||{},fuentes:[nom],codigo:false,deCodigo:[],texto:String(ps.texto||ps.quick||"").slice(0,1500)});
       res.avisos.push("Leí la pantalla de la historia clínica de "+nom+". Revisá que apellido y nombre estén bien (lo amarillo es dudoso) y completá lo que falte."); return res; }
     prog("Leyendo el texto de la imagen (puede tardar un poco)…"); const t=await ocrDe(cv); const ultimoOcr=window._ocrUltimo; let c=parseCamposTexto(t); const pareceDNI=/documento|republica argentina|mercosur|tramite|nacionalidad|domicilio|surname|apellido|idarg|<<</.test(norm(t))||t.trim().length<25||(_puntosDNI(c.campos)<3&&!parseVacunasTexto(t).vacunas.length);
     let pantalla=false; let lst=(!sure&&!/documento nacional de identidad|direccion particular|registro unico de informacion/.test(norm(t)))?personasDeListado(t,nom):[];
@@ -2353,7 +2378,7 @@ function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{}; _org
   const nombresVac=GRILLA.map(g=>g[0]);
   const cards=personas.map((P,pi)=>{ const dup=(opts.paciente&&pi===0)?S.pacientes.find(x=>x.id===opts.paciente):(P.campos.dni&&S.pacientes.find(x=>x.dni===P.campos.dni)); P.dupId=dup?dup.id:""; const campoEls={}; P.accion=dup?"sumar":"nuevo";
     const grid=el("div",{class:"form",style:"display:grid;grid-template-columns:1fr;gap:8px"},CAMPOS_PAC.map(([k,t])=>{ let inp; if(k==="sexo") inp=el("select",{},["","F","M","X"].map(x=>el("option",{value:x,selected:(P.campos.sexo||"")===x},x||"—"))); else { if(k==="nombre"&&P.campos.nombre){ const ap=arreglarPegado(P.campos.nombre); if(ap.cambio) P.campos.nombre=ap.v; if(ap.duda){ P.dudas.add("nombre"); P.notaNombre=true; } } inp=el("input",{value:k==="nac"&&P.campos.nac?fmt(P.campos.nac):(P.campos[k]||""),placeholder:k==="nac"?"dd/mm/aaaa":"",inputmode:(k==="dni"||k==="telefono")?"numeric":"text"}) };
-      const falta=!(P.campos[k]); const dudoso=P.dudas.has(k); if(falta||dudoso) inp.style.outline="2px solid var(--warn)"; campoEls[k]=inp; return el("label",{class:(k==="domicilio"||k==="nac")?"full":"",style:"grid-column:1/-1;min-width:0"},t,inp,falta?el("span",{class:"small",style:"color:var(--warn)"},"no se leyó: completá ahora o después"):dudoso?el("span",{class:"small",style:"color:var(--warn)"},(k==="nombre"&&P.notaNombre)?"revisá el espacio entre nombres":"revisá que esté bien leído"):null); }));
+      const falta=!(P.campos[k]); const dudoso=P.dudas.has(k); if(falta||dudoso) inp.style.outline="2px solid var(--warn)"; campoEls[k]=inp; return el("label",{class:(k==="domicilio"||k==="nac")?"full":"",style:"grid-column:1/-1;min-width:0"},t,inp,falta?el("span",{class:"small",style:"color:var(--warn)"},"no se leyó: completá ahora o después"):dudoso?el("span",{class:"small",style:"color:var(--warn)"},(P.notas&&P.notas[k])?P.notas[k]:(k==="nombre"&&P.notaNombre)?"revisá el espacio entre nombres":"revisá que esté bien leído"):null); }));
     const filas=el("div",{style:"display:flex;flex-direction:column;gap:8px"}); const vs=[];
     const nuevaFila=v=>{ const r={vac:v.vac||"",cond:v.cond||"",dosis:v.dosis||"",fecha:v.fecha||"",lote:v.lote||"",vacunador:v.vacunador||"",duda:v.duda||[],raw:v.raw||""}; vs.push(r);
       const vSel=el("select",{"aria-label":"Vacuna"},el("option",{value:""},"Elegí la vacuna…"),nombresVac.map(n=>el("option",{value:n,selected:n===r.vac},n)));
