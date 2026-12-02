@@ -4000,6 +4000,24 @@ function bovedaPersistir(){ VAULT.sucio=true; return bovedaFlush(); }
 function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>bloquear(),1800); return; } }
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
+/* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
+const ESQUEMA=1, KEYPREV=KEYV2+"_prev";
+function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
+const Almacen=(function(){
+  const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
+  const vivo=x=>x&&x.deleted!==true;
+  const lista=e=>{ const k=LISTAS[e]; if(!k) throw new Error("Entidad desconocida: "+e); return Array.isArray(S[k])?S[k]:[]; };
+  return {
+    entidades:()=>Object.keys(LISTAS).concat(["ajustes"]),
+    getAll(e){ if(e==="ajustes") return [S.ajustes||{}]; return lista(e).filter(vivo); },
+    getById(e,id){ if(e==="ajustes") return S.ajustes||null; return lista(e).find(x=>x&&x.id===id&&vivo(x))||null; },
+    exportAll(){ const o={}; this.entidades().forEach(e=>{ o[e]=JSON.parse(JSON.stringify(this.getAll(e))); }); return o; },
+    contar(e){ return this.getAll(e).length; },
+    info(){ let b=0,prev=false; try{ const r=localStorage.getItem(KEYPREV); prev=!!r; b=r?r.length:0; }catch(e){} return {esquema:S.esquema||0,fecha:S.esquemaFecha||"",copiaPrevia:prev,bytesPrevia:b}; },
+    borrarPrevia(){ try{ localStorage.removeItem(KEYPREV); return true; }catch(e){ return false; } }
+  };
+})();
+window.Almacen=Almacen;
 /* Aviso uniforme «✓ Guardado»: solo si la persona tocó algo hace poco y no salió ya otro aviso. */
 document.addEventListener("pointerdown",()=>{ window.__ult=Date.now(); },true); document.addEventListener("keydown",()=>{ window.__ult=Date.now(); },true);
 function avisoGuardado(){ clearTimeout(avisoGuardado._t); avisoGuardado._t=setTimeout(()=>{ if(document.body.classList.contains("bloqueado")) return; if(Date.now()-(window.__ult||0)>6000) return; if(Date.now()-(toast._u||0)<2500) return; toast("✓ Guardado"); },700); }
@@ -4094,6 +4112,7 @@ async function entrarApp(nuevo,aviso){ document.body.classList.remove("bloqueado
     S.visitas=[{id:uid(),fecha:d(1),hora:"10:15",lat:-24.7698,lng:-65.3941,direccion:"EJEMPLO: Los Ceibos 100",resultado:"vacunado",personas:"EJEMPLO Ríos, Mateo",vacunas:"Antigripal",vacunador:"",obs:"",ejemplo:true},
       {id:uid(),fecha:d(1),hora:"10:40",lat:-24.7712,lng:-65.3918,direccion:"EJEMPLO: Los Jazmines 250",resultado:"nadie",personas:"",vacunas:"",vacunador:"",obs:"Dejar aviso",ejemplo:true},
       {id:uid(),fecha:d(3),hora:"11:05",lat:-24.7689,lng:-65.3925,direccion:"EJEMPLO: Las Rosas 75",resultado:"volver",personas:"EJEMPLO Vargas, Rosa",vacunas:"",vacunador:"",obs:"Volver el martes",ejemplo:true}]; }
+  if(!nuevo) almacenPrevia(); else if(ROL==='admin'){ S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); }
   save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); render(); aplicarRol(); ULT_TOQUE=Date.now();
   if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); }
 // Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 1 minuto en segundo plano
