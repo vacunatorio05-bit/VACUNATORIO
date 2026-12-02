@@ -709,7 +709,7 @@ let S = {pacientes:[], visitas:[], lotes:[], ajustes:{fa:false, dengue:false}, p
 const hoy = new Date(); hoy.setHours(0,0,0,0);
 
 /* load() y save() están en la BÓVEDA (más abajo): los datos se guardan cifrados. */
-const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
+const uid=()=>{ try{ if(crypto.randomUUID) return crypto.randomUUID(); }catch(e){} return Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4)+Math.random().toString(36).slice(2,8); };
 
 function ejemplos(){
   const y=hoy.getFullYear();
@@ -4201,14 +4201,14 @@ async function bovedaCrear(pin){ const raw=rnd(32); const rec=genClaveRec(); con
   const back=bovedaEnv(); const r2=await desenvolver(pin,back.w.admin); if(!r2||(await descifrarTxt(back.data,await dkImportar(r2)))!==txt){ localStorage.removeItem(KEYV2); throw new Error("No se pudo verificar el cifrado"); }
   VAULT.dk=dk; VAULT.raw=raw; VAULT.env=env; return rec; }
 async function adjuntosACifrar(){ for(const a of (S.adjuntos||[])){ try{ const x=await ADJ.op("readonly",st=>st.get(a.id)); if(typeof x==="string") await ADJ.put(a.id,x); }catch(e){} } }
-function bovedaFlush(){ if(!VAULT.dk) return VAULT.cola; clearTimeout(VAULT.t); if(!VAULT.sucio) return VAULT.cola; VAULT.sucio=false; const txt=JSON.stringify(S);
+function bovedaFlush(){ if(!VAULT.dk) return VAULT.cola; clearTimeout(VAULT.t); if(!VAULT.sucio) return VAULT.cola; VAULT.sucio=false; try{ Almacen.sellar(); }catch(e){} const txt=JSON.stringify(S);
   VAULT.cola=VAULT.cola.then(async()=>{ try{ VAULT.env.data=await cifrarTxt(txt); localStorage.setItem(KEYV2,JSON.stringify(VAULT.env)); }catch(e){ toast("No se pudo guardar en este celular. Hacé una copia de seguridad."); } }); return VAULT.cola; }
 function bovedaPersistir(){ VAULT.sucio=true; return bovedaFlush(); }
 function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>bloquear(),1800); return; } }
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=1, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=2, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4221,6 +4221,17 @@ const Almacen=(function(){
     exportAll(){ const o={}; this.entidades().forEach(e=>{ o[e]=JSON.parse(JSON.stringify(this.getAll(e))); }); return o; },
     contar(e){ return this.getAll(e).length; },
     info(){ let b=0,prev=false; try{ const r=localStorage.getItem(KEYPREV); prev=!!r; b=r?r.length:0; }catch(e){} return {esquema:S.esquema||0,fecha:S.esquemaFecha||"",copiaPrevia:prev,bytesPrevia:b}; },
+    // Paso 2: sellado. Cada registro lleva id, updated_at (ms) y deleted. Los ids viejos se conservan; UUID solo en los nuevos.
+    _h:new Map(),
+    sellar(){ try{ if(window.__invBase||ROL!=="admin"||!S) return 0; let n=0; const ahora=Date.now();
+      for(const e of ["pacientes","visitas","lotes","turnos","frio","organismos"]){ if(!Array.isArray(S[e])) continue;
+        for(const x of S[e]){ if(!x||typeof x!=="object") continue; if(!x.id) x.id=uid(); if(typeof x.deleted!=="boolean") x.deleted=false;
+          const ua=x.updated_at; delete x.updated_at; const h=JSON.stringify(x); const k=e+":"+x.id; const antes=this._h.get(k);
+          if(typeof ua==="number"&&(antes===undefined||antes===h)) x.updated_at=ua; else { x.updated_at=ahora; n++; }
+          this._h.set(k,h); } }
+      const a=S.ajustes; if(a&&typeof a==="object"){ const ua=a.updated_at; delete a.updated_at; const h=JSON.stringify(a); const antes=this._h.get("ajustes");
+        if(typeof ua==="number"&&(antes===undefined||antes===h)) a.updated_at=ua; else { a.updated_at=ahora; n++; } this._h.set("ajustes",h); }
+      return n; }catch(err){ return 0; } },
     borrarPrevia(){ try{ localStorage.removeItem(KEYPREV); return true; }catch(e){ return false; } }
   };
 })();
@@ -5024,7 +5035,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="74d902df84";
+window.APP_VER="18a2884757";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
