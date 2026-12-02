@@ -2019,6 +2019,7 @@ function cargarLeaflet(){ if(window.L) return Promise.resolve(); if(_leafP) retu
   _leafP=cargarScript("https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js").then(()=>{ if(!window.L) throw new Error("x"); }).catch(()=>{ _leafP=null; throw new Error("mapa"); }); return _leafP; }
 function cargarScript(src){ return new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>no(new Error("No se pudo cargar "+src+". Hace falta abrir esta opción una vez con internet.")); document.head.append(s); }); }
 let _ocrW=null;
+function matarOCR(){ try{ if(_ocrW){ _ocrW.terminate(); } }catch(e){} _ocrW=null; }
 async function ocrWorker(){ if(!window.Tesseract) await cargarScript(OCR_BASE+"/tesseract.min.js");
   if(!_ocrW) _ocrW=await Tesseract.createWorker("spa",1,{workerPath:OCR_BASE+"/worker.min.js",corePath:OCR_BASE,langPath:OCR_BASE+"/lang",gzip:true,workerBlobURL:false,logger:m=>{ if(window._ocrProg&&m.status==="recognizing text") window._ocrProg(m.progress); }});
   return _ocrW; }
@@ -2084,7 +2085,7 @@ function camposDeTextoDNI(t){ const c=parseCamposTexto(t); const campos=Object.a
 const _puntosDNI=c=>["apellido","nombre","dni","nac","sexo"].filter(k=>c[k]).length;
 async function ocrDNI(cv,t1,prog){ // t1: texto de la 1.ª pasada (la de siempre). Devuelve campos unidos de hasta 3 pasadas.
   const _ini=Date.now(); let u=camposDeTextoDNI(t1); const pasos=[c=>prepararGris(reducirCanvas(c,0.6)),c=>prepararGris(reducirCanvas(c,0.4)),c=>prepararOCR(reducirCanvas(c,0.4)),c=>prepararGris(reducirCanvas(enderezar(c),0.6)),c=>prepararAdaptativo(reducirCanvas(enderezar(c),0.7)),c=>prepararAdaptativo(reducirCanvas(c,0.6)),prepararAdaptativo,prepararGris]; const conf0=(window._ocrUltimo&&window._ocrUltimo.confidence)||50; u.conf={}; Object.keys(u.campos).forEach(k=>u.conf[k]=conf0); const completo=x=>_puntosDNI(x.campos)>=(x.pantalla?4:4)&&(!x.pantalla||(x.campos.domicilio&&x.campos.telefono));
-  for(let i=0;i<pasos.length&&!completo(u)&&Date.now()-_ini<35000;i++){ try{ if(prog) prog("Probando otra forma de leer la imagen ("+(i+2)+" de "+(pasos.length+1)+")…"); const w=await ocrWorker(); const r=await w.recognize(pasos[i](copiaCanvas(cv))); const v=camposDeTextoDNI(r.data.text||"");
+  for(let i=0;i<pasos.length&&!completo(u)&&Date.now()-_ini<22000;i++){ try{ if(prog) prog("Probando otra forma de leer la imagen ("+(i+2)+" de "+(pasos.length+1)+")…"); const w=await ocrWorker(); const r=await w.recognize(pasos[i](copiaCanvas(cv))); const v=camposDeTextoDNI(r.data.text||"");
     if(v.pantalla) u.pantalla=true; const cf=r.data.confidence||0; const pNom=s=>String(s||"").split(/\s+/).filter(w=>w.replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ]/g,"").length>=3).join("").length; const nv=pNom((v.campos.apellido||"")+" "+(v.campos.nombre||"")), na=pNom((u.campos.apellido||"")+" "+(u.campos.nombre||""));
     if(v.campos.apellido&&((v.nomPant&&(!u.nomPant||nv>na+1))||!u.campos.apellido)){ u.campos.apellido=v.campos.apellido; if(v.campos.nombre) u.campos.nombre=v.campos.nombre; u.nomPant=u.nomPant||v.nomPant; u.dudas.add("apellido"); u.dudas.add("nombre"); }
     for(const [k,val] of Object.entries(v.campos)){ if(k==="apellido"||k==="nombre") continue; if(val&&(!u.campos[k]||(/^(domicilio|telefono)$/.test(k)&&cf>(u.conf[k]||0)+4&&val!==u.campos[k]))){ u.campos[k]=val; u.conf[k]=cf; u.dudas.add(k); } } }catch(e){} }
@@ -2136,7 +2137,7 @@ function agruparLineasOCR(words){ const W=(words||[]).filter(w=>w&&w.text&&w.tex
   W.forEach(w=>{ const l=L[L.length-1]; if(l&&Math.abs(cy(w)-l.cy)<0.55*Math.max(hh(w),l.h)){ l.w.push(w); l.cy=(l.cy*(l.w.length-1)+cy(w))/l.w.length; l.h=Math.max(l.h,hh(w)); } else L.push({cy:cy(w),h:hh(w),w:[w]}); });
   return L.map(l=>{ l.w.sort((a,b)=>a.bbox.x0-b.bbox.x0); return {txt:l.w.map(w=>w.text).join(" "),x0:Math.min(...l.w.map(w=>w.bbox.x0)),x1:Math.max(...l.w.map(w=>w.bbox.x1)),y0:Math.min(...l.w.map(w=>w.bbox.y0)),y1:Math.max(...l.w.map(w=>w.bbox.y1)),h:l.h}; }); }
 async function leerPantallaSalud(cv,prog){
-  const w=await ocrWorker(); const k=Math.min(1,1000/cv.width); if(prog) prog("Buscando los datos en la pantalla…");
+  const w=await ocrWorker(); const k=Math.min(1,1000/cv.width); if(prog) prog("Paso 1 de 3: mirando la imagen…");
   const rq=await w.recognize(prepararGris(reducirCanvas(cv,k))); const L=agruparLineasOCR(rq.data.words); const tq=rq.data.text||"";
   const iDoc=L.findIndex(l=>/[dp]ocument\w*\s+nacional|nacional\s+de\s+\S*ntidad|identidad\s*[:;]/i.test(l.txt)); if(iDoc<0) return {quick:tq,campos:null};
   let iFin=L.findIndex((l,i)=>i>iDoc&&/e-?mail|mail\s+part|@/i.test(l.txt)); if(iFin<0) iFin=L.findIndex((l,i)=>i>iDoc&&/efono/i.test(l.txt)); if(iFin<0) iFin=Math.min(L.length-1,iDoc+7); iFin=Math.min(L.length-1,iFin+0);
@@ -2146,18 +2147,18 @@ async function leerPantallaSalud(cv,prog){
   const cw=x1-x0, ch=y1-y0; if(cw<100||ch<60) return {quick:tq,campos:null};
   const mk=()=>{ const c=document.createElement("canvas"); c.width=Math.round(cw*s); c.height=Math.round(ch*s); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(cv,x0,y0,cw,ch,0,0,c.width,c.height); return c; };
   let u=null, texto=""; try{ await w.setParameters({tessedit_pageseg_mode:"6"});
-    for(const [i,f] of [prepararGris,prepararAdaptativo].entries()){ if(prog) prog(i?"Reforzando la lectura…":"Leyendo los datos ampliados…"); const r=await w.recognize(f(mk())); const v=camposDeTextoDNI(r.data.text||""); texto=texto||(r.data.text||"");
+    for(const [i,f] of [prepararGris,prepararAdaptativo].entries()){ if(prog) prog(i?"Paso 3 de 3: reforzando la lectura…":"Paso 2 de 3: leyendo los datos ampliados…"); const r=await w.recognize(f(mk())); const v=camposDeTextoDNI(r.data.text||""); texto=texto||(r.data.text||"");
       if(!u) u=v; else { for(const [kk,val] of Object.entries(v.campos)){ if(val&&!u.campos[kk]){ u.campos[kk]=val; u.dudas.add(kk); } } }
       if(u.pantalla&&u.campos.apellido&&u.campos.dni&&u.campos.nac&&(u.campos.domicilio||u.campos.telefono)) break; }
   }finally{ try{ await w.setParameters({tessedit_pageseg_mode:"3"}); }catch(e){} }
-  return {quick:tq,campos:u?u.campos:null,dudas:u?u.dudas:new Set(),pantalla:!!(u&&u.pantalla),texto}; }
+  return {quick:tq,campos:u?u.campos:null,dudas:u?u.dudas:new Set(),pantalla:!!(u&&u.pantalla),texto,pantallaVista:true}; }
 // Código de barras PDF417 del dorso del DNI argentino
 async function leerPDF417(canvas){
   if("BarcodeDetector" in window){ try{ const d=new BarcodeDetector({formats:["pdf417"]}); const r=await d.detect(canvas); if(r.length&&r[0].rawValue) return r[0].rawValue; }catch(e){} }
   try{ if(!window.ZXing) await cargarScript(OCR_BASE+"/zxing.min.js");
     const hints=new Map(); hints.set(ZXing.DecodeHintType.POSSIBLE_FORMATS,[ZXing.BarcodeFormat.PDF_417]); hints.set(ZXing.DecodeHintType.TRY_HARDER,true);
     const rd=new ZXing.MultiFormatReader(); rd.setHints(hints);
-    const _t0=Date.now(); for(const esc of [1,0.7,0.5,0.35]) for(const rot of [0,180,90,270]){ if(Date.now()-_t0>7000) break; const w=Math.round(canvas.width*esc), h=Math.round(canvas.height*esc); const t=document.createElement("canvas"); const gir=rot%180!==0; t.width=gir?h:w; t.height=gir?w:h;
+    const _t0=Date.now(); for(const esc of [1,0.7,0.5,0.35]) for(const rot of [0,180,90,270]){ if(Date.now()-_t0>4000) break; const w=Math.round(canvas.width*esc), h=Math.round(canvas.height*esc); const t=document.createElement("canvas"); const gir=rot%180!==0; t.width=gir?h:w; t.height=gir?w:h;
       const x=t.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,t.width,t.height); x.translate(t.width/2,t.height/2); x.rotate(rot*Math.PI/180); x.drawImage(canvas,-w/2,-h/2,w,h);
       try{ const src=new ZXing.HTMLCanvasElementLuminanceSource(t); const r=rd.decode(new ZXing.BinaryBitmap(new ZXing.HybridBinarizer(src))); if(r&&r.getText()) return r.getText(); }catch(e){} }
   }catch(e){ if(/internet/.test(e.message)) throw e; }
@@ -2281,9 +2282,10 @@ function personasDeFilas(filas,cab,dudas){ const mapa={}; Object.entries(CLAVES_
   return [...grupos.values()]; }
 async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={personas:[],avisos:[],fuente:nom,esImagen:/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)};
   const desdeTexto=(t,sure)=>{ const lst=personasDeListado(t,nom); if(lst.length>=3){ res.personas.push(...lst); res.avisos.push("Leí un listado de "+lst.length+" personas en "+nom+". Revisá cada una: lo amarillo es dudoso o falta (apellido y nombre, si no vienen con coma, pueden estar al revés)."); return {c:{campos:{},dudas:new Set()},v:{vacunas:[],sueltas:[]}}; } const c=parseCamposTexto(t); const v=parseVacunasTexto(t); const dni=/documento|republica argentina|mercosur|tramite|nacionalidad/.test(norm(t)); res.personas.push({campos:c.campos,dudas:c.dudas,vacunas:dni&&!v.vacunas.length?[]:v.vacunas,sueltas:v.sueltas,fuentes:[nom]}); return {c,v}; };
-  if(res.esImagen){ const cv=await imagenACanvas(file); prog("Buscando el código de barras del DNI…"); const cod=await leerPDF417(cv); const camp={}; let sure=false; if(cod){ const o=parseDNIcodigo(cod); if(o){ Object.assign(camp,o); sure=true; } }
-    let ps=null; if(!sure){ try{ ps=await leerPantallaSalud(cv,prog); }catch(e){ ps=null; } }
-    if(ps&&ps.campos&&ps.pantalla&&ps.campos.apellido&&(ps.campos.dni||ps.campos.nac)){ window._ocrUltimo={text:ps.texto||ps.quick}; res.personas.push({campos:ps.campos,dudas:new Set([...ps.dudas,"apellido","nombre"].filter(k=>ps.campos[k]||k==="nombre")),vacunas:[],sueltas:[],fuentes:[nom],codigo:false,deCodigo:[],texto:String(ps.texto||ps.quick||"").slice(0,1500)});
+  if(res.esImagen){ const cv=await imagenACanvas(file); let ps=null; try{ ps=await leerPantallaSalud(cv,prog); }catch(e){ ps=null; }
+    const esPant=!!(ps&&ps.campos&&ps.pantalla&&ps.campos.apellido&&(ps.campos.dni||ps.campos.nac)); const camp={}; let sure=false;
+    if(!esPant&&!(ps&&ps.pantallaVista)){ prog("Buscando el código de barras del DNI…"); const cod=await leerPDF417(cv); if(cod){ const o=parseDNIcodigo(cod); if(o){ Object.assign(camp,o); sure=true; } } }
+    if(esPant){ window._ocrUltimo={text:ps.texto||ps.quick}; res.personas.push({campos:ps.campos,dudas:new Set([...ps.dudas,"apellido","nombre"].filter(k=>ps.campos[k]||k==="nombre")),vacunas:[],sueltas:[],fuentes:[nom],codigo:false,deCodigo:[],texto:String(ps.texto||ps.quick||"").slice(0,1500)});
       res.avisos.push("Leí la pantalla de la historia clínica de "+nom+". Revisá que apellido y nombre estén bien (lo amarillo es dudoso) y completá lo que falte."); return res; }
     prog("Leyendo el texto de la imagen (puede tardar un poco)…"); const t=await ocrDe(cv); const ultimoOcr=window._ocrUltimo; let c=parseCamposTexto(t); const pareceDNI=/documento|republica argentina|mercosur|tramite|nacionalidad|domicilio|surname|apellido|idarg|<<</.test(norm(t))||t.trim().length<25||(_puntosDNI(c.campos)<3&&!parseVacunasTexto(t).vacunas.length);
     let pantalla=false; let lst=(!sure&&!/documento nacional de identidad|direccion particular|registro unico de informacion/.test(norm(t)))?personasDeListado(t,nom):[];
@@ -2332,9 +2334,10 @@ function dialogoCargaArchivo(opts){ opts=opts||{};
   const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"}); const avisos=el("div");
   const alElegir=async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; await procesar(fs); };
   const inp=el("input",{type:"file",hidden:true,multiple:true,onchange:alElegir}); // sin filtro: así el celular deja elegir fotos, capturas, Excel, Word y PDF juntos
-  async function procesar(fs){ const listas=[], av=[], externos=[]; barra.hidden=false; window._ocrProg=p=>{ barra.value=p; };
-    for(let i=0;i<fs.length;i++){ const f=fs[i]; estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+f.name; barra.value=0; try{ const r=await leerArchivoCarga(f,t=>{ estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+t; }); r.personas.forEach(p=>p.multi=p.multi||r.personas.length>1&&!!r.externo===false&&p.fuentes[0]===f.name&&r.personas.length>1&&/xls|csv/i.test(f.name)); listas.push(r.personas); av.push(...r.avisos); if(r.externo) externos.push({...r.externo,nombre:f.name}); }catch(err){ av.push("No pude leer "+f.name+": "+(/memory|alloc|bitmap|decode/i.test(String(err.message))?"la imagen es muy pesada o de un formato que este celular no abre. Probá con una captura de pantalla.":/cargar|internet|network|fetch/i.test(String(err.message))?"el lector de imágenes no se pudo cargar. Abrí la app una vez con internet y volvé a probar.":err.message)); } }
-    barra.hidden=true; window._ocrProg=null; if(listas.flat().some(p=>p.codigo)){ for(let k=av.length-1;k>=0;k--) if(/código de barras del DNI/.test(av[k])) av.splice(k,1); } if(externos.length&&!listas.flat().length){ cerrarOverlay(); importarExterno(externos[0].tipo,externos[0].filas,externos[0].nombre); return; }
+  let cancelar=null; const btnCancel=el('button',{type:'button',class:'btn ghost full',hidden:true,onclick:()=>{ if(cancelar) cancelar(); }},'✋ Cancelar y completar a mano');
+  async function procesar(fs){ const listas=[], av=[], externos=[]; barra.hidden=false; btnCancel.hidden=false; let cancelado=false; const pCancel=new Promise(ok=>{ cancelar=()=>{ cancelado=true; ok('cancel'); }; }); window._ocrProg=p=>{ barra.value=p; };
+    for(let i=0;i<fs.length;i++){ const f=fs[i]; estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+f.name; barra.value=0; try{ const r=await Promise.race([leerArchivoCarga(f,t=>{ if(!cancelado) estado.textContent="Archivo "+(i+1)+" de "+fs.length+": "+t; }),pCancel]); if(r==='cancel'){ matarOCR(); listas.push([{campos:{},dudas:new Set(),vacunas:[],sueltas:[],fuentes:[f.name],codigo:false,deCodigo:[],texto:''}]); av.push('Cancelaste la lectura: completá los datos a mano.'); break; } r.personas.forEach(p=>p.multi=p.multi||r.personas.length>1&&!!r.externo===false&&p.fuentes[0]===f.name&&r.personas.length>1&&/xls|csv/i.test(f.name)); listas.push(r.personas); av.push(...r.avisos); if(r.externo) externos.push({...r.externo,nombre:f.name}); }catch(err){ av.push("No pude leer "+f.name+": "+(/memory|alloc|bitmap|decode/i.test(String(err.message))?"la imagen es muy pesada o de un formato que este celular no abre. Probá con una captura de pantalla.":/cargar|internet|network|fetch/i.test(String(err.message))?"el lector de imágenes no se pudo cargar. Abrí la app una vez con internet y volvé a probar.":err.message)); } }
+    barra.hidden=true; btnCancel.hidden=true; window._ocrProg=null; if(listas.flat().some(p=>p.codigo)){ for(let k=av.length-1;k>=0;k--) if(/código de barras del DNI/.test(av[k])) av.splice(k,1); } if(externos.length&&!listas.flat().length){ cerrarOverlay(); importarExterno(externos[0].tipo,externos[0].filas,externos[0].nombre); return; }
     const personas=unirPersonas(listas); if(!personas.length){ estado.textContent=""; avisos.replaceChildren(...av.map(t=>el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},t)),el("p",{},"No encontré datos para cargar.")); return; }
     pantallaRevision(personas,av,fs.filter(f=>/^image\/|pdf$/i.test(f.type||"")||/\.(pdf|jpe?g|png|webp)$/i.test(f.name)),opts); }
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
@@ -2342,7 +2345,7 @@ function dialogoCargaArchivo(opts){ opts=opts||{};
       el("p",{class:"small"},el("b",{},"Todo se lee en este celular."),", no se envía ninguna foto ni dato a internet. Antes de guardar vas a ver todo lo leído para corregirlo."),
       el("button",{class:"btn big",onclick:()=>inp.click()},"📎 Elegir archivos (foto, captura, Excel, Word, PDF)"),el("p",{class:"small muted",style:"margin:6px 0 0"},"Podés elegir varios a la vez, por ejemplo la captura de la historia clínica y el Excel. La app los lee juntos y los une por DNI o nombre.")),
     el("div",{class:"card small"},el("b",{},"Qué lee bien: "),"capturas de pantalla, texto impreso, PDF con texto, Excel, CSV, Word (.docx) y el código de barras del dorso del DNI.",el("br"),el("b",{},"Qué lee mal: "),"letra a mano, fotos borrosas, torcidas, con sombras o reflejos, y carnets con sellos encima del texto. Si algo no se lee, queda en blanco para que lo completes."),
-    estado,barra,avisos,inp);
+    estado,barra,btnCancel,avisos,inp);
   abrirOverlay("Cargar desde archivo",c); }
 let _orgAsignar="";
 function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{}; _orgAsignar="";
