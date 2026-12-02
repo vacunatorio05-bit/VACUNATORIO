@@ -3727,7 +3727,7 @@ function abrirTurnos(){
         el("button",{class:"btn sm"+(t.estado==="asistio"?"":" ghost"),onclick:()=>{ t.estado=t.estado==="asistio"?"":"asistio"; save(); pintar(); }},"✔ Asistió"),
         el("button",{class:"btn sm"+(t.estado==="falto"?" danger":" ghost"),onclick:()=>{ t.estado=t.estado==="falto"?"":"falto"; save(); pintar(); }},"✖ No asistió"),
         t.pacId&&S.pacientes.some(p=>p.id===t.pacId)?el("button",{class:"btn ghost sm",onclick:()=>{ cerrarOverlay(); flujoRegistro(S.pacientes.find(p=>p.id===t.pacId)); }},"💉 Aplicar"):null,
-        el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este turno?")){ S.turnos=S.turnos.filter(x=>x!==t); save(); pintar(); } }},"Borrar"))));
+        el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este turno?")){ Almacen.delete("turnos",t); pintar(); } }},"Borrar"))));
     c.replaceChildren(btnDocs("turnos"),
       el("div",{class:"chips"},el("span",{class:"chip ex"},"Hoy: "+hoy.length+" turnos"),sin?el("span",{class:"chip warn"},sin+" pasados sin marcar"):null),
       el("div",{class:"toolbar"},...[["hoy","Hoy"],["proximos","Próximos"],["pasados","Pasados"]].map(([k,t])=>el("button",{class:"btn sm"+(ver===k?"":" ghost"),onclick:()=>{ ver=k; pintar(); }},t)),el("button",{class:"btn sm",style:"margin-left:auto",onclick:()=>nuevo()},"+ Nuevo turno")),
@@ -3744,7 +3744,7 @@ function abrirTurnos(){
     const f=el("form",{class:"form"},el("label",{},"Paciente",q,sel),el("label",{},"Fecha",fecha),el("label",{},"Hora",hora),el("label",{},"Vacuna",vac),el("label",{},"Nota",nota),
       el("div",{class:"toolbar"},el("button",{class:"btn",type:"submit"},"Guardar turno"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarSheet()},"Cancelar")));
     f.addEventListener("submit",e=>{ e.preventDefault(); const p=S.pacientes.find(x=>x.id===sel.value); const nombre=p?nombreCompleto(p):q.value.trim(); if(!nombre){ toast("Elegí o escribí el paciente"); return; } if(!fecha.value){ toast("Falta la fecha"); return; }
-      S.turnos.push({id:uid(),fecha:fecha.value,hora:hora.value,pacId:p?p.id:"",paciente:nombre,vacuna:vac.value,nota:nota.value.trim(),estado:""}); save(); cerrarSheet(); pintar(); toast("Turno guardado"); });
+      Almacen.save("turnos",{id:uid(),fecha:fecha.value,hora:hora.value,pacId:p?p.id:"",paciente:nombre,vacuna:vac.value,nota:nota.value.trim(),estado:""}); cerrarSheet(); pintar(); toast("Turno guardado"); });
     abrirSheet("Nuevo turno",f); };
   pintar(); abrirOverlay("Turnos",c);
 }
@@ -4164,7 +4164,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=2, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=3, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4188,7 +4188,17 @@ const Almacen=(function(){
       const a=S.ajustes; if(a&&typeof a==="object"){ const ua=a.updated_at; delete a.updated_at; const h=JSON.stringify(a); const antes=this._h.get("ajustes");
         if(typeof ua==="number"&&(antes===undefined||antes===h)) a.updated_at=ua; else { a.updated_at=ahora; n++; } this._h.set("ajustes",h); }
       return n; }catch(err){ return 0; } },
-    borrarPrevia(){ try{ localStorage.removeItem(KEYPREV); return true; }catch(e){ return false; } }
+    borrarPrevia(){ try{ localStorage.removeItem(KEYPREV); return true; }catch(e){ return false; } },
+    // Paso 3: escrituras. Agregar o actualizar un registro; borrar manda a la papelera (S.papelera) y restaurar lo devuelve.
+    save(e,rec){ const L=lista(e); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; if(!rec||typeof rec!=="object") throw new Error("Registro inválido");
+      if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false;
+      const i=S[LISTAS[e]].findIndex(x=>x===rec||(x&&x.id===rec.id)); if(i>=0){ if(S[LISTAS[e]][i]!==rec) S[LISTAS[e]][i]=rec; } else S[LISTAS[e]].push(rec);
+      save(); return rec; },
+    delete(e,quien){ lista(e); const L=S[LISTAS[e]]||[]; const i=L.findIndex(x=>x===quien||(x&&typeof quien==="string"&&x.id===quien)); if(i<0) return false;
+      const r=L.splice(i,1)[0]; r.deleted=true; r.updated_at=Date.now(); S.papelera=Array.isArray(S.papelera)?S.papelera:[]; S.papelera.push(Object.assign({_ent:e},r)); save(); return true; },
+    restore(e,id){ lista(e); const P=Array.isArray(S.papelera)?S.papelera:[]; const i=P.findIndex(x=>x&&x._ent===e&&x.id===id); if(i<0) return false;
+      const r=P.splice(i,1)[0]; delete r._ent; r.deleted=false; r.updated_at=Date.now(); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; S[LISTAS[e]].push(r); save(); return true; },
+    papelera(e){ const P=Array.isArray(S.papelera)?S.papelera:[]; return e?P.filter(x=>x&&x._ent===e):P.slice(); }
   };
 })();
 window.Almacen=Almacen;
