@@ -2,13 +2,10 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<script src="ocr/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
 /* Layout: app de una columna para celular, encabezado fijo arriba y barra de pestañas abajo */
 :root{
-  --bg:#F8FAFC; --surface:#ffffff; --ink:#0F172A; --muted:#556275; --line:#E2E8F0;
+  --bg:#F8FAFC; --surface:#ffffff; --ink:#0F172A; --muted:#475569; --line:#E2E8F0;
   --accent:#0F5C6E; --accent-ink:#ffffff; --accent-soft:#DDF0F4; --accent2:#0E7490; --gold:#F2C94C; --rojo-inst:#B91C1C;
   --hdr1:#0F5C6E; --hdr2:#164E63;
   --bad:#B91C1C; --bad-soft:#FEE2E2; --warn:#B45309; --warn-soft:#FEF3C7;
@@ -116,6 +113,13 @@ body.bloqueado>.hoja-fondo{z-index:90}
 .lk-rec{display:flex;flex-direction:column;gap:12px;align-items:center}
 .lk-clave{font:700 1.35rem ui-monospace,Menlo,monospace;letter-spacing:.06em;background:rgba(255,255,255,.15);border:2px dashed rgba(255,255,255,.7);border-radius:12px;padding:14px 10px;word-break:break-all;user-select:all}
 .lk-rec .check{display:flex;gap:8px;align-items:center;text-align:left}
+/* Fase 1: toques de mínimo 44 px y contraste */
+button,.btn,select,summary,label.btn,a.btn,input[type=search],input[type=text],input[type=tel],input[type=number],input[type=date],input[type=password],input[type=email]{min-height:44px}
+.btn.sm,.mic{min-width:44px}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}.check input{width:24px;height:24px;flex:none}
+::placeholder{color:var(--muted);opacity:1}
+nav.tabs button{min-height:48px;font-size:.75rem}
+.small,.muted{line-height:1.4}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(86px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;z-index:40;max-width:90vw}
 details summary{cursor:pointer;font-weight:700}
 .mapa{height:min(55vh,420px);border-radius:12px;border:1px solid var(--line);overflow:hidden;background:var(--gray-soft);position:relative;z-index:1}
@@ -612,7 +616,7 @@ const corto=r=>r.vac+" "+r.dosis;
 /* ===================== UI GENERAL ===================== */
 const $=s=>document.querySelector(s);
 function el(tag,attrs={},...kids){ const e=document.createElement(tag); for(const[k,v] of Object.entries(attrs)){ if(k==="class") e.className=v; else if(k.startsWith("on")) e.addEventListener(k.slice(2),v); else if(v!==false && v!=null) e.setAttribute(k,v===true?"":v); } kids.flat().forEach(k=>{ if(k==null||k===false) return; e.append(k.nodeType?k:document.createTextNode(String(k))); }); return e; }
-function toast(t){ const x=$("#toast"); x.textContent=t; x.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>x.hidden=true,2800); }
+function toast(t){ toast._u=Date.now(); const x=$("#toast"); x.textContent=t; x.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>x.hidden=true,2800); }
 let TAB="pendientes", filtro="", filtroPend="todos";
 function setTab(t){ TAB=t; const nt=(t==="escuelas"||t==="calendario")?"mas":t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current", b.dataset.tab===nt?"true":"false")); render(); window.scrollTo(0,0); }
 document.querySelectorAll("nav.tabs button").forEach(b=>b.addEventListener("click",()=>setTab(b.dataset.tab)));
@@ -772,6 +776,10 @@ function respuestaVacunacion(l,f){
       el("button",{class:"btn ghost",type:"button",style:"min-height:44px",onclick:()=>abrirPaciente(p.id)},"Ver ficha completa"));
   }));
 }
+function vacioPacientes(){ return el("div",{class:"card",style:"text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;padding:22px 16px"},
+  el("div",{style:"font-size:2.4rem","aria-hidden":"true"},"🧑‍🤝‍🧑"),el("b",{style:"font-size:1.1rem"},"Todavía no cargaste pacientes"),
+  el("p",{class:"muted",style:"margin:0;max-width:30ch"},"Cargá el primero a mano, o traelos de una foto o una planilla. Todo queda solo en este celular."),
+  el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",type:"button",onclick:()=>editarPaciente(null)},"+ Nuevo paciente"),el("button",{class:"btn ghost",type:"button",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto o planilla"))); }
 function vPacientes(v){
   v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
@@ -782,7 +790,7 @@ function vPacientes(v){
     const f=filtro.trim().toLowerCase();
     const pal=norm(f).split(" ").filter(Boolean), fd=f.replace(/[.\s]/g,"");
     const l=S.pacientes.filter(p=>!f||(()=>{ const t=norm((p.apellido||"")+" "+(p.nombre||"")+" "+(p.dni||"")); return pal.every(w=>t.includes(w))||(fd.length>=3&&/^\d+$/.test(fd)&&String(p.dni||"").replace(/\D/g,"").includes(fd)); })()).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b)));
-    cont.replaceChildren(...(f?[respuestaVacunacion(l,f)]:[]), l.length? el("div",{class:"list"},l.slice(0,300).map(p=>filaPaciente(p,p.escuela?p.escuela+" "+p.curso:p.domicilio))) : el("p",{class:"muted"},"No hay pacientes que coincidan."));
+    cont.replaceChildren(...(f?[respuestaVacunacion(l,f)]:[]), l.length? el("div",{class:"list"},l.slice(0,300).map(p=>filaPaciente(p,p.escuela?p.escuela+" "+p.curso:p.domicilio))) : (f?el("p",{class:"muted"},"No hay pacientes que coincidan."):vacioPacientes()));
     if(l.length>300) cont.append(el("p",{class:"small muted"},"Mostrando 300 de "+l.length+". Usá el buscador."));
   }
   pintar();
@@ -1284,7 +1292,7 @@ function constanciaDialogo(p){
   const vac=el("input",{id:"cn-vac",value:S.ajustes.vacunador||"",placeholder:"Nombre y apellido",autocomplete:"off",style:"width:100%;box-sizing:border-box"});
   const mat=el("input",{id:"cn-mat",value:S.ajustes.matricula||"",placeholder:"Matrícula o legajo (opcional)",autocomplete:"off",style:"width:100%;box-sizing:border-box"});
   const guardarAj=()=>{ S.ajustes.vacunador=vac.value.trim(); S.ajustes.matricula=mat.value.trim(); save(); };
-  const armar=async()=>{ if(!window.jspdf){ toast("Para armar el PDF hace falta abrir la app una vez con internet."); return null; }
+  const armar=async()=>{ try{ await cargarJsPDF(); }catch(e){ toast(e.message); return null; }
     guardarAj(); const regs=registrosConstancia(p,alc.value); const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}); dibujarConstancia(doc,p,regs,{vacunador:vac.value.trim(),matricula:mat.value.trim()});
     return {regs,blob:doc.output("blob"),nombre:"Constancia_"+slug(p.apellido||"paciente")+"_"+(p.dni||"")+"_"+iso(hoy)+".pdf"}; };
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
@@ -1445,11 +1453,11 @@ function dibujarConstanciaVisita(doc,v,opt){
   const vn=v.vacunador||S.ajustes.vacunador||""; if(vn) doc.text(vn+(S.ajustes.matricula?" · Mat./Legajo "+S.ajustes.matricula:""),55,y+10,{align:"center"});
   doc.setFontSize(7); doc.setTextColor(110); doc.text("Emitida el "+fmt(iso(hoy))+" a partir de los registros del vacunatorio.",14,282); }
 async function constanciaVisitaPDF(v){
-  if(!window.jspdf){ toast("Para armar el PDF hace falta abrir la app una vez con internet."); return; }
+  try{ await cargarJsPDF(); }catch(e){ toast(e.message); return; }
   const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"}); dibujarConstanciaVisita(doc,v);
   return guardarArchivo("Constancia_visita_"+(v.fecha||iso(hoy))+"_"+slug((v.personas||v.direccion||"visita").slice(0,30))+".pdf",doc.output("blob"),"application/pdf"); }
 async function carnetPDF(p){
-  if(!window.jspdf){ toast("Para armar el PDF hace falta abrir la app una vez con internet."); return; }
+  try{ await cargarJsPDF(); }catch(e){ toast(e.message); return; }
   const nombre="Carnet_"+slug(p.apellido||"paciente")+"_"+(p.dni||"")+"_"+iso(hoy)+".pdf";
   try{ const adulto=p.nac&&edadMeses(p.nac)>=18*12; const C=adulto?CPL.adultos:CPL.ninos;
     const [i1,i2]=await Promise.all([imgCarnet(C.img,1),imgCarnet(C.img,2)]);
@@ -1460,7 +1468,7 @@ async function carnetPDF(p){
     return guardarArchivo(nombre,doc.output("blob"),"application/pdf"); } }
 // Un solo PDF con una hoja por persona (para imprimir o compartir por WhatsApp)
 async function certificadosPDF(lista,nombre,opt){
-  if(!window.jspdf){ toast("Para armar el PDF hace falta abrir la app una vez con internet."); return; }
+  try{ await cargarJsPDF(); }catch(e){ toast(e.message); return; }
   if(!lista.length){ toast("No hay nadie para el certificado"); return; }
   const doc=new window.jspdf.jsPDF({unit:"mm",format:"a4"});
   lista.forEach((p,i)=>{ if(i) doc.addPage(); dibujarCarnet(doc,p,opt||{}); });
@@ -1990,6 +1998,10 @@ function importarExterno(tipo,filas,nombre){
 }
 /* ===================== CARGAR DESDE FOTO, CAPTURA O ARCHIVO (todo se lee en este celular; nada sale a internet) ===================== */
 const OCR_BASE="ocr";
+let _pdfP=null, _leafP=null;
+function cargarJsPDF(){ if(window.jspdf) return Promise.resolve(); if(_pdfP) return _pdfP; _pdfP=cargarScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js").then(()=>{ if(!window.jspdf) throw new Error("x"); }).catch(()=>{ _pdfP=null; throw new Error("Para armar el PDF hace falta abrir la app una vez con internet."); }); return _pdfP; }
+function cargarLeaflet(){ if(window.L) return Promise.resolve(); if(_leafP) return _leafP; if(!document.getElementById("leaflet-css")){ const l=document.createElement("link"); l.id="leaflet-css"; l.rel="stylesheet"; l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.append(l); }
+  _leafP=cargarScript("https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js").then(()=>{ if(!window.L) throw new Error("x"); }).catch(()=>{ _leafP=null; throw new Error("mapa"); }); return _leafP; }
 function cargarScript(src){ return new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>no(new Error("No se pudo cargar "+src+". Hace falta abrir esta opción una vez con internet.")); document.head.append(s); }); }
 let _ocrW=null;
 async function ocrWorker(){ if(!window.Tesseract) await cargarScript(OCR_BASE+"/tesseract.min.js");
@@ -2877,8 +2889,9 @@ function vVisitas(v){
   v.append(el("select",{id:"f-tipo","aria-label":"Tipo de visita",onchange:e=>{filtroTipo=e.target.value;render();}},[["todos","Todos los tipos (un mapa por tipo: elegí uno)"],...TIPOS_VIS.map(t=>[t[0],t[1]])].map(([k,t])=>el("option",{value:k,selected:filtroTipo===k},t))));
   v.append(el("div",{class:"chips"},el("span",{class:"chip ex"},lista.length+" visitas"),RESULTADOS.filter(r=>porRes[r[0]]).map(r=>el("span",{class:"chip"},r[1]+": "+porRes[r[0]]))));
   const caja=el("div",{id:"mapa",class:"mapa"}); v.append(caja);
-  if(window.L && document.querySelector('link[rel="manifest"]')){
-    setTimeout(()=>{
+  if(document.querySelector('link[rel="manifest"]')){
+    caja.append(el("div",{class:"mapa-off"},"Cargando el mapa…"));
+    cargarLeaflet().then(()=>{ if(!caja.isConnected) return; caja.replaceChildren();
       try{ if(MAPA){ MAPA.remove(); MAPA=null; } }catch(e){}
       MAPA=L.map(caja).setView(CENTRO,15);
       L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(MAPA);
@@ -2890,7 +2903,7 @@ function vVisitas(v){
         const div=document.createElement("div"); div.append(el("b",{},fmt(x.fecha)+" "+(x.hora||"")),el("br"),tipoInfo(x.tipo)[1]+(x.detalle?": "+x.detalle:""),el("br"),r[1],x.direccion?el("div",{},x.direccion):null,x.personas?el("div",{},x.personas):null);
         L.circleMarker([x.lat,x.lng],{radius:9,color:tipoInfo(x.tipo)[2],weight:3,fillColor:r[2],fillOpacity:.95}).addTo(MAPA).bindPopup(div); });
       if(pts.length>1) MAPA.fitBounds(pts,{padding:[30,30],maxZoom:17}); else if(pts.length) MAPA.setView(pts[0],17);
-    },0);
+    }).catch(()=>{ caja.replaceChildren(el("div",{class:"mapa-off"},"No se pudo cargar el mapa. Hace falta abrir esta pantalla una vez con internet. Igual podés anotar las visitas.")); });
   } else caja.append(el("div",{class:"mapa-off"},"El mapa y el GPS funcionan en la versión instalable de la app. Acá igual podés anotar las visitas."));
   v.append(el("div",{class:"chips"},RESULTADOS.map(r=>el("span",{class:"chip"},el("span",{style:"display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;background:"+r[2]}),r[1])),el("span",{class:"chip bad"},"■ Paciente con vacunas atrasadas (número = cuántas faltan)")));
   v.append(el("div",{class:"chips"},el("span",{class:"small muted"},"Borde del círculo = tipo:"),TIPOS_VIS.map(t=>el("span",{class:"chip",style:"border:2px solid "+t[2]},t[1]))));
@@ -3217,6 +3230,7 @@ function hojasCompletas(){
 }
 async function exportarTodo(){
   const H=hojasCompletas(); const nombre="Excel_completo_"+iso(hoy);
+  try{ await cargarXLSX(); }catch(e){}
   if(window.XLSX){ const wb=XLSX.utils.book_new(); Object.entries(H).forEach(([k,f])=>XLSX.utils.book_append_sheet(wb,XLSX.utils.json_to_sheet(f.length?f:[{}]),k));
     const out=XLSX.write(wb,{bookType:"xlsx",type:"array"}); return guardarArchivo(nombre+".xlsx",new Blob([out],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); }
   // Sin la librería de Excel (sin internet la primera vez): tres CSV
@@ -3975,7 +3989,10 @@ function bovedaFlush(){ if(!VAULT.dk) return VAULT.cola; clearTimeout(VAULT.t); 
   VAULT.cola=VAULT.cola.then(async()=>{ try{ VAULT.env.data=await cifrarTxt(txt); localStorage.setItem(KEYV2,JSON.stringify(VAULT.env)); }catch(e){ toast("No se pudo guardar en este celular. Hacé una copia de seguridad."); } }); return VAULT.cola; }
 function bovedaPersistir(){ VAULT.sucio=true; return bovedaFlush(); }
 function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>bloquear(),1800); return; } }
-  if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); }
+  if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
+/* Aviso uniforme «✓ Guardado»: solo si la persona tocó algo hace poco y no salió ya otro aviso. */
+document.addEventListener("pointerdown",()=>{ window.__ult=Date.now(); },true); document.addEventListener("keydown",()=>{ window.__ult=Date.now(); },true);
+function avisoGuardado(){ clearTimeout(avisoGuardado._t); avisoGuardado._t=setTimeout(()=>{ if(document.body.classList.contains("bloqueado")) return; if(Date.now()-(window.__ult||0)>6000) return; if(Date.now()-(toast._u||0)<2500) return; toast("✓ Guardado"); },700); }
 addEventListener("pagehide",()=>{ bovedaFlush(); });
 document.addEventListener("visibilitychange",()=>{ if(document.hidden) bovedaFlush(); });
 // Copia cifrada con contraseña (archivo .vtc)
@@ -4023,12 +4040,13 @@ function lkTeclado(o){ let pin=""; const dots=el("div",{class:"lk-dots"}); const
   LK_KEY=e=>{ if(/^\d$/.test(e.key)) add(e.key); else if(e.key==="Backspace") del(); else if(e.key==="Enter") enviar(); };
   const tick=()=>{ const e=esperaSeg(); if(e>0){ msg.textContent="Demasiados intentos. Esperá "+(e>=60?Math.ceil(e/60)+" min":e+" s")+"."; } else if(/Demasiados/.test(msg.textContent)) msg.textContent=""; pintar(); }; LK_TM=setInterval(tick,1000); tick(); }
 function lkCrearPin(titulo,alTener,sub){ lkTeclado({titulo,sub:sub||"Elegí de 4 a 8 números (mejor 6). Es la llave que protege los datos. Te lo pido dos veces.",boton:"Seguir",aceptar:async p1=>{ if(pinDebil(p1)) return "Ese PIN es muy fácil de adivinar (1234, 0000…). Elegí otro."; lkTeclado({titulo:"Repetí el mismo PIN",sub:"Escribilo otra vez, igual que recién.",boton:"Confirmar",aceptar:async p2=>{ if(p2!==p1){ lkCrearPin(titulo,alTener,sub); return undefined; } await alTener(p1); }}); } }); }
-function nodoClaveRec(rec,continuar){ const chk=el("input",{type:"checkbox",id:"rec-ok"}); const go=el("button",{class:"btn",type:"button",id:"rec-seguir",disabled:true,onclick:continuar},"Continuar"); chk.onchange=()=>{ go.disabled=!chk.checked; };
+function nodoClaveRec(rec,continuar){ const chk=el("input",{type:"checkbox",id:"rec-ok"}); const go=el("button",{class:"btn",type:"button",id:"rec-seguir",disabled:true,onclick:()=>{ if(chk.checked) continuar(); else toast("Primero marcá la casilla: confirmá que guardaste la clave"); }},"Continuar"); const aviso=el("div",{class:"small muted",id:"rec-aviso",style:"text-align:center"},"Marcá la casilla para poder continuar.");
+  const sync=()=>{ go.disabled=!chk.checked; go.setAttribute("aria-disabled",String(!chk.checked)); aviso.hidden=chk.checked; }; ["change","input","click"].forEach(ev=>chk.addEventListener(ev,sync)); setTimeout(sync,0); setTimeout(sync,300);
   return el("div",{class:"lk-rec"},el("h2",{style:"font-family:var(--f-display);margin:0"},"Tu clave de recuperación"),
     el("p",{class:"small",style:"margin:0"},"Los datos están cifrados con tu PIN. Si te olvidás el PIN, esta clave es la ÚNICA forma de recuperarlos (además de una copia cifrada con contraseña). Sin PIN y sin clave, nadie puede leerlos."),
     el("div",{class:"lk-clave",id:"rec-clave"},rec),
     el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn ghost sm",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(rec); toast("Copiada"); }catch(e){ toast("No se pudo copiar: anotala o descargá el archivo"); } }},"Copiar"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>descargarArchivo("Clave_de_recuperacion_vacunatorio.txt","Clave de recuperación del Vacunatorio CS N° 41 Tres Cerritos\n"+rec+"\n\nGuardala en un lugar seguro (no en este mismo celular). Con ella se puede volver a entrar si se olvida el PIN.","text/plain")},"Descargar")),
-    el("label",{class:"check"},chk,"Ya la guardé en un lugar seguro"),go); }
+    el("label",{class:"check"},chk,"Ya la guardé en un lugar seguro"),aviso,go); }
 function bloquear(){ return Promise.resolve(bovedaFlush()).then(()=>{ const h=VAULT.env&&VAULT.env.h&&VAULT.env.h[ROL==="admin"?"admin":"guest"]; if(VAULT.dk&&h&&!h.prf&&!h.local) bloquearSuave(); else location.reload(); }); }
 function bloquearSuave(){ cerrarOverlayQuieto(); $("#view").replaceChildren(); window.__invBase=null; lkSuave(); }
 function cerrarOverlayQuieto(){ cerrarSheet(); const o=$("#overlay"); o.hidden=true; o.replaceChildren(); document.body.style.overflow=""; document.querySelectorAll(".hoja-fondo").forEach(x=>x.remove()); }
@@ -4480,7 +4498,7 @@ async function descargarArchivo(nombre, data, tipo){
     txt? el("button",{class:"btn",onclick:async()=>{ try{ await navigator.clipboard.writeText(txt); toast("Copiado"); }catch(e){ $("#copia-txt").select(); toast("Seleccioná y copiá"); } }},"Copiar") : null);
   abrirOverlay(nombre, box);
 }
-function hojaXLSX(filas, nombreHoja){
+async function hojaXLSX(filas, nombreHoja){ try{ await cargarXLSX(); }catch(e){}
   if(!window.XLSX) return null;
   const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(filas), nombreHoja.slice(0,30));
   const out=XLSX.write(wb,{bookType:"xlsx",type:"array"});
@@ -4489,7 +4507,7 @@ function hojaXLSX(filas, nombreHoja){
 function aCSVcoma(filas){ if(!filas.length) return ""; const h=Object.keys(filas[0]); const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"'; return [h.map(q).join(","),...filas.map(f=>h.map(k=>q(f[k])).join(","))].join("\n"); }
 function aCSV(filas){ if(!filas.length) return ""; const h=Object.keys(filas[0]); const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"'; return [h.map(q).join(";"),...filas.map(f=>h.map(k=>q(f[k])).join(";"))].join("\n"); }
 function filaExport(p){ const r=resumen(p); return {Apellido:p.apellido,Nombre:p.nombre,DNI:p.dni,"Fecha nac.":fmt(p.nac),Edad:edadTexto(edadMeses(p.nac)),Domicilio:p.domicilio,Barrio:p.barrio||"","Teléfono":p.telefono,Tutor:p.tutor||"",Escuela:p.escuela,Curso:p.curso,"Verificación":p.verif||"",Atrasadas:r.atrasada.map(corto).join(", "),"Le tocan ahora":r.pendiente.map(corto).join(", ")}; }
-async function exportarFilas(filas,base){ const b=hojaXLSX(filas,base); if(b) return guardarArchivo(base+".xlsx",b); return guardarArchivo(base+".csv",aCSV(filas)); }
+async function exportarFilas(filas,base){ const b=await hojaXLSX(filas,base); if(b) return guardarArchivo(base+".xlsx",b); return guardarArchivo(base+".csv",aCSV(filas)); }
 function exportarPendientes(lista){ exportarFilas(lista.map(x=>filaExport(x.p)),"Excel_faltantes_"+iso(hoy)); }
 function exportarEscuela(e,cursos){ const filas=[]; Object.keys(cursos).sort().forEach(c=>cursos[c].forEach(p=>filas.push(Object.assign({Curso:c},filaExport(p),{Estado:resumen(p).faltan?"Faltan vacunas":"Al día"})))); exportarFilas(filas,("Escuelas_"+e).replace(/[^\wáéíóúñÁÉÍÓÚÑ ]+/g,"").replace(/\s+/g,"_")); }
 
@@ -4556,9 +4574,9 @@ function leerArchivo(file){
     return; }
   const rd=new FileReader();
   const esCSV=/\.(csv|txt)$/i.test(file.name);
-  rd.onload=()=>{
+  rd.onload=async()=>{
     try{
-      let filas;
+      let filas; try{ await cargarXLSX(); }catch(e){}
       if(window.XLSX){
         let wb;
         if(esCSV) wb=XLSX.read(rd.result,{type:"string",cellDates:true});
