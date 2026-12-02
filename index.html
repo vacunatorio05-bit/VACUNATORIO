@@ -4228,11 +4228,20 @@ function orgDeFilas(A){ const out=[];
     const tel=rest.find(orgEsTel)||""; rest=rest.filter(c=>c!==tel); const dir=rest.find(c=>/\d|s\/n/i.test(c))||""; rest=rest.filter(c=>c!==dir);
     out.push({nombre,detalle,cat:orgClasificar(nombre+" "+detalle),resp:rest.join(" · "),dir,tel,nota:notas.join(" · "),estado:/no funciona/i.test(notas.join(" "))?"no funciona":"activo"}); }
   return out; }
-async function orgImportarArchivo(file){
-  await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); const wb=XLSX.read(u8,{type:"array"}); let n=0,dup=0; S.organismos=S.organismos||[];
+async function orgLeerArchivo(file){
+  await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); const wb=XLSX.read(u8,{type:"array"}); const out=[]; S.organismos=S.organismos||[];
   for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true});
-    for(const o of orgDeFilas(A)){ if(S.organismos.some(x=>norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle))){ dup++; continue; } S.organismos.push(Object.assign({id:uid()},o)); n++; } }
-  save(); return {n,dup}; }
+    for(const o of orgDeFilas(A)){ o.ya=S.organismos.some(x=>norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle)); out.push(o); } }
+  return out; }
+function orgRevisarImport(lista,despues){
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const filas=lista.map(o=>{ const chk=el("input",{type:"checkbox",checked:!o.ya,disabled:o.ya}); const sel=el("select",{"aria-label":"Categoría de "+o.nombre},ORG_CATS.map(([k,t,i])=>el("option",{value:k,selected:o.cat===k},i+" "+t)));
+    return {o,chk,sel,nodo:el("div",{class:"card",style:"padding:10px"},el("label",{class:"check",style:"font-weight:800"},chk,o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.ya?el("div",{class:"small"},"Ya estaba cargado: no se vuelve a cargar."):sel)}; });
+  const nSel=()=>filas.filter(f=>f.chk.checked&&!f.o.ya).length; const btn=el("button",{class:"btn",type:"button"},""); const act=()=>{ btn.textContent="Guardar "+nSel()+" organismos"; btn.disabled=!nSel(); };
+  filas.forEach(f=>f.chk.addEventListener("change",act)); act();
+  btn.onclick=()=>{ let n=0; S.organismos=S.organismos||[]; for(const f of filas){ if(f.o.ya||!f.chk.checked) continue; const {ya,...o}=f.o; o.cat=f.sel.value; Almacen.alta("organismos",o); n++; } save(); cerrarOverlay(); toast(n+" organismos guardados"); despues&&despues(); };
+  c.append(el("p",{class:"muted"},"Revisá cada organismo: destildá los que no quieras y corregí la categoría. Recién al tocar Guardar se cargan."),...filas.map(f=>f.nodo),el("div",{class:"toolbar"},btn,el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismos()},"Cancelar")));
+  abrirOverlay("Revisar organismos",c); }
 function orgAdjuntos(id){ return (S.adjOrg||[]).filter(a=>a.orgId===id); }
 async function orgAdjuntar(file,o){
   if(file.size>20*1024*1024){ toast("El archivo es muy grande (más de 20 MB)"); return null; }
@@ -4246,7 +4255,7 @@ async function orgVerAdjunto(a){ let d=null; try{ d=await ADJ.get(a.id); }catch(
   const bl=dataURLaBlob(d); if(a.tipo==="pdf"){ const w=window.open(URL.createObjectURL(bl),"_blank"); if(!w) guardarArchivo(a.nombre,bl); } else guardarArchivo(a.nombre,bl); }
 function abrirOrganismos(){
   S.organismos=S.organismos||[]; const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
-  const imp=el("input",{type:"file",accept:".xlsx,.xls,.csv",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const r=await orgImportarArchivo(f); toast(r.n?("Se cargaron "+r.n+" organismos"+(r.dup?" ("+r.dup+" ya estaban)":"")):(r.dup?"Ya estaban cargados":"No encontré organismos en esa planilla")); pintar(); }catch(err){ toast("No pude leer esa planilla"); } }});
+  const imp=el("input",{type:"file",accept:".xlsx,.xls,.csv",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const l=await orgLeerArchivo(f); if(!l.length){ toast("No encontré organismos en esa planilla"); return; } orgRevisarImport(l,()=>abrirOrganismos()); }catch(err){ toast("No pude leer esa planilla"); } }});
   const tabs=el("div",{class:"chips",role:"tablist"}); const q=el("input",{type:"search",placeholder:"Buscar organismo, responsable o dirección",value:ORG.q,oninput:e=>{ ORG.q=e.target.value; pintarLista(); }});
   const lista=el("div");
   function pintarTabs(){ tabs.replaceChildren(...ORG_CATS.map(([k,t,i])=>el("button",{type:"button",role:"tab",class:"chip"+(ORG.cat===k?" ok":""),style:"min-height:44px;border:1px solid var(--line);cursor:pointer","aria-selected":ORG.cat===k?"true":"false",onclick:()=>{ ORG.cat=k; pintar(); }},i+" "+t+" ("+S.organismos.filter(o=>o.cat===k).length+")"))); }
@@ -4382,7 +4391,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=6, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=7, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5224,7 +5233,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="bdb2035052";
+window.APP_VER="3c6c937696";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
