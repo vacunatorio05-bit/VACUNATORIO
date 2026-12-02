@@ -2298,15 +2298,16 @@ async function ocrDNI(cv,t1,prog){ // t1: texto de la 1.ª pasada (la de siempre
   return u; }
 
 // ---- Pantalla de la historia clínica (Acuario / SISA «Registro Único de Información de Salud»): captura de celular o foto de monitor ----
-function partirNombreApellido(tok){ const PART=new Set(["DE","DEL","LA","LAS","LOS","SAN","SANTA","VAN","VON","DA","DAS","DO","MC","MAC","DI"]); const n=tok.length; if(n<=1) return {apellido:tok[0]||"",nombre:""};
+function partirNombreApellido(tok){ tok=cortarPegados(tok); const PART=new Set(["DE","DEL","LA","LAS","LOS","SAN","SANTA","VAN","VON","DA","DAS","DO","MC","MAC","DI"]); const n=tok.length; if(n<=1) return {apellido:tok[0]||"",nombre:""};
   let k=n-1; while(k>1&&PART.has(tok[k-1])) k--; if(n===4&&k===3) k=2;
   return {apellido:tok.slice(k).join(" ").toUpperCase(),nombre:tok.slice(0,k).join(" ").toLowerCase().replace(/(^|\s)\S/g,c=>c.toUpperCase())}; }
-function parsePantallaSalud(texto){ const T=String(texto||""); const lineas=T.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); const J=lineas.join(" ");
+function domicilioValido(d){ d=String(d||"").trim(); if(d.length<6) return false; const ok=d.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9 .,:°ºª\-\/]/g,"").length; if(ok<d.length*0.88) return false; const pal=d.split(/\s+/).filter(w=>w.replace(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ0-9]/g,"").length>=3); if(pal.length<2) return false; const cortas=d.split(/\s+/).filter(w=>w.length<=2).length; return cortas<=d.split(/\s+/).length*0.5; }
+function parsePantallaSalud(texto){ const T=String(texto||""); const lineas=T.split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); let J=lineas.join(" ").replace(/(?<=\d)[lI|](?=\d)/g,"1").replace(/(?<=\d)[Oo](?=\d)/g,"0");
   const nj=norm(J); if(!/[dp]ocumento nacional|[dp]ireccion particular|obra soci|registro unico de inf|[dp]ocumento nacional de/.test(nj)&&!/fecha de [pn]acimiento.{0,40}\d{4}/.test(nj)) return null;
   const o={}; let m;
   if((m=/[dp]ocumento\s+nacional\s+de\s+\S{0,3}[dg]\w{0,2}ntidad\s*[:;.,]?\s*(\d[\d.\s]{5,13})/i.exec(J))||(m=/identidad\s*[:;.,]\s*(\d[\d.\s]{5,13})/i.exec(J))){ const d=m[1].replace(/\D/g,"").slice(0,8); if(d.length>=7) o.dni=d; }
   if((m=/[pn]acimiento\s*[:;.,]?\s*(\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{4})/i.exec(J))){ const f=fechaTextoALibre(m[1]); if(f) o.nac=f; }
-  if((m=/[dp]irecci[oó]n\s+particular\s*[:;!]?\s*(.*?)(?=\s*[tp]?el[eé]fono|\s*\.?efono|\s*e-?mail|\s*mail\b|$)/i.exec(J))){ let d=m[1].replace(/^calle\s*[:;]?\s*/i,"").replace(/[\s.,;:]+$/,"").trim(); if(d.length>=4) o.domicilio=d; }
+  if((m=/[dp]irecci[oó]n\s+particular\s*[:;!]?\s*(.*?)(?=\s*[tp]?el[eé]fono|\s*\.?efono|\s*e-?mail|\s*mail\b|$)/i.exec(J))){ let d=m[1].replace(/^calle\s*[:;]?\s*/i,"").replace(/(\d)[%*|]/g,"$1").replace(/[\s.,;:]+$/,"").trim(); if(domicilioValido(d)) o.domicilio=d; }
   if((m=/(?:[tp]el[eé]fono|\.?efono)\s*(?:celular|cetular|particular|laboral|fijo)?\s*[:;]?\s*([+(\s]*\d[\d\s()+*\-]{5,28})/i.exec(J))){ let tl=m[1].replace(/[+(\s]*\+?\s*54\s*\)?\s*/,"").replace(/[()+*]/g," ").replace(/\s+/g," ").trim(); if(tl.replace(/\D/g,"").length>=7) o.telefono=tl; }
   // Nombre: línea(s) grande(s) en MAYÚSCULAS arriba de «Documento Nacional de Identidad» (termina con «()»). Viene «NOMBRE APELLIDO». En el celular puede partirse en 2 líneas.
   const palabrasNombre=ln=>{ const w=ln.replace(/\(\s*\)|\(.*?\)/g," ").split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(x=>x.length>=2); return w; };
@@ -2331,6 +2332,30 @@ function personasDeListado(texto,nom){ const out=[]; const L=String(texto||"").s
     const dudas=new Set(["apellido","nombre"]); const campos={apellido:q.apellido,nombre:q.nombre,dni:q.dni||"",nac:q.nac||""}; if(sinNum.includes(",")) dudas.delete("apellido"); if(q.nac) dudas.add("nac"); if(q.dni) dudas.add("dni");
     out.push({campos,dudas,vacunas:[],sueltas:[],fuentes:[nom],multi:true}); }
   return out; }
+
+// ---- Pantalla de la historia clínica, 2.ª etapa: se ubica el bloque de datos, se recorta y se vuelve a leer ampliado (separa bien las palabras y los números) ----
+const NOMBRES_COMUNES="ADRIAN,ALBERTO,ALEJANDRO,ALEJANDRA,ANA,ANDREA,ANDRES,ANGEL,ANTONIO,BEATRIZ,CARLOS,CARMEN,CLAUDIA,CRISTIAN,DANIEL,DANIELA,DARIO,DAVID,DIEGO,EDUARDO,ELENA,EMILIO,ERNESTO,ESTELA,FABIAN,FABIANA,FEDERICO,FELIPE,FERNANDO,FLORENCIA,FRANCISCO,GABRIEL,GABRIELA,GUSTAVO,HECTOR,HUGO,IGNACIO,IVAN,JAVIER,JORGE,JOSE,JUAN,JULIA,JULIO,LAURA,LEONARDO,LUCAS,LUCIA,LUIS,MANUEL,MARCELA,MARCELO,MARCOS,MARGARITA,MARIA,MARIANO,MARIO,MARTA,MARTIN,MATIAS,MAURICIO,MIGUEL,MONICA,NELSON,NICOLAS,NORMA,OSCAR,PABLO,PATRICIA,PAULA,PEDRO,RAFAEL,RAMON,RAUL,RICARDO,ROBERTO,ROSA,ROXANA,RUBEN,SANDRA,SANTIAGO,SERGIO,SILVIA,SOFIA,SUSANA,TOMAS,VANESA,VERONICA,VICTOR,VIVIANA,WALTER,YANINA".split(",");
+function cortarPegados(tok){ const conocidos=new Set(NOMBRES_COMUNES); try{ (S.pacientes||[]).forEach(p=>String(p.nombre||"").toUpperCase().split(/\s+/).forEach(w=>{ if(w.length>=3) conocidos.add(w); })); }catch(e){}
+  const out=[]; for(const w of tok){ let hecho=false; if(w.length>=9&&!conocidos.has(w)){ for(let i=3;i<=w.length-3&&!hecho;i++){ const a=w.slice(0,i), b=w.slice(i); if(conocidos.has(a)&&(conocidos.has(b)||b.length>=4)){ out.push(a,b); hecho=true; } } } if(!hecho) out.push(w); } return out; }
+function agruparLineasOCR(words){ const W=(words||[]).filter(w=>w&&w.text&&w.text.trim()&&w.bbox); const cy=w=>(w.bbox.y0+w.bbox.y1)/2, hh=w=>w.bbox.y1-w.bbox.y0; W.sort((a,b)=>cy(a)-cy(b)); const L=[];
+  W.forEach(w=>{ const l=L[L.length-1]; if(l&&Math.abs(cy(w)-l.cy)<0.55*Math.max(hh(w),l.h)){ l.w.push(w); l.cy=(l.cy*(l.w.length-1)+cy(w))/l.w.length; l.h=Math.max(l.h,hh(w)); } else L.push({cy:cy(w),h:hh(w),w:[w]}); });
+  return L.map(l=>{ l.w.sort((a,b)=>a.bbox.x0-b.bbox.x0); return {txt:l.w.map(w=>w.text).join(" "),x0:Math.min(...l.w.map(w=>w.bbox.x0)),x1:Math.max(...l.w.map(w=>w.bbox.x1)),y0:Math.min(...l.w.map(w=>w.bbox.y0)),y1:Math.max(...l.w.map(w=>w.bbox.y1)),h:l.h}; }); }
+async function leerPantallaSalud(cv,prog){
+  const w=await ocrWorker(); const k=Math.min(1,1000/cv.width); if(prog) prog("Buscando los datos en la pantalla…");
+  const rq=await w.recognize(prepararGris(reducirCanvas(cv,k))); const L=agruparLineasOCR(rq.data.words); const tq=rq.data.text||"";
+  const iDoc=L.findIndex(l=>/[dp]ocument\w*\s+nacional|nacional\s+de\s+\S*ntidad|identidad\s*[:;]/i.test(l.txt)); if(iDoc<0) return {quick:tq,campos:null};
+  let iFin=L.findIndex((l,i)=>i>iDoc&&/e-?mail|mail\s+part|@/i.test(l.txt)); if(iFin<0) iFin=L.findIndex((l,i)=>i>iDoc&&/efono/i.test(l.txt)); if(iFin<0) iFin=Math.min(L.length-1,iDoc+7); iFin=Math.min(L.length-1,iFin+0);
+  const iIni=Math.max(0,iDoc-3); const zona=L.slice(iIni,iFin+1); const marg=Math.round(8/k);
+  let x0=Math.max(0,Math.floor(Math.min(...zona.map(l=>l.x0))/k)-marg), x1=Math.min(cv.width,Math.ceil(Math.max(...zona.map(l=>l.x1))/k)+marg), y0=Math.max(0,Math.floor(zona[0].y0/k)-marg), y1=Math.min(cv.height,Math.ceil(zona[zona.length-1].y1/k)+marg);
+  const hs=L.slice(iDoc,iFin+1).map(l=>l.h).sort((a,b)=>a-b); const hFull=(hs[Math.floor(hs.length/2)]||20)/k; const s=Math.max(0.8,Math.min(2.5,36/Math.max(8,hFull)));
+  const cw=x1-x0, ch=y1-y0; if(cw<100||ch<60) return {quick:tq,campos:null};
+  const mk=()=>{ const c=document.createElement("canvas"); c.width=Math.round(cw*s); c.height=Math.round(ch*s); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(cv,x0,y0,cw,ch,0,0,c.width,c.height); return c; };
+  let u=null, texto=""; try{ await w.setParameters({tessedit_pageseg_mode:"6"});
+    for(const [i,f] of [prepararGris,prepararAdaptativo].entries()){ if(prog) prog(i?"Reforzando la lectura…":"Leyendo los datos ampliados…"); const r=await w.recognize(f(mk())); const v=camposDeTextoDNI(r.data.text||""); texto=texto||(r.data.text||"");
+      if(!u) u=v; else { for(const [kk,val] of Object.entries(v.campos)){ if(val&&!u.campos[kk]){ u.campos[kk]=val; u.dudas.add(kk); } } }
+      if(u.pantalla&&u.campos.apellido&&u.campos.dni&&u.campos.nac&&(u.campos.domicilio||u.campos.telefono)) break; }
+  }finally{ try{ await w.setParameters({tessedit_pageseg_mode:"3"}); }catch(e){} }
+  return {quick:tq,campos:u?u.campos:null,dudas:u?u.dudas:new Set(),pantalla:!!(u&&u.pantalla),texto}; }
 // Código de barras PDF417 del dorso del DNI argentino
 async function leerPDF417(canvas){
   if("BarcodeDetector" in window){ try{ const d=new BarcodeDetector({formats:["pdf417"]}); const r=await d.detect(canvas); if(r.length&&r[0].rawValue) return r[0].rawValue; }catch(e){} }
@@ -2462,6 +2487,9 @@ function personasDeFilas(filas,cab,dudas){ const mapa={}; Object.entries(CLAVES_
 async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={personas:[],avisos:[],fuente:nom,esImagen:/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)};
   const desdeTexto=(t,sure)=>{ const lst=personasDeListado(t,nom); if(lst.length>=3){ res.personas.push(...lst); res.avisos.push("Leí un listado de "+lst.length+" personas en "+nom+". Revisá cada una: lo amarillo es dudoso o falta (apellido y nombre, si no vienen con coma, pueden estar al revés)."); return {c:{campos:{},dudas:new Set()},v:{vacunas:[],sueltas:[]}}; } const c=parseCamposTexto(t); const v=parseVacunasTexto(t); const dni=/documento|republica argentina|mercosur|tramite|nacionalidad/.test(norm(t)); res.personas.push({campos:c.campos,dudas:c.dudas,vacunas:dni&&!v.vacunas.length?[]:v.vacunas,sueltas:v.sueltas,fuentes:[nom]}); return {c,v}; };
   if(res.esImagen){ const cv=await imagenACanvas(file); prog("Buscando el código de barras del DNI…"); const cod=await leerPDF417(cv); const camp={}; let sure=false; if(cod){ const o=parseDNIcodigo(cod); if(o){ Object.assign(camp,o); sure=true; } }
+    let ps=null; if(!sure){ try{ ps=await leerPantallaSalud(cv,prog); }catch(e){ ps=null; } }
+    if(ps&&ps.campos&&ps.pantalla&&ps.campos.apellido&&(ps.campos.dni||ps.campos.nac)){ window._ocrUltimo={text:ps.texto||ps.quick}; res.personas.push({campos:ps.campos,dudas:new Set([...ps.dudas,"apellido","nombre"].filter(k=>ps.campos[k]||k==="nombre")),vacunas:[],sueltas:[],fuentes:[nom],codigo:false,deCodigo:[],texto:String(ps.texto||ps.quick||"").slice(0,1500)});
+      res.avisos.push("Leí la pantalla de la historia clínica de "+nom+". Revisá que apellido y nombre estén bien (lo amarillo es dudoso) y completá lo que falte."); return res; }
     prog("Leyendo el texto de la imagen (puede tardar un poco)…"); const t=await ocrDe(cv); const ultimoOcr=window._ocrUltimo; let c=parseCamposTexto(t); const pareceDNI=/documento|republica argentina|mercosur|tramite|nacionalidad|domicilio|surname|apellido|idarg|<<</.test(norm(t))||t.trim().length<25||(_puntosDNI(c.campos)<3&&!parseVacunasTexto(t).vacunas.length);
     let pantalla=false; let lst=(!sure&&!/documento nacional de identidad|direccion particular|registro unico de informacion/.test(norm(t)))?personasDeListado(t,nom):[];
     if(lst.length<3&&!sure&&(t.match(/\b\d{1,2}[.\s]?\d{3}[.\s]?\d{3}\b/g)||[]).length>=3){ for(const fn of [prepararAdaptativo,prepararGris,c=>prepararGris(reducirCanvas(c,0.5))]){ try{ prog("Probando otra forma de leer el listado…"); const w=await ocrWorker(); const r=await w.recognize(fn(copiaCanvas(cv))); const l2=personasDeListado(r.data.text||"",nom); if(l2.length>lst.length) lst=l2; if(lst.length>=3&&l2.length>=(t.match(/\b\d{1,2}[.\s]?\d{3}[.\s]?\d{3}\b/g)||[]).length) break; }catch(e){} } }
@@ -2527,7 +2555,7 @@ function pantallaRevision(personas,avisos,archivosImg,opts){ opts=opts||{}; _org
   const nombresVac=GRILLA.map(g=>g[0]);
   const cards=personas.map((P,pi)=>{ const dup=(opts.paciente&&pi===0)?S.pacientes.find(x=>x.id===opts.paciente):(P.campos.dni&&S.pacientes.find(x=>x.dni===P.campos.dni)); P.dupId=dup?dup.id:""; const campoEls={}; P.accion=dup?"sumar":"nuevo";
     const grid=el("div",{class:"form",style:"display:grid;grid-template-columns:1fr;gap:8px"},CAMPOS_PAC.map(([k,t])=>{ let inp; if(k==="sexo") inp=el("select",{},["","F","M","X"].map(x=>el("option",{value:x,selected:(P.campos.sexo||"")===x},x||"—"))); else inp=el("input",{value:k==="nac"&&P.campos.nac?fmt(P.campos.nac):(P.campos[k]||""),placeholder:k==="nac"?"dd/mm/aaaa":"",inputmode:(k==="dni"||k==="telefono")?"numeric":"text"});
-      const falta=!(P.campos[k]); const dudoso=P.dudas.has(k); if(falta||dudoso) inp.style.outline="2px solid var(--warn)"; campoEls[k]=inp; return el("label",{class:(k==="domicilio"||k==="nac")?"full":"",style:(k==="domicilio"?"grid-column:1/3":"")},t,inp,falta?el("span",{class:"small",style:"color:var(--warn)"},"no se leyó: completá ahora o después"):dudoso?el("span",{class:"small",style:"color:var(--warn)"},"revisá que esté bien leído"):null); }));
+      const falta=!(P.campos[k]); const dudoso=P.dudas.has(k); if(falta||dudoso) inp.style.outline="2px solid var(--warn)"; campoEls[k]=inp; return el("label",{class:(k==="domicilio"||k==="nac")?"full":"",style:"grid-column:1/-1;min-width:0"},t,inp,falta?el("span",{class:"small",style:"color:var(--warn)"},"no se leyó: completá ahora o después"):dudoso?el("span",{class:"small",style:"color:var(--warn)"},"revisá que esté bien leído"):null); }));
     const filas=el("div",{style:"display:flex;flex-direction:column;gap:8px"}); const vs=[];
     const nuevaFila=v=>{ const r={vac:v.vac||"",cond:v.cond||"",dosis:v.dosis||"",fecha:v.fecha||"",lote:v.lote||"",vacunador:v.vacunador||"",duda:v.duda||[],raw:v.raw||""}; vs.push(r);
       const vSel=el("select",{"aria-label":"Vacuna"},el("option",{value:""},"Elegí la vacuna…"),nombresVac.map(n=>el("option",{value:n,selected:n===r.vac},n)));
@@ -5141,7 +5169,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="3bc0ae28c6";
+window.APP_VER="cca11999a5";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
