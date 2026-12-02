@@ -1005,7 +1005,7 @@ function editarPaciente(id, base){
     p.grupos=[...ce.grupos];
     p.riesgos=[...ce.riesgos];
     p.riesgoOtro=form.querySelector("#p-riesgoOtro").value.trim();
-    if(!id){ const dup=p.dni&&S.pacientes.find(x=>x.dni===p.dni); if(dup){ toast("Ya hay un paciente con ese DNI"); return; } S.pacientes.push(p); }
+    if(!id){ const dup=p.dni&&S.pacientes.find(x=>x.dni===p.dni); if(dup){ toast("Ya hay un paciente con ese DNI"); return; } Almacen.alta("pacientes",p); }
     let nv=0; if(grid){ const f=fap.value||iso(hoy); p.historial=p.historial||[]; p.aplicadas=p.aplicadas||{};
       grid.seleccion().forEach(x=>{ if(p.historial.some(h=>h.dosis===x.rule.id&&h.fecha===f)) return; p.historial.push(registroDe(p,x,f,{})); recalcular(p,x.rule.id); nv++; }); }
     save();
@@ -2410,7 +2410,7 @@ async function confirmarCarga(vistas,fotos,opts){ opts=opts||{};
   for(const {P,campoEls,vs} of vistas){ if(P.accion==="no") continue; const f={}; CAMPOS_PAC.forEach(([k])=>{ f[k]=(campoEls[k].value||"").trim(); }); f.nac=fechaDesde(f.nac)||""; f.apellido=f.apellido.toUpperCase(); f.dni=f.dni.replace(/\D/g,"");
     if(!f.dni&&!f.apellido&&!f.nombre){ sinRegla.push("Una persona sin nombre ni DNI no se cargó."); continue; }
     let p=P.accion==="sumar"?(S.pacientes.find(x=>x.id===P.dupId)||(f.dni?S.pacientes.find(x=>x.dni===f.dni):null)):null;
-    if(!p){ p={id:uid(),aplicadas:{},historial:[],embarazada:false,grupos:[],riesgos:[],tipoPac:"area",docente:false,tipodoc:"DNI",cargaRapida:iso(hoy)}; S.pacientes.push(p); nuevos++; if(opts.escuela){ p.escuela=opts.escuela; p.curso=opts.curso||""; p.tipoPac="alumno"; } } else { act++; if(opts.escuela&&!p.escuela){ p.escuela=opts.escuela; p.curso=opts.curso||""; if(!p.tipoPac||p.tipoPac==="area") p.tipoPac="alumno"; } }
+    if(!p){ p={id:uid(),aplicadas:{},historial:[],embarazada:false,grupos:[],riesgos:[],tipoPac:"area",docente:false,tipodoc:"DNI",cargaRapida:iso(hoy)}; Almacen.alta("pacientes",p); nuevos++; if(opts.escuela){ p.escuela=opts.escuela; p.curso=opts.curso||""; p.tipoPac="alumno"; } } else { act++; if(opts.escuela&&!p.escuela){ p.escuela=opts.escuela; p.curso=opts.curso||""; if(!p.tipoPac||p.tipoPac==="area") p.tipoPac="alumno"; } }
     ["apellido","nombre","dni","nac","sexo","domicilio","telefono"].forEach(k=>{ if(f[k]&&!p[k]) p[k]=f[k]; });
     if(_orgAsignar&&!opts.escuela){ const og=(S.organismos||[]).find(o=>o.id===_orgAsignar); if(og){ p.orgId=og.id; if(og.cat==="escuela"&&!p.escuela) p.escuela=og.nombre; } }
     vs.forEach(r=>{ if(!r.vac||!r.fecha){ sinRegla.push((r.vac||"vacuna sin nombre")+" sin "+(r.vac?"fecha":"elegir")+" (no se cargó)"); return; } const em=p.nac?edadMeses(p.nac,parseISO(r.fecha)):null; const rule=reglaExterna(p,r.vac,"",r.dosis,r.cond||"",em,r.fecha); if(!rule){ sinRegla.push(r.vac+" "+fmt(r.fecha)+": no encontré la dosis"); return; }
@@ -4175,7 +4175,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=5, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=6, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4205,6 +4205,7 @@ const Almacen=(function(){
       if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false;
       const i=S[LISTAS[e]].findIndex(x=>x===rec||(x&&x.id===rec.id)); if(i>=0){ if(S[LISTAS[e]][i]!==rec) S[LISTAS[e]][i]=rec; } else S[LISTAS[e]].push(rec);
       save(); return rec; },
+    alta(e,rec){ lista(e); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; if(!rec||typeof rec!=="object") throw new Error("Registro inválido"); if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false; rec.updated_at=Date.now(); if(!S[LISTAS[e]].includes(rec)) S[LISTAS[e]].push(rec); return rec; },
     _mover(e,quien){ lista(e); const L=S[LISTAS[e]]||[]; const i=L.findIndex(x=>x===quien||(x&&typeof quien==="string"&&x.id===quien)); if(i<0) return false;
       const r=L.splice(i,1)[0]; r.deleted=true; r.updated_at=Date.now(); S.papelera=Array.isArray(S.papelera)?S.papelera:[]; S.papelera.push(Object.assign({_ent:e},r)); return true; },
     delete(e,quien){ const ok=this._mover(e,quien); if(ok) save(); return ok; },
@@ -4569,7 +4570,7 @@ function formAlumno(id,escuela,curso){
     const f=fap.value||iso(hoy); obj.historial=obj.historial||[]; obj.aplicadas=obj.aplicadas||{}; let n=0;
     (grid?grid.seleccion():[]).forEach(x=>{ if(obj.historial.some(h=>h.dosis===x.rule.id&&h.fecha===f)) return;
       obj.historial.push(registroDe(obj,x,f,{lugar:"Escuela",obs:obj.escuela?"Vacunación en "+obj.escuela:""})); recalcular(obj,x.rule.id); n++; });
-    if(nuevo) S.pacientes.push(obj); save();
+    if(nuevo) Almacen.alta("pacientes",obj); save();
     toast("Alumno guardado"+(n?" con "+n+(n===1?" vacuna":" vacunas"):""));
     if(otro){ formAlumno(null,obj.escuela,obj.curso); setTimeout(()=>{ const x=$("#al-apellido"); if(x) x.focus(); },60); }
     else { cerrarOverlay(); ESC.vista="alumnos"; setTab("escuelas"); }
@@ -4625,7 +4626,7 @@ function formDocente(id,escuela){
     obj.esquema=g("esquema"); obj.faltanTxt=g("faltan"); obj.verif=g("verif");
     const fap=g("fap")||iso(hoy); obj.historial=obj.historial||[]; obj.aplicadas=obj.aplicadas||{};
     let n=0; dgrid.seleccion().forEach(x=>{ if(!obj.historial.some(h=>h.dosis===x.rule.id&&h.fecha===fap)){ obj.historial.push(registroDe(obj,x,fap,{lugar:"Escuela",obs:obj.escuela?"Vacunación en "+obj.escuela:""})); recalcular(obj,x.rule.id); n++; } });
-    if(nuevo) S.pacientes.push(obj); save(); cerrarOverlay(); ESC.vista="docentes"; setTab("escuelas"); toast((yaEstaba?"Ese DNI ya estaba: se actualizó su ficha":"Docente guardado")+(n?" con "+n+(n===1?" vacuna":" vacunas"):""));
+    if(nuevo) Almacen.alta("pacientes",obj); save(); cerrarOverlay(); ESC.vista="docentes"; setTab("escuelas"); toast((yaEstaba?"Ese DNI ya estaba: se actualizó su ficha":"Docente guardado")+(n?" con "+n+(n===1?" vacuna":" vacunas"):""));
   });
   abrirOverlay(id?"Docente":"Nuevo docente",form);
 }
