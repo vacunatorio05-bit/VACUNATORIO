@@ -906,9 +906,9 @@ function borrarPacientes(sel){
     cont.replaceChildren(vis.length?el("div",{class:"list"},vis.map(p=>el("label",{class:"row check",style:"cursor:pointer"},el("input",{type:"checkbox",checked:sel.has(p.id),onchange:e=>{ e.target.checked?sel.add(p.id):sel.delete(p.id); cuenta(); }}),el("div",{class:"main"},el("div",{class:"name"},nombreCompleto(p).trim()||"(sin nombre)"),el("div",{class:"small muted"},"DNI "+(p.dni||"—")+(p.nac?" · nac. "+fmt(p.nac):"")+(p.escuela?" · "+p.escuela:"")+(p.cargaRapida?" · cargado por archivo el "+fmt(p.cargaRapida):"")))))):el("p",{class:"muted"},"No hay pacientes que coincidan."));
     hay.textContent=l.length>200?"Mostrando 200 de "+l.length+". Escribí más letras para achicar la lista.":l.length+" pacientes en la lista"; return l; }
   const buscador=el("input",{type:"search",placeholder:"Buscar por apellido, nombre o DNI",oninput:e=>{ f=e.target.value; pintar(); }});
-  btn.onclick=()=>{ const quienes=S.pacientes.filter(p=>sel.has(p.id)); const c2=el("div",{class:"card"},el("p",{},"¿Seguro que querés borrar "+(quienes.length===1?"a ":"a estos "+quienes.length+" pacientes? ")+(quienes.length===1?nombreCompleto(quienes[0])+". ":"")+"Se pierden sus vacunas registradas en este celular y no se puede deshacer (si tenés una copia de seguridad, podés recuperarlos de ahí)."),
+  btn.onclick=()=>{ const quienes=S.pacientes.filter(p=>sel.has(p.id)); const c2=el("div",{class:"card"},el("p",{},"¿Seguro que querés borrar "+(quienes.length===1?"a ":"a estos "+quienes.length+" pacientes? ")+(quienes.length===1?nombreCompleto(quienes[0])+". ":"")+"Van a la papelera de la app, con sus vacunas: no se pierden."),
       quienes.length>1?el("ul",{class:"small"},quienes.slice(0,10).map(p=>el("li",{},nombreCompleto(p)+" · "+(docTxt(p)||"DNI —"))),quienes.length>10?el("li",{},"y "+(quienes.length-10)+" más"):null):null,
-      el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{ S.pacientes=S.pacientes.filter(p=>!sel.has(p.id)); save(); cerrarOverlay(); toast(quienes.length+(quienes.length===1?" paciente borrado":" pacientes borrados")); },"Borrar pacientes")},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>borrarPacientes(sel)},"Cancelar")));
+      el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{ Almacen.deleteMany("pacientes",[...sel]); cerrarOverlay(); toast(quienes.length+(quienes.length===1?" paciente borrado":" pacientes borrados")+" (van a la papelera)"); },"Borrar pacientes")},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>borrarPacientes(sel)},"Cancelar")));
     abrirOverlay("Confirmar borrado",c2); };
   c.append(el("p",{class:"muted"},"Buscá y marcá los pacientes que querés borrar. Antes de borrar te pido confirmar."),buscador,
     el("label",{class:"check"},el("input",{type:"checkbox",onchange:e=>{ soloCarga=e.target.checked; pintar(); }}),"Mostrar solo los que cargué desde foto, captura o archivo"),
@@ -918,8 +918,8 @@ function borrarPacientes(sel){
 }
 function confirmarBorrar(p){
   if(!soloAdmin("borrar pacientes")) return;
-  const c=el("div",{class:"card"},el("p",{},"¿Seguro que querés borrar a "+nombreCompleto(p)+"? Se pierden sus vacunas registradas en este celular."),
-    el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{S.pacientes=S.pacientes.filter(x=>x.id!==p.id); save(); cerrarOverlay(); toast("Paciente borrado");},"Borrar paciente")},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>abrirPaciente(p.id)},"Cancelar")));
+  const c=el("div",{class:"card"},el("p",{},"¿Seguro que querés borrar a "+nombreCompleto(p)+"? Va a la papelera de la app (con sus vacunas), no se pierde."),
+    el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{Almacen.delete("pacientes",p.id); cerrarOverlay(); toast("Paciente borrado (va a la papelera)");},"Borrar paciente")},"Sí, borrar"),el("button",{class:"btn ghost",onclick:()=>abrirPaciente(p.id)},"Cancelar")));
   abrirOverlay("Borrar paciente",c);
 }
 function fechaTexto(inp){ // escribe 15032019 y queda 15/03/2019
@@ -4175,7 +4175,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=4, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=5, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4205,9 +4205,12 @@ const Almacen=(function(){
       if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false;
       const i=S[LISTAS[e]].findIndex(x=>x===rec||(x&&x.id===rec.id)); if(i>=0){ if(S[LISTAS[e]][i]!==rec) S[LISTAS[e]][i]=rec; } else S[LISTAS[e]].push(rec);
       save(); return rec; },
-    delete(e,quien){ lista(e); const L=S[LISTAS[e]]||[]; const i=L.findIndex(x=>x===quien||(x&&typeof quien==="string"&&x.id===quien)); if(i<0) return false;
-      const r=L.splice(i,1)[0]; r.deleted=true; r.updated_at=Date.now(); S.papelera=Array.isArray(S.papelera)?S.papelera:[]; S.papelera.push(Object.assign({_ent:e},r)); save(); return true; },
-    restore(e,id){ lista(e); const P=Array.isArray(S.papelera)?S.papelera:[]; const i=P.findIndex(x=>x&&x._ent===e&&x.id===id); if(i<0) return false;
+    _mover(e,quien){ lista(e); const L=S[LISTAS[e]]||[]; const i=L.findIndex(x=>x===quien||(x&&typeof quien==="string"&&x.id===quien)); if(i<0) return false;
+      const r=L.splice(i,1)[0]; r.deleted=true; r.updated_at=Date.now(); S.papelera=Array.isArray(S.papelera)?S.papelera:[]; S.papelera.push(Object.assign({_ent:e},r)); return true; },
+    delete(e,quien){ const ok=this._mover(e,quien); if(ok) save(); return ok; },
+    deleteMany(e,quienes){ let n=0; for(const q of quienes) if(this._mover(e,q)) n++; if(n) save(); return n; },
+    restore(e,id){ lista(e); const P=Array.isArray(S.papelera)?S.papelera:[]; const i=P.findIndex(x=>x&&x._ent===e&&x.id===id); this.motivo=""; if(i<0){ this.motivo="no-esta"; return false; }
+      if(e==="pacientes"&&P[i].dni&&(S.pacientes||[]).some(x=>x&&x.dni===P[i].dni)){ this.motivo="dni-repetido"; return false; }
       const r=P.splice(i,1)[0]; delete r._ent; r.deleted=false; r.updated_at=Date.now(); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; S[LISTAS[e]].push(r); save(); return true; },
     papelera(e){ const P=Array.isArray(S.papelera)?S.papelera:[]; return e?P.filter(x=>x&&x._ent===e):P.slice(); }
   };
