@@ -1078,7 +1078,7 @@ function formLote(l){
       const fi=form.querySelector("#l-fecha").value||iso(hoy);
       const ex=S.lotes.find(x=>x.vacuna===vac&&x.lote===lote);
       if(ex){ ex.movs.push({tipo:"ingreso",cant,fecha:fi}); toast("Se sumaron "+cant+" dosis al lote existente"); }
-      else { S.lotes.push({id:d.id,vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[{tipo:"ingreso",cant,fecha:fi}]}); toast("Lote cargado"); }
+      else { Almacen.save("lotes",{id:d.id,vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[{tipo:"ingreso",cant,fecha:fi}]}); toast("Lote cargado"); }
     } else { d.vence=form.querySelector("#l-vence").value; toast("Guardado"); }
     save(); abrirStock(); });
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},form);
@@ -1086,7 +1086,7 @@ function formLote(l){
     c.append(el("div",{class:"card"},el("h3",{},"Stock actual: "+st.stock+" dosis"),el("p",{class:"small muted"},"Ingresaron "+st.ingresos+", se aplicaron "+st.usadas+" (registradas con este lote), bajas "+st.bajas+"."),
       el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>movLote(d,"ingreso")},"Sumar dosis"),el("button",{class:"btn danger sm",onclick:()=>movLote(d,"baja")},"Dar de baja dosis"))));
     if(d.movs.length) c.append(el("div",{class:"card"},el("h3",{},"Movimientos"),el("div",{class:"tbl-wrap"},el("table",{},el("tr",{},["Fecha","Tipo","Dosis","Motivo"].map(h=>el("th",{},h))),d.movs.slice().reverse().map(m=>el("tr",{},[fmt(m.fecha),m.tipo==="ingreso"?"Ingreso":"Baja",m.cant,m.motivo||""].map(x=>el("td",{},x)))))),
-      el("div",{class:"toolbar"},el("button",{class:"btn danger sm",onclick:()=>{ if(st.usadas){toast("No se puede borrar: tiene aplicaciones registradas");return;} pedirPinAdmin(()=>{ S.lotes=S.lotes.filter(x=>x!==d); save(); abrirStock(); toast("Lote borrado"); },"Borrar lote"); }},"Borrar lote"))));
+      el("div",{class:"toolbar"},el("button",{class:"btn danger sm",onclick:()=>{ if(st.usadas){toast("No se puede borrar: tiene aplicaciones registradas");return;} pedirPinAdmin(()=>{ Almacen.delete("lotes",d); abrirStock(); toast("Lote borrado (va a la papelera)"); },"Borrar lote"); }},"Borrar lote"))));
   }
   abrirOverlay(nuevo?"Ingreso de lote":d.vacuna+" · "+d.lote,c);
 }
@@ -3177,7 +3177,7 @@ function nuevaVisita(x, paciente){
   pintarFotos();
   const leerForm=()=>{ ["fecha","hora","direccion","personas","vacunas","vacunador","obs","resultado","tipo","detalle","dni","edad","telefono","notificacion"].forEach(k=>vis[k]=form.querySelector("#v-"+k).value.trim()); };
   const guardarVis=()=>{ leerForm(); if(vis.vacunador) S.ajustes.vacunador=vis.vacunador; const pac=pacSel(); if(pac && vis.lat!=null){ pac.lat=vis.lat; pac.lng=vis.lng; if(vis.direccion&&!pac.domicilio) pac.domicilio=vis.direccion; }
-    const i=S.visitas.findIndex(y=>y.id===vis.id); if(i>=0) S.visitas[i]=vis; else S.visitas.push(vis); save(); };
+    Almacen.save("visitas",vis); };
   // Vacunas aplicadas en la visita: listas desplegables (vacuna, dosis y condición), se suman a la lista
   let itemsVac=String(vis.vacunas||"").split(/\s*,\s*/).filter(Boolean);
   const hidVac=el("input",{id:"v-vacunas",type:"hidden",value:itemsVac.join(", ")});
@@ -3225,7 +3225,7 @@ function nuevaVisita(x, paciente){
         vacunarVarias(p,{lugar:"Visita domiciliaria",volver:()=>nuevaVisita(vis),alGuardar:nombres=>{ vis.vacunas=[vis.vacunas,...nombres].filter(Boolean).join(", "); vis.resultado="vacunado"; if(!vis.personas.includes(nombreCompleto(p))) vis.personas=[vis.personas,nombreCompleto(p)].filter(Boolean).join("; "); save(); nuevaVisita(vis); }}); }},"💉 Vacunar en la visita"),
       el("button",{class:"btn ghost",type:"button",onclick:()=>{ leerForm(); constanciaVisitaPDF(vis); }},"📄 Constancia de visita (PDF)"),
       x?el("button",{class:"btn",type:"button",onclick:()=>guiaVisitaAcuario(x)},"📋 Cargar en Acuario"):null,
-      x?el("button",{class:"btn danger",type:"button",onclick:()=>{ S.visitas=S.visitas.filter(y=>y.id!==x.id); save(); cerrarOverlay(); toast("Visita borrada"); }},"Borrar"):null,
+      x?el("button",{class:"btn danger",type:"button",onclick:()=>{ Almacen.delete("visitas",x.id); cerrarOverlay(); toast("Visita borrada (va a la papelera)"); }},"Borrar"):null,
       vis.lat!=null&&x?el("a",{class:"btn ghost",href:"https://www.google.com/maps/dir/?api=1&destination="+vis.lat+","+vis.lng,target:"_blank",rel:"noopener"},"Cómo llegar"):null));
   form.addEventListener("submit",e=>{ e.preventDefault(); guardarVis();
     toast(vis.lat==null?"Visita guardada (sin ubicación)":"Visita guardada en el mapa"); TAB="visitas"; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-current",b.dataset.tab==="visitas"?"true":"false")); cerrarOverlay(); });
@@ -4055,16 +4055,16 @@ function abrirOrganismo(id){
   const sel=el("select",{onchange:e=>{ o.cat=e.target.value; }},ORG_CATS.map(([k,t])=>el("option",{value:k,selected:o.cat===k},t)));
   const sEst=el("select",{onchange:e=>{ o.estado=e.target.value; }},["activo","no funciona","sin respuesta"].map(t=>el("option",{value:t,selected:o.estado===t},t)));
   const adj=el("div"); const pintarAdj=()=>{ const l=orgAdjuntos(o.id); adj.replaceChildren(l.length?el("div",{class:"list"},l.map(a=>el("div",{class:"row"},el("button",{type:"button",class:"main",style:"text-align:left;background:none;border:0;color:inherit;font:inherit;cursor:pointer;min-height:44px",onclick:()=>orgVerAdjunto(a)},el("div",{class:"name"},({foto:"📷",pdf:"📄",xlsx:"📊",xls:"📊",csv:"📊"}[a.tipo]||"📎")+" "+a.nombre),el("div",{class:"small muted"},"Cargado el "+fmt(a.fecha))),el("button",{type:"button",class:"btn ghost sm","aria-label":"Quitar archivo",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="¿Seguro?"; return; } try{ await ADJ.del(a.id); }catch(e){} S.adjOrg=(S.adjOrg||[]).filter(x=>x.id!==a.id); save(); pintarAdj(); }},"🗑")))):el("p",{class:"small muted"},"Sin archivos todavía.")); };
-  const subir=async e=>{ if(nuevo&&!S.organismos.includes(o)){ if(!o.nombre.trim()){ toast("Primero escribí el nombre del organismo"); e.target.value=""; return; } S.organismos.push(o); save(); } for(const f of e.target.files) await orgAdjuntar(f,o); e.target.value=""; pintarAdj(); toast("Archivo guardado en este celular"); };
+  const subir=async e=>{ if(nuevo&&!S.organismos.includes(o)){ if(!o.nombre.trim()){ toast("Primero escribí el nombre del organismo"); e.target.value=""; return; } Almacen.save("organismos",o); } for(const f of e.target.files) await orgAdjuntar(f,o); e.target.value=""; pintarAdj(); toast("Archivo guardado en este celular"); };
   const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:10px"},
     (!nuevo&&(S.pacientes||[]).some(x=>x.orgId===o.id))?el("div",{class:"note"},"👥 Personas cargadas en este organismo: "+(S.pacientes||[]).filter(x=>x.orgId===o.id).length):null,
     inp("nombre","Nombre"),inp("detalle","Tipo / detalle"),el("label",{class:"small"},"Categoría",sel),inp("resp","A cargo"),inp("dir","Dirección"),inp("tel","Teléfono",{inputmode:"tel"}),inp("nota","Observaciones"),el("label",{class:"small"},"Estado",sEst),
-    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ if(!o.nombre.trim()){ toast("Escribí el nombre"); return; } if(!S.organismos.includes(o)) S.organismos.push(o); save(); toast("Guardado"); abrirOrganismos(); }},"Guardar"),
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ if(!o.nombre.trim()){ toast("Escribí el nombre"); return; } Almacen.save("organismos",o); toast("Guardado"); abrirOrganismos(); }},"Guardar"),
       o.tel?el("a",{class:"btn ghost",href:"tel:"+o.tel.replace(/[^\d+]/g,"")},"📞 Llamar"):null,
       o.dir?el("a",{class:"btn ghost",target:"_blank",rel:"noopener noreferrer",href:"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent(o.dir+", Salta, Argentina")},"🗺 Mapa ↗"):null),
     el("h3",{},"Archivos de este organismo"),el("p",{class:"small muted"},"Excel, PDF, fotos o capturas (listas, autorizaciones, imágenes que te manden). Se guardan solo en este celular."),
     el("div",{class:"toolbar"},el("label",{class:"btn ghost"},"📎 Elegir archivo",el("input",{type:"file",multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx",hidden:true,onchange:subir})),el("label",{class:"btn ghost"},"📷 Sacar foto",el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:subir}))),adj,
-    nuevo?null:el("button",{class:"btn danger",type:"button",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="Tocá de nuevo para borrar el organismo y sus archivos"; return; } for(const a of orgAdjuntos(o.id)){ try{ await ADJ.del(a.id); }catch(e){} } S.adjOrg=(S.adjOrg||[]).filter(x=>x.orgId!==o.id); S.organismos=S.organismos.filter(x=>x.id!==o.id); save(); toast("Organismo borrado"); abrirOrganismos(); }},"🗑 Borrar organismo"));
+    nuevo?null:el("button",{class:"btn danger",type:"button",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="Tocá de nuevo para mandar el organismo a la papelera"; return; } Almacen.delete("organismos",o.id); toast("Organismo borrado (va a la papelera; sus archivos se conservan)"); abrirOrganismos(); }},"🗑 Borrar organismo"));
   pintarAdj(); abrirOverlay(nuevo?"Nuevo organismo":o.nombre,cuerpo,[el("button",{class:"btn ghost sm",type:"button",onclick:abrirOrganismos},"Lista")]); }
 
 function vMas(v){
