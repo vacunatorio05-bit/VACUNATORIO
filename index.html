@@ -4228,11 +4228,25 @@ function orgDeFilas(A){ const out=[];
     const tel=rest.find(orgEsTel)||""; rest=rest.filter(c=>c!==tel); const dir=rest.find(c=>/\d|s\/n/i.test(c))||""; rest=rest.filter(c=>c!==dir);
     out.push({nombre,detalle,cat:orgClasificar(nombre+" "+detalle),resp:rest.join(" · "),dir,tel,nota:notas.join(" · "),estado:/no funciona/i.test(notas.join(" "))?"no funciona":"activo"}); }
   return out; }
+function orgDeFilasLimpia(A){ const out=[]; // estructura limpia: Nombre | Categoría | A cargo | Dirección | Teléfono (tolera filas vacías, títulos y columnas vacías a la izquierda)
+  const sd=t=>{ t=String(t==null?"":t).replace(/\u00a0/g," ").replace(/\s+/g," ").trim(); return /^\(?\s*sin datos\s*\)?$/i.test(t)?"":t; };
+  for(const row of A){ let c=row.map(x=>String(x==null?"":x).replace(/\u00a0/g," ").trim()); while(c.length&&!c[0]) c.shift(); const llenas=c.filter(Boolean).length; if(llenas<2||!c[0]) continue;
+    if(/^(organi[sz]mos?|nombre)$/i.test(c[0])||/^#?\d{1,3}$/.test(c[0])) continue;
+    const nombre=sd(c[0]); if(!nombre) continue; const detalle=sd(c[1]), resp=sd(c[2]), dir=sd(c[3]), tel=sd(c[4]);
+    out.push({nombre,detalle,cat:orgClasificar(nombre+" "+detalle),resp,dir,tel,nota:"",estado:"activo"}); }
+  return out; }
+function orgFilasDeTexto(txt){ return String(txt||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes("|")?"|":"\t")); }
+function orgMarcarYa(lista){ S.organismos=S.organismos||[]; lista.forEach(o=>{ o.ya=S.organismos.some(x=>!x.deleted&&norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle)); }); return lista; }
+function orgLeerTexto(txt){ const A=orgFilasDeTexto(txt); let l=orgDeFilasLimpia(A); return orgMarcarYa(l); }
+function orgPegarTexto(){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const ta=el("textarea",{rows:10,placeholder:"ESC EJEMPLO N°1 | Escuela Primaria Pública | NOMBRE DE LA DIRECTORA | CALLE EJEMPLO 100 | 387-0000000",style:"width:100%;font-size:.85rem"});
+  c.append(el("p",{class:"muted"},"Pegá una fila por organismo, con 5 datos separados por barra vertical ( | ) o por tabulación: Nombre | Categoría | A cargo | Dirección | Teléfono. Después ves la lista para revisar antes de guardar."),ta,
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ const l=orgLeerTexto(ta.value); if(!l.length){ toast("No encontré organismos en ese texto"); return; } orgRevisarImport(l,()=>abrirOrganismos()); }},"Revisar"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismos()},"Cancelar")));
+  abrirOverlay("Pegar organismos",c); }
 async function orgLeerArchivo(file){
   await cargarXLSX(); const u8=new Uint8Array(await file.arrayBuffer()); const wb=XLSX.read(u8,{type:"array"}); const out=[]; S.organismos=S.organismos||[];
   for(const sn of wb.SheetNames){ arreglarRango(wb.Sheets[sn]); const A=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:"",raw:true});
-    for(const o of orgDeFilas(A)){ o.ya=S.organismos.some(x=>norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle)); out.push(o); } }
-  return out; }
+    let l=orgDeFilas(A); if(!l.length) l=orgDeFilasLimpia(A); for(const o of l) out.push(o); }
+  return orgMarcarYa(out); }
 function orgRevisarImport(lista,despues){
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const filas=lista.map(o=>{ const chk=el("input",{type:"checkbox",checked:!o.ya,disabled:o.ya}); const sel=el("select",{"aria-label":"Categoría de "+o.nombre},ORG_CATS.map(([k,t,i])=>el("option",{value:k,selected:o.cat===k},i+" "+t)));
@@ -4274,7 +4288,7 @@ function abrirOrganismos(){
   function pintarLista(){ const f=norm(ORG.q||""); const l=S.organismos.filter(o=>o.cat===ORG.cat&&(!f||norm([o.nombre,o.detalle,o.resp,o.dir].join(" ")).includes(f))).sort((a,b)=>a.nombre.localeCompare(b.nombre));
     lista.replaceChildren(l.length?el("div",{class:"list"},l.map(o=>el("button",{class:"row",type:"button",onclick:()=>abrirOrganismo(o.id)},el("div",{class:"main"},el("div",{class:"name"},o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.nota||o.estado==="no funciona"?el("div",{class:"small"},"⚠ "+(o.nota||"No funciona")):null),el("span",{class:"small muted","aria-hidden":"true"},orgAdjuntos(o.id).length?"📎"+orgAdjuntos(o.id).length:"")))):el("p",{class:"muted"},S.organismos.length?"No hay organismos en esta categoría.":"Todavía no cargaste organismos. Tocá «Importar planilla» o «+ Nuevo organismo."+"»")); }
   function pintar(){ pintarTabs(); pintarLista(); }
-  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
+  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>orgPegarTexto()},"📋 Pegar texto"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
     el("p",{class:"small muted"},"Los datos quedan solo en este celular: no se mandan a Gemini ni a internet."),tabs,q,lista); pintar();
   abrirOverlay("Organismos",cuerpo); }
 function abrirOrganismo(id){
@@ -4403,7 +4417,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=8, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=9, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5245,7 +5259,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="cb7def3078";
+window.APP_VER="bdc4e38edd";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
