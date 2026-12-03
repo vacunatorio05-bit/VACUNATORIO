@@ -4215,7 +4215,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=10, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=11, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4832,6 +4832,20 @@ async function filasDePDF(file){
     if(Object.values(o).filter(Boolean).length>=2) filas.push(o); });
   return {filas};
 }
+function filasConTitulos(ws){ try{ arreglarRango(ws); }catch(e){}
+  const A=XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:true}); let hi=-1;
+  for(let i=0;i<Math.min(A.length,40);i++){ if(Object.keys(mapear(A[i].map(c=>String(c==null?"":c).trim()).filter(Boolean))).length>=2){ hi=i; break; } }
+  if(hi<=0) return XLSX.utils.sheet_to_json(ws,{defval:"",raw:true});
+  const vistos={}; const H=A[hi].map((c,j)=>{ let t=String(c==null?"":c).trim()||("col"+(j+1)); if(vistos[t]){ vistos[t]++; t=t+" ("+vistos[t]+")"; } else vistos[t]=1; return t; });
+  return A.slice(hi+1).filter(f=>f.some(c=>String(c==null?"":c).trim())).map(f=>{ const o={}; H.forEach((h,j)=>{ o[h]=f[j]==null?"":f[j]; }); return o; }); }
+const PLANILLA_COLS=["Apellido","Nombre","DNI","Fecha de nacimiento","Sexo","Domicilio","Barrio","Teléfono","Escuela","Curso"];
+function pegarPacientes(){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const ta=el("textarea",{rows:10,placeholder:PLANILLA_COLS.join(" | ")+"\nEJEMPLO PEREZ | Ana | 00000000 | 15/03/2019 | F | Calle Ejemplo 1 | Barrio | | Escuela Ejemplo | 1° A",style:"width:100%;font-size:.85rem"});
+  c.append(el("p",{class:"muted"},"Pegá una fila por paciente, con las mismas columnas que la planilla modelo, separadas por barra vertical ( | ) o por tabulación. Si pegás la fila de títulos, la app la reconoce; si no, usa este orden: "+PLANILLA_COLS.join(", ")+". Después ves la lista de revisión antes de guardar."),ta,
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ const A=String(ta.value||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes("|")?"|":"\t").map(x=>x.trim())); if(!A.length){ toast("Pegá al menos una fila"); return; }
+      const conT=Object.keys(mapear(A[0])).length>=2; const H=conT?A[0].map((h,j)=>h||("col"+(j+1))):PLANILLA_COLS.slice(0,Math.max(...A.map(f=>f.length))); const filas=(conT?A.slice(1):A).map(f=>{ const o={}; H.forEach((h,j)=>{ o[h]=f[j]||""; }); return o; });
+      if(!filas.length){ toast("No encontré filas con datos"); return; } IMPORT_FORZAR=null; IMPORT={filas,headers:H,map:mapear(H),nombre:"texto pegado"}; vistaImport(); }},"Revisar"),el("button",{class:"btn ghost",type:"button",onclick:cerrarOverlay},"Cancelar")));
+  abrirOverlay("Pegar pacientes",c); }
 function leerArchivo(file){
   if(/\.(kml|kmz)$/i.test(file.name)){ leerMapa(file); return; }
   if(/\.pdf$/i.test(file.name)||file.type==="application/pdf"){
@@ -4856,7 +4870,7 @@ function leerArchivo(file){
         { const hv=wb.SheetNames.includes("Visitas")?wb.SheetNames.indexOf("Visitas"):0; const fv=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[hv]],{defval:"",raw:true}); const ks=fv[0]?Object.keys(fv[0]).map(k=>norm(k)):[];
           if(!wb.SheetNames.includes("Pacientes")&&ks.includes("fecha")&&(ks.includes("direccion")||ks.includes("latitud"))&&(ks.includes("resultado")||ks.includes("tipo"))&&!ks.includes("dni")){ IMPORT_FORZAR=null; cerrarOverlay(); importarLibroCompleto({Visitas:fv},file.name); return; } }
         const ext=detectarExterno(wb); if(ext){ IMPORT_FORZAR=null; cerrarOverlay(); importarExterno(ext.tipo,ext.filas,file.name); return; }
-        filas=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:"",raw:true});
+        filas=filasConTitulos(wb.Sheets[wb.SheetNames[0]]);
       } else if(esCSV){
         const lines=rd.result.split(/\r?\n/).filter(l=>l.trim()); const sep=(lines[0].match(/;/g)||[]).length>=(lines[0].match(/,/g)||[]).length?";":",";
         const sp=l=>l.split(sep).map(x=>x.replace(/^"|"$/g,"").trim()); const h=sp(lines[0]);
@@ -4890,27 +4904,46 @@ function vistaImport(){
     if(!ap && g("nombrecompleto")){ const t=g("nombrecompleto"); if(t.includes(",")){[ap,no]=t.split(",").map(s=>s.trim());} else { const w=t.split(/\s+/); ap=w.shift()||""; no=w.join(" "); } }
     return {apellido:ap,nombre:no,dni:g("dni").replace(/\D/g,""),nac:I.map.nac?fechaDesde(f[I.map.nac]):"",sexo:g("sexo").slice(0,1).toUpperCase(),domicilio:g("domicilio"),barrio:g("barrio"),telefono:g("telefono"),escuela:g("escuela")||(IMPORT_FORZAR&&IMPORT_FORZAR.escuela)||"",curso:g("curso")};
   }
+  const IMP_CAMPOS=[["apellido","apellido"],["nombre","nombre"],["dni","DNI"],["nac","fecha de nacimiento"],["sexo","sexo"],["domicilio","domicilio"],["barrio","barrio"],["telefono","teléfono"],["escuela","escuela"],["curso","curso"]];
+  function armar(conv){ const items=[]; const porDni=new Map(); const clave=p=>norm((p.apellido||"")+"|"+(p.nombre||"")+"|"+(p.nac||""));
+    conv.forEach((p,i)=>{ if(/^ejemplo/i.test(p.apellido||"")) return; let ex=p.dni&&S.pacientes.find(x=>x.dni===p.dni);
+      if(!ex&&!p.apellido&&!p.nombre) return;
+      const datos={}; IMP_CAMPOS.forEach(([k])=>{ if(p[k]) datos[k]=p[k]; });
+      if(p.dni&&porDni.has(p.dni)){ const it=porDni.get(p.dni); it.filas.push(i); it.juntadas++; Object.keys(datos).forEach(k=>{ if(!it.datos[k]) it.datos[k]=datos[k]; }); return; }
+      const it={datos,filas:[i],ex,juntadas:0,estado:"nuevo",completa:[],difiere:[]}; if(p.dni) porDni.set(p.dni,it);
+      if(ex){ it.estado="ya"; IMP_CAMPOS.forEach(([k,t])=>{ if(!datos[k]||k==="dni") return; if(!String(ex[k]||"").trim()) it.completa.push(k); else if(norm(String(ex[k]))!==norm(String(datos[k]))) it.difiere.push(t+": en la app «"+ex[k]+"», en la planilla «"+datos[k]+"»"); }); }
+      else if(!p.dni){ const ck=clave(p); const dupApp=S.pacientes.find(x=>!x.ejemplo&&clave(x)===ck&&ck!=="||")||items.find(y=>!y.ex&&!y.datos.dni&&clave(y.datos)===ck); if(dupApp) it.estado="dup"; }
+      items.push(it); });
+    return items; }
   function prev(){
-    const conv=I.filas.map(convertir); const sinFecha=conv.filter(p=>!p.nac).length;
-    const tb=el("table",{},el("tr",{},["Apellido","Nombre","DNI","Nacimiento","Escuela","Curso"].map(h=>el("th",{},h))),
-      conv.slice(0,5).map(p=>el("tr",{},[p.apellido,p.nombre,p.dni,fmt(p.nac),p.escuela,p.curso].map(x=>el("td",{},x||"—")))));
-    pv.replaceChildren(el("h3",{},"Vista previa"),el("div",{class:"tbl-wrap"},tb),
-      sinFecha? el("p",{class:"small",style:"color:var(--warn)"},sinFecha+" filas sin fecha de nacimiento válida: se importan igual, pero no se puede calcular qué vacunas les faltan."):null,
-      el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{
-        let nuevos=0, act=0, vacs=0, sinVac=0; const vistos=new Set();
-        conv.forEach((p,i)=>{ const fila=I.filas[i]; let ex=p.dni&&S.pacientes.find(x=>x.dni===p.dni);
-          if(!ex && !p.apellido && !p.nombre) return;
-          const datos={}; ["apellido","nombre","dni","nac","sexo","domicilio","barrio","telefono","escuela","curso"].forEach(k=>{ if(p[k]) datos[k]=p[k]; });
-          if(ex){ Object.assign(ex,datos); if(!vistos.has(ex.id)){act++; vistos.add(ex.id);} } else { ex=Object.assign({id:uid(),embarazada:false,aplicadas:{},historial:[]},datos); S.pacientes.push(ex); nuevos++; vistos.add(ex.id); }
-          if(I.map.vacuna){ const vt=String(fila[I.map.vacuna]??"").trim(); if(!vt) return;
-            const fa=I.map.fechaap?fechaDesde(fila[I.map.fechaap]):""; const r=ex.nac?reglaDesde(ex,vt,I.map.dosis?String(fila[I.map.dosis]??""):""):null;
-            if(!r||!fa){ sinVac++; return; }
-            ex.historial=ex.historial||[];
-            if(!ex.historial.some(h=>h.dosis===r.id&&h.fecha===fa)){ ex.historial.push({rid:uid(),dosis:r.id,fecha:fa,lote:I.map.lote?String(fila[I.map.lote]??"").trim().toUpperCase():"",vacunador:"",lugar:"",establecimiento:I.map.establecimiento?String(fila[I.map.establecimiento]??"").trim():"",condicion:"",obs:"Importado de "+I.nombre,esavi:false}); recalcular(ex,r.id); vacs++; }
-          } });
-        save(); IMPORT=null; const fz=IMPORT_FORZAR; IMPORT_FORZAR=null; cerrarOverlay(); setTab(fz?"escuelas":"pacientes"); toast(nuevos+" nuevos, "+act+" actualizados"+(I.map.vacuna?", "+vacs+" vacunas cargadas"+(sinVac?" ("+sinVac+" sin reconocer)":""):""));
-      }},I.map.vacuna?"Importar "+conv.length+" filas (pacientes y vacunas)":"Importar "+conv.length+" pacientes")));
-  }
+    const conv=I.filas.map(convertir); const items=armar(conv); const sinFecha=items.filter(it=>!it.datos.nac&&!it.ex).length; const conVac=!!I.map.vacuna;
+    items.forEach(it=>{ const hayVac=conVac&&it.filas.some(ix=>String(I.filas[ix][I.map.vacuna]??"").trim()); it.chk=el("input",{type:"checkbox",checked:it.estado==="nuevo"||(it.estado==="ya"&&(it.completa.length>0||hayVac)),"aria-label":"Importar esta fila"}); it.chk.addEventListener("change",act);
+      const etiq=it.estado==="nuevo"?(it.datos.dni?"🆕 Nuevo":"🆕 Nuevo sin DNI: recibe ID propio (SD-)"):it.estado==="ya"?"✔ Ya está":"⚠ Posible duplicado: mismo apellido, nombre y fecha; destildado, tildalo si es otra persona";
+      it.nodo=el("div",{class:"card",style:"padding:10px"},el("label",{class:"check",style:"font-weight:800"},it.chk,((it.datos.apellido||"")+" "+(it.datos.nombre||"")).trim()||("DNI "+it.datos.dni)),
+        el("div",{class:"small muted"},["DNI "+(it.datos.dni||"—"),it.datos.nac?fmt(it.datos.nac):"sin fecha",it.datos.escuela,it.datos.curso].filter(Boolean).join(" · ")),
+        el("div",{class:"small",style:it.estado==="dup"?"color:var(--warn);font-weight:700":""},etiq),
+        it.estado==="ya"?el("div",{class:"small"},it.completa.length?"Se completa: "+it.completa.map(k=>IMP_CAMPOS.find(x=>x[0]===k)[1]).join(", ")+".":"No hay datos nuevos para completar."):null,
+        it.difiere.length?el("div",{class:"small",style:"color:var(--warn)"},"No se cambia (distinto en la app): "+it.difiere.join("; ")):null,
+        it.juntadas?el("div",{class:"small muted"},"Se juntaron "+(it.juntadas+1)+" filas con el mismo DNI."):null); });
+    const btn=el("button",{class:"btn",type:"button"},""); const resumen=el("p",{class:"small muted"},"");
+    function act(){ const sel=items.filter(it=>it.chk.checked); const nn=sel.filter(it=>!it.ex).length, cc=sel.length-nn; btn.disabled=!sel.length; btn.textContent=sel.length?"Guardar "+nn+" nuevos"+(cc?" y completar "+cc:""):"Marcá al menos uno"; }
+    const nNu=items.filter(it=>it.estado==="nuevo").length, nYa=items.filter(it=>it.estado==="ya").length, nDup=items.filter(it=>it.estado==="dup").length;
+    resumen.textContent=conv.length+" filas leídas: "+nNu+" nuevos, "+nYa+" que ya están, "+nDup+" posibles duplicados"+(conv.length-items.length-items.reduce((a,it)=>a+it.juntadas,0)>0?", "+(conv.length-items.length-items.reduce((a,it)=>a+it.juntadas,0))+" sin nombre o de ejemplo (no se importan)":"")+". No se guarda nada hasta que toques Guardar.";
+    btn.onclick=()=>{ let nuevos=0, act2=0, vacs=0, sinVac=0;
+      const vacunar=(ex,fila)=>{ if(!I.map.vacuna) return; const vt=String(fila[I.map.vacuna]??"").trim(); if(!vt) return;
+        const fa=I.map.fechaap?fechaDesde(fila[I.map.fechaap]):""; const r=ex.nac?reglaDesde(ex,vt,I.map.dosis?String(fila[I.map.dosis]??""):""):null;
+        if(!r||!fa){ sinVac++; return; }
+        ex.historial=ex.historial||[];
+        if(!ex.historial.some(h=>h.dosis===r.id&&h.fecha===fa)){ ex.historial.push({rid:uid(),dosis:r.id,fecha:fa,lote:I.map.lote?String(fila[I.map.lote]??"").trim().toUpperCase():"",vacunador:"",lugar:"",establecimiento:I.map.establecimiento?String(fila[I.map.establecimiento]??"").trim():"",condicion:"",obs:"Importado de "+I.nombre,esavi:false}); recalcular(ex,r.id); vacs++; } };
+      items.forEach(it=>{ if(!it.chk.checked) return; let ex=it.ex;
+        if(ex){ it.completa.forEach(k=>{ ex[k]=it.datos[k]; }); if(it.completa.length){ ex.updated_at=Date.now(); act2++; } }
+        else { ex=Object.assign({id:uid(),embarazada:false,aplicadas:{},historial:[]},it.datos); Almacen.alta("pacientes",ex); nuevos++; }
+        it.filas.forEach(ix=>vacunar(ex,I.filas[ix])); });
+      normalizarIds(); save(); IMPORT=null; const fz=IMPORT_FORZAR; IMPORT_FORZAR=null; cerrarOverlay(); setTab(fz?"escuelas":"pacientes"); toast(nuevos+" nuevos, "+act2+" completados"+(I.map.vacuna?", "+vacs+" vacunas cargadas"+(sinVac?" ("+sinVac+" sin reconocer)":""):"")); };
+    act();
+    pv.replaceChildren(el("h3",{},"Revisá antes de guardar"),resumen,
+      sinFecha?el("p",{class:"small",style:"color:var(--warn)"},sinFecha+" nuevos sin fecha de nacimiento válida: se importan igual, pero no se puede calcular qué vacunas les faltan."):null,
+      el("div",{style:"max-height:55vh;overflow:auto;display:flex;flex-direction:column;gap:8px"},items.map(it=>it.nodo)),el("div",{class:"toolbar"},btn)); }
   prev();
   abrirOverlay("Importar planilla",c);
 }
@@ -4944,9 +4977,9 @@ function vDatos(v){
     el("p",{class:"small muted"},"El listado tal como lo bajás de SISA o de Acuario. La app lo reconoce, carga lo que falta, marca lo que ya está cargado en cada sistema y te muestra lo que no figura en el listado."),
     el("div",{class:"toolbar"},el("label",{class:"btn"},"⬆ Importar listado de SISA o Acuario",el("input",{type:"file",accept:".xlsx,.xls,.csv,.html",hidden:true,multiple:true,onchange:e=>{ const fs=[...e.target.files]; e.target.value=""; if(fs[0]) leerArchivo(fs[0]); }})))));
   v.append(el("div",{class:"card"},el("h3",{},"Planilla de pacientes (Excel, CSV o PDF con texto)"),
-    el("p",{class:"small muted"},"Necesita una fila de títulos: Apellido, Nombre, DNI, Fecha de nacimiento, Domicilio, Escuela, Curso. Si trae Vacuna, Dosis y Fecha de aplicación, también carga las vacunas. Si un DNI ya existe, se actualizan sus datos."),
+    el("p",{class:"small muted"},"Necesita una fila de títulos: Apellido, Nombre, DNI, Fecha de nacimiento, Domicilio, Escuela, Curso. Si trae Vacuna, Dosis y Fecha de aplicación, también carga las vacunas. Si un DNI ya existe, solo se completan los campos vacíos: nunca se pisa lo que ya cargaste. Antes de guardar ves la lista de revisión."),
     el("input",{type:"file",id:"f-import",accept:".xlsx,.xls,.csv,.txt,.pdf,application/pdf",onchange:e=>{ if(e.target.files[0]) leerArchivo(e.target.files[0]); e.target.value=""; }}),
-    el("button",{class:"btn ghost sm",onclick:()=>exportarFilas([{Apellido:"PÉREZ",Nombre:"Juan",DNI:"12345678","Fecha de nacimiento":"15/03/2019",Domicilio:"Calle 1 123",Teléfono:"",Escuela:"Escuela N° 0000",Curso:"1° grado A"}],"modelo_planilla_pacientes")},"Descargar planilla modelo")));
+    el("button",{class:"btn ghost sm",onclick:()=>exportarFilas([{Apellido:"EJEMPLO (borrar esta fila)",Nombre:"Juan",DNI:"00000000","Fecha de nacimiento":"15/03/2019",Sexo:"M",Domicilio:"Calle Ejemplo 123",Barrio:"Barrio Ejemplo",Teléfono:"",Escuela:"",Curso:""}],"modelo_planilla_pacientes")},"Descargar planilla modelo"),el("button",{class:"btn ghost sm",onclick:()=>pegarPacientes()},"📋 Pegar texto")));
   v.append(el("div",{class:"card"},el("h3",{},"Visitas"),el("p",{class:"small muted"},"El Excel de visitas se sube desde la pestaña Visitas («Subir visitas»).")));
   v.append(cardGemini());
   v.append(el("div",{class:"card"},el("h3",{},"Entrenar bot"),
