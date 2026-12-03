@@ -4021,6 +4021,11 @@ function orgDeFilas(A){ const out=[];
     const tel=rest.find(orgEsTel)||""; rest=rest.filter(c=>c!==tel); const dir=rest.find(c=>/\d|s\/n/i.test(c))||""; rest=rest.filter(c=>c!==dir);
     out.push({nombre,detalle,cat:orgClasificar(nombre+" "+detalle),resp:rest.join(" · "),dir,tel,nota:notas.join(" · "),estado:/no funciona/i.test(notas.join(" "))?"no funciona":"activo"}); }
   return out; }
+const ORG_SEMILLA=[["HOGAR MUNAY", "Niños Judicializados", "hogar", "LOS PINOS 198"], ["HOGAR MANANTIAL", "Residencia de la Tercera Edad (Privado)", "geriatrico", "LOS CARDONES 499"], ["HOGAR RESIDENCIA VICTORIA", "Residencia de la Tercera Edad (Privado)", "geriatrico", "LOS CARDONES 413"], ["HOGAR CASA LINDA", "Residencia de la Tercera Edad (Privado)", "geriatrico", "LOS CEIBOS 249"], ["HOGAR CRISTO REY DE REYES", "Residencia de la Tercera Edad (Privado)", "geriatrico", "LOS PERALES 247"], ["ESC DR DAVALOS Y AVILES N°4027", "Escuela Primaria Pública", "escuela", "LOS MANDARINOS 499"], ["ESC DR JOAQUIN CASTELLANOS N°4643", "Escuela Nivel Inicial Pública", "escuela", "AV BICENTENARIO 1580"], ["ESC DR JOAQUIN CASTELLANOS N°4644", "Escuela Nivel Inicial Pública", "escuela", "AV BICENTENARIO 1581"], ["ESC DR JOAQUIN CASTELLANOS N°4644", "Escuela Primaria Pública", "escuela", "AV BICENTENARIO 1580"], ["ESC DR JOAQUIN CASTELLANOS N°4645", "Escuela Primaria Pública", "escuela", "AV BICENTENARIO 1581"], ["COLEGIO DEL CERRO N°8025", "Colegio Primario Privado", "escuela", "AV DEL GOLF 196"], ["COLEGIO REYES CATOLICOS N°5028", "Colegio Secundario Público", "escuela", "LAS ROSAS 253"], ["CENTRO DE DESARROLLO INFANTIL Y COMUNITARIO PADRES ANTONIO MALLEA", "Nexo Iglesia Medalla Milagrosa", "hogar", "LOS PINOS 116"], ["CASITA DE BELEN", "Alberga Niños (Público)", "hogar", "LOS AZAHARES 36"], ["IGLESIA MEDALLA MILAGROSA", "Iglesia Católica", "otro", "AV BICENTENARIO 1600"], ["POLICIA SECCIONAL 3°", "Ministerio de Seguridad", "otro", "LOS GUAYACANOS 244"], ["FUNDACION SI", "Residencia Universitaria", "otro", "LOS CAROLINOS 407"], ["CENTRO VECINAL", "Barrio Tres Cerritos", "otro", "LOS TILOS 72"], ["FUNDACION OBLIGADO", "Rehabilitación Parálisis Cerebral", "otro", "LOS ONBUES 241"], ["GENDARMERIA ESCUADRON 45 SALTA", "Gendarmería Nacional", "otro", "LOS LAMOS S/N"], ["HOGAR ALIVIAR", "Hogar de la Tercera Edad (Privado)", "geriatrico", "LOS ACERES 29"]]; // solo institución: nombre, categoría, rubro y dirección (sin personas ni teléfonos)
+function orgSembrar(){ try{ if(!S||S.semillaOrg) return; S.organismos=Array.isArray(S.organismos)?S.organismos:[]; let n=0;
+    for(const [nombre,detalle,cat,dir] of ORG_SEMILLA){ const ya=S.organismos.some(x=>x&&!x.deleted&&norm(x.nombre)===norm(nombre)&&norm(x.detalle||"")===norm(detalle)); if(ya) continue;
+      Almacen.alta("organismos",{nombre,detalle,cat,resp:"",dir,tel:"",nota:"",estado:"activo",semilla:true}); n++; }
+    S.semillaOrg=iso(new Date()); S.semillaOrgN=n; }catch(e){} }
 function orgDeFilasLimpia(A){ const out=[]; // estructura limpia: Nombre | Categoría | A cargo | Dirección | Teléfono (tolera filas vacías, títulos y columnas vacías a la izquierda)
   const sd=t=>{ t=String(t==null?"":t).replace(/\u00a0/g," ").replace(/\s+/g," ").trim(); return /^\(?\s*sin datos\s*\)?$/i.test(t)?"":t; };
   for(const row of A){ let c=row.map(x=>String(x==null?"":x).replace(/\u00a0/g," ").trim()); while(c.length&&!c[0]) c.shift(); const llenas=c.filter(Boolean).length; if(llenas<2||!c[0]) continue;
@@ -4029,7 +4034,7 @@ function orgDeFilasLimpia(A){ const out=[]; // estructura limpia: Nombre | Categ
     out.push({nombre,detalle,cat:orgClasificar(nombre+" "+detalle),resp,dir,tel,nota:"",estado:"activo"}); }
   return out; }
 function orgFilasDeTexto(txt){ return String(txt||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes("|")?"|":"\t")); }
-function orgMarcarYa(lista){ S.organismos=S.organismos||[]; lista.forEach(o=>{ o.ya=S.organismos.some(x=>!x.deleted&&norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle)); }); return lista; }
+function orgMarcarYa(lista){ S.organismos=S.organismos||[]; lista.forEach(o=>{ const ex=S.organismos.find(x=>!x.deleted&&norm(x.nombre)===norm(o.nombre)&&norm(x.detalle||"")===norm(o.detalle)); o.ya=!!ex; o.faltan=[]; if(ex){ o.exId=ex.id; [["resp","a cargo"],["tel","teléfono"],["dir","dirección"]].forEach(([k,t])=>{ if(o[k]&&!String(ex[k]||"").trim()) o.faltan.push([k,t]); }); } }); return lista; }
 function orgLeerTexto(txt){ const A=orgFilasDeTexto(txt); let l=orgDeFilasLimpia(A); return orgMarcarYa(l); }
 function orgPegarTexto(){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const ta=el("textarea",{rows:10,placeholder:"ESC EJEMPLO N°1 | Escuela Primaria Pública | NOMBRE DE LA DIRECTORA | CALLE EJEMPLO 100 | 387-0000000",style:"width:100%;font-size:.85rem"});
   c.append(el("p",{class:"muted"},"Pegá una fila por organismo, con 5 datos separados por barra vertical ( | ) o por tabulación: Nombre | Categoría | A cargo | Dirección | Teléfono. Después ves la lista para revisar antes de guardar."),ta,
@@ -4042,11 +4047,11 @@ async function orgLeerArchivo(file){
   return orgMarcarYa(out); }
 function orgRevisarImport(lista,despues){
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
-  const filas=lista.map(o=>{ const chk=el("input",{type:"checkbox",checked:!o.ya,disabled:o.ya}); const sel=el("select",{"aria-label":"Categoría de "+o.nombre},ORG_CATS.map(([k,t,i])=>el("option",{value:k,selected:o.cat===k},i+" "+t)));
-    return {o,chk,sel,nodo:el("div",{class:"card",style:"padding:10px"},el("label",{class:"check",style:"font-weight:800"},chk,o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.ya?el("div",{class:"small"},"Ya estaba cargado: no se vuelve a cargar."):sel)}; });
-  const nSel=()=>filas.filter(f=>f.chk.checked&&!f.o.ya).length; const btn=el("button",{class:"btn",type:"button"},""); const act=()=>{ btn.textContent="Guardar "+nSel()+" organismos"; btn.disabled=!nSel(); };
+  const filas=lista.map(o=>{ const comp=o.ya&&o.faltan&&o.faltan.length; const chk=el("input",{type:"checkbox",checked:!o.ya||comp,disabled:o.ya&&!comp}); const sel=el("select",{"aria-label":"Categoría de "+o.nombre},ORG_CATS.map(([k,t,i])=>el("option",{value:k,selected:o.cat===k},i+" "+t)));
+    return {o,chk,sel,nodo:el("div",{class:"card",style:"padding:10px"},el("label",{class:"check",style:"font-weight:800"},chk,o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.ya?el("div",{class:"small"},comp?"Ya estaba cargado: se completa con "+o.faltan.map(x=>x[1]).join(", ")+" (no se duplica).":"Ya estaba cargado: no se vuelve a cargar."):sel)}; });
+  const nSel=()=>filas.filter(f=>f.chk.checked&&(!f.o.ya||(f.o.faltan||[]).length)).length; const btn=el("button",{class:"btn",type:"button"},""); const act=()=>{ const nn=filas.filter(f=>f.chk.checked&&!f.o.ya).length, cc=nSel()-nn; btn.textContent="Guardar "+nn+" organismos"+(cc?" y completar "+cc:""); btn.disabled=!nSel(); };
   filas.forEach(f=>f.chk.addEventListener("change",act)); act();
-  btn.onclick=()=>{ let n=0; S.organismos=S.organismos||[]; for(const f of filas){ if(f.o.ya||!f.chk.checked) continue; const {ya,...o}=f.o; o.cat=f.sel.value; Almacen.alta("organismos",o); n++; } save(); cerrarOverlay(); toast(n+" organismos guardados"); despues&&despues(); };
+  btn.onclick=()=>{ let n=0; S.organismos=S.organismos||[]; let comp=0; for(const f of filas){ if(!f.chk.checked) continue; if(f.o.ya){ const ex=(S.organismos||[]).find(x=>x.id===f.o.exId); if(ex&&(f.o.faltan||[]).length){ f.o.faltan.forEach(([k])=>{ ex[k]=f.o[k]; }); ex.updated_at=Date.now(); comp++; } continue; } const {ya,faltan,exId,...o}=f.o; o.cat=f.sel.value; Almacen.alta("organismos",o); n++; } save(); cerrarOverlay(); toast(n+" organismos guardados"+(comp?" y "+comp+" completados":"")); despues&&despues(); };
   c.append(el("p",{class:"muted"},"Revisá cada organismo: destildá los que no quieras y corregí la categoría. Recién al tocar Guardar se cargan."),...filas.map(f=>f.nodo),el("div",{class:"toolbar"},btn,el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismos()},"Cancelar")));
   abrirOverlay("Revisar organismos",c); }
 function orgAdjuntos(id){ return (S.adjOrg||[]).filter(a=>a.orgId===id); }
@@ -4210,7 +4215,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=9, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=10, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4347,6 +4352,7 @@ async function entrarApp(nuevo,aviso){ document.body.classList.remove("bloqueado
       {id:uid(),fecha:d(1),hora:"10:40",lat:-24.7712,lng:-65.3918,direccion:"EJEMPLO: Los Jazmines 250",resultado:"nadie",personas:"",vacunas:"",vacunador:"",obs:"Dejar aviso",ejemplo:true},
       {id:uid(),fecha:d(3),hora:"11:05",lat:-24.7689,lng:-65.3925,direccion:"EJEMPLO: Las Rosas 75",resultado:"volver",personas:"EJEMPLO Vargas, Rosa",vacunas:"",vacunador:"",obs:"Volver el martes",ejemplo:true}]; }
   if(!nuevo) almacenPrevia(); else if(ROL==='admin'){ S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); }
+  if(ROL==='admin') orgSembrar();
   save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); render(); aplicarRol(); ULT_TOQUE=Date.now();
   if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); }
 // Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 1 minuto en segundo plano
