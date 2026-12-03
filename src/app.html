@@ -4215,7 +4215,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=11, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=12, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4846,10 +4846,18 @@ function abrirImportarPacientes(){ if(!soloAdmin("importar pacientes")) return; 
     el("button",{class:"btn ghost",type:"button",onclick:()=>{ cerrarOverlay(); pegarPacientes(); }},"📋 O pegar texto"));
   abrirOverlay("Importar pacientes",c); }
 const PLANILLA_COLS=["Apellido","Nombre","DNI","Fecha de nacimiento","Sexo","Domicilio","Barrio","Teléfono","Escuela","Curso"];
+function partirLinea(l,sep){ const out=[]; let cur="", q=false; for(let i=0;i<l.length;i++){ const ch=l[i];
+    if(q){ if(ch==='"'){ if(l[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
+    else if(ch==='"'&&!cur.trim()) q=true; else if(ch===sep){ out.push(cur.trim()); cur=""; } else cur+=ch; }
+  out.push(cur.trim()); return out; }
+function detectarSeparador(lineas){ const m=lineas.slice(0,15); const cuenta=ch=>m.reduce((a,l)=>a+(l.split(ch).length-1),0);
+  // barra vertical y tabulación mandan; después punto y coma; la coma es el último recurso (también aparece dentro de direcciones)
+  for(const ch of ["|","\t",";"]){ if(cuenta(ch)>=m.length) return ch; }
+  return cuenta(",")>0?",":"|"; }
 function pegarPacientes(){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const ta=el("textarea",{rows:10,placeholder:PLANILLA_COLS.join(" | ")+"\nEJEMPLO PEREZ | Ana | 00000000 | 15/03/2019 | F | Calle Ejemplo 1 | Barrio | | Escuela Ejemplo | 1° A",style:"width:100%;font-size:.85rem"});
-  c.append(el("p",{class:"muted"},"Pegá una fila por paciente, con las mismas columnas que la planilla modelo, separadas por barra vertical ( | ) o por tabulación. Si pegás la fila de títulos, la app la reconoce; si no, usa este orden: "+PLANILLA_COLS.join(", ")+". Después ves la lista de revisión antes de guardar."),ta,
-    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ const A=String(ta.value||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean).map(l=>l.split(l.includes("|")?"|":"\t").map(x=>x.trim())); if(!A.length){ toast("Pegá al menos una fila"); return; }
+  c.append(el("p",{class:"muted"},"Pegá una fila por paciente, con las mismas columnas que la planilla modelo, separadas por barra vertical ( | ), tabulación, punto y coma o coma (la app detecta cuál usaste). Si pegás la fila de títulos, la app la reconoce; si no, usa este orden: "+PLANILLA_COLS.join(", ")+". Después ves la lista de revisión antes de guardar."),ta,
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ const L=String(ta.value||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean); const sep=detectarSeparador(L); const A=L.map(l=>partirLinea(l,sep)); if(!A.length){ toast("Pegá al menos una fila"); return; }
       const conT=Object.keys(mapear(A[0])).length>=2; const H=conT?A[0].map((h,j)=>h||("col"+(j+1))):PLANILLA_COLS.slice(0,Math.max(...A.map(f=>f.length))); const filas=(conT?A.slice(1):A).map(f=>{ const o={}; H.forEach((h,j)=>{ o[h]=f[j]||""; }); return o; });
       if(!filas.length){ toast("No encontré filas con datos"); return; } IMPORT_FORZAR=null; IMPORT={filas,headers:H,map:mapear(H),nombre:"texto pegado"}; vistaImport(); }},"Revisar"),el("button",{class:"btn ghost",type:"button",onclick:cerrarOverlay},"Cancelar")));
   abrirOverlay("Pegar pacientes",c); }
@@ -4869,7 +4877,7 @@ function leerArchivo(file){
       let filas; try{ await cargarXLSX(); }catch(e){}
       if(window.XLSX){
         let wb;
-        if(esCSV) wb=XLSX.read(rd.result,{type:"string",cellDates:true});
+        if(esCSV) wb=XLSX.read(rd.result,{type:"string",raw:true}); // raw: las fechas dd/mm/aaaa quedan como texto (si no, se leen al revés, mes/día)
         else { const u8=new Uint8Array(rd.result); let k=0; while(k<u8.length&&k<64&&u8[k]<=32) k++;
           if(u8[k]===60){ let txt; try{ txt=new TextDecoder("utf-8",{fatal:true}).decode(u8); }catch(_){ txt=new TextDecoder("windows-1252").decode(u8); } wb=XLSX.read(txt,{type:"string",raw:true}); }
           else wb=XLSX.read(u8,{type:"array",cellDates:true}); }
@@ -4880,7 +4888,7 @@ function leerArchivo(file){
         filas=filasConTitulos(wb.Sheets[wb.SheetNames[0]]);
       } else if(esCSV){
         const lines=rd.result.split(/\r?\n/).filter(l=>l.trim()); const sep=(lines[0].match(/;/g)||[]).length>=(lines[0].match(/,/g)||[]).length?";":",";
-        const sp=l=>l.split(sep).map(x=>x.replace(/^"|"$/g,"").trim()); const h=sp(lines[0]);
+        const sp=l=>partirLinea(l,sep); const h=sp(lines[0]);
         filas=lines.slice(1).map(l=>{const c=sp(l),o={}; h.forEach((k,i)=>o[k]=c[i]||""); return o;});
       } else { toast("Para leer Excel hace falta internet la primera vez. Probá con un archivo CSV."); return; }
       if(!filas.length){ toast("La planilla está vacía"); return; }
@@ -4909,11 +4917,11 @@ function vistaImport(){
     const g=k=>I.map[k]?String(f[I.map[k]]??"").trim():"";
     let ap=g("apellido"), no=g("nombre");
     if(!ap && g("nombrecompleto")){ const t=g("nombrecompleto"); if(t.includes(",")){[ap,no]=t.split(",").map(s=>s.trim());} else { const w=t.split(/\s+/); ap=w.shift()||""; no=w.join(" "); } }
-    return {apellido:ap,nombre:no,dni:g("dni").replace(/\D/g,""),nac:I.map.nac?fechaDesde(f[I.map.nac]):"",sexo:g("sexo").slice(0,1).toUpperCase(),domicilio:g("domicilio"),barrio:g("barrio"),telefono:g("telefono"),escuela:g("escuela")||(IMPORT_FORZAR&&IMPORT_FORZAR.escuela)||"",curso:g("curso")};
+    return {apellido:ap.toUpperCase(),nombre:no,dni:g("dni").replace(/\D/g,""),nac:I.map.nac?fechaDesde(f[I.map.nac]):"",sexo:g("sexo").slice(0,1).toUpperCase(),domicilio:g("domicilio"),barrio:g("barrio"),telefono:g("telefono"),escuela:g("escuela")||(IMPORT_FORZAR&&IMPORT_FORZAR.escuela)||"",curso:g("curso")};
   }
   const IMP_CAMPOS=[["apellido","apellido"],["nombre","nombre"],["dni","DNI"],["nac","fecha de nacimiento"],["sexo","sexo"],["domicilio","domicilio"],["barrio","barrio"],["telefono","teléfono"],["escuela","escuela"],["curso","curso"]];
   function armar(conv){ const items=[]; const porDni=new Map(); const clave=p=>norm((p.apellido||"")+"|"+(p.nombre||"")+"|"+(p.nac||""));
-    conv.forEach((p,i)=>{ if(/^ejemplo/i.test(p.apellido||"")) return; let ex=p.dni&&S.pacientes.find(x=>x.dni===p.dni);
+    conv.forEach((p,i)=>{ if(/^ejemplo/i.test(p.apellido||"")||/^(apellidos?|apellido y nombre)$/i.test(norm(p.apellido||"").trim())) return; let ex=p.dni&&S.pacientes.find(x=>x.dni===p.dni);
       if(!ex&&!p.apellido&&!p.nombre) return;
       const datos={}; IMP_CAMPOS.forEach(([k])=>{ if(p[k]) datos[k]=p[k]; });
       if(p.dni&&porDni.has(p.dni)){ const it=porDni.get(p.dni); it.filas.push(i); it.juntadas++; Object.keys(datos).forEach(k=>{ if(!it.datos[k]) it.datos[k]=datos[k]; }); return; }
