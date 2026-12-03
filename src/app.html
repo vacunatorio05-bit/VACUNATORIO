@@ -791,9 +791,9 @@ function respuestaVacunacion(l,f){
 function vacioPacientes(){ return el("div",{class:"card",style:"text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center;padding:22px 16px"},
   el("div",{style:"font-size:2.4rem","aria-hidden":"true"},"🧑‍🤝‍🧑"),el("b",{style:"font-size:1.1rem"},"Todavía no cargaste pacientes"),
   el("p",{class:"muted",style:"margin:0;max-width:30ch"},"Cargá el primero a mano, o traelos de una foto o una planilla. Todo queda solo en este celular."),
-  el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",type:"button",onclick:()=>editarPaciente(null)},"+ Nuevo paciente"),el("button",{class:"btn ghost",type:"button",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto o planilla"))); }
+  el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",type:"button",onclick:()=>editarPaciente(null)},"+ Nuevo paciente"),el("button",{class:"btn ghost",type:"button",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",type:"button",onclick:abrirImportarPacientes},"📊 Importar planilla"):null)); }
 function vPacientes(v){
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
+  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:abrirImportarPacientes},"📊 Importar planilla"):null,esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
   const q=el("input",{id:"buscar",type:"search",placeholder:"Buscar por apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
   v.append(q);
@@ -4838,6 +4838,13 @@ function filasConTitulos(ws){ try{ arreglarRango(ws); }catch(e){}
   if(hi<=0) return XLSX.utils.sheet_to_json(ws,{defval:"",raw:true});
   const vistos={}; const H=A[hi].map((c,j)=>{ let t=String(c==null?"":c).trim()||("col"+(j+1)); if(vistos[t]){ vistos[t]++; t=t+" ("+vistos[t]+")"; } else vistos[t]=1; return t; });
   return A.slice(hi+1).filter(f=>f.some(c=>String(c==null?"":c).trim())).map(f=>{ const o={}; H.forEach((h,j)=>{ o[h]=f[j]==null?"":f[j]; }); return o; }); }
+function abrirImportarPacientes(){ if(!soloAdmin("importar pacientes")) return; const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  c.append(el("p",{class:"muted"},"Cargá varios pacientes de una vez desde un Excel o CSV (también PDF con texto) o pegando texto. Antes de guardar ves una lista para revisar: no se guarda nada solo, y si un DNI ya existe solo se completan los campos vacíos."),
+    el("p",{class:"small muted"},"Columnas: "+PLANILLA_COLS.join(", ")+"."),
+    el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas([{Apellido:"EJEMPLO (borrar esta fila)",Nombre:"Juan",DNI:"00000000","Fecha de nacimiento":"15/03/2019",Sexo:"M",Domicilio:"Calle Ejemplo 123",Barrio:"Barrio Ejemplo",Teléfono:"",Escuela:"",Curso:""}],"modelo_planilla_pacientes")},"⬇ 1) Bajar la planilla modelo"),
+    el("label",{class:"btn"},"⬆ 2) Elegir mi planilla (Excel, CSV o PDF)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.txt,.pdf,application/pdf",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; IMPORT_FORZAR=null; cerrarOverlay(); leerArchivo(f); }})),
+    el("button",{class:"btn ghost",type:"button",onclick:()=>{ cerrarOverlay(); pegarPacientes(); }},"📋 O pegar texto"));
+  abrirOverlay("Importar pacientes",c); }
 const PLANILLA_COLS=["Apellido","Nombre","DNI","Fecha de nacimiento","Sexo","Domicilio","Barrio","Teléfono","Escuela","Curso"];
 function pegarPacientes(){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const ta=el("textarea",{rows:10,placeholder:PLANILLA_COLS.join(" | ")+"\nEJEMPLO PEREZ | Ana | 00000000 | 15/03/2019 | F | Calle Ejemplo 1 | Barrio | | Escuela Ejemplo | 1° A",style:"width:100%;font-size:.85rem"});
