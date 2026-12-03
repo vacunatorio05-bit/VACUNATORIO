@@ -1697,16 +1697,39 @@ async function certificadosPDF(lista,nombre,opt){
 function vacunadosEn(lista,desde,hasta){ return lista.filter(p=>(p.historial||[]).some(h=>(!desde||h.fecha>=desde)&&(!hasta||h.fecha<=hasta))); }
 
 /* ===================== UNIR DATOS DE OTRO CELULAR ===================== */
-function unirCopia(d){
+const UN_CAMPOS=["apellido","nombre","tipodoc","nac","sexo","domicilio","barrio","tutor","telefono","escuela","curso","cargo","verif","esquema","faltanTxt","lat","lng"];
+function unClavePac(p){ return norm((p.apellido||"")+"|"+(p.nombre||"")+"|"+(p.nac||"")); }
+function unSiguienteSD(extra){ let max=0; const ver=x=>{ const m=/^SD-(\d+)$/.exec(x||""); if(m) max=Math.max(max,+m[1]); }; (S.pacientes||[]).forEach(x=>ver(x.idInt)); (S.papelera||[]).forEach(x=>ver(x.idInt)); (extra||[]).forEach(ver); return "SD-"+String(max+1).padStart(4,"0"); }
+function unOrgDe(q){ return (S.organismos||[]).find(x=>!x.deleted&&norm(x.nombre)===norm(q.nombre)&&norm(x.detalle||"")===norm(q.detalle||"")); }
+// Mira la copia SIN tocar nada y arma el resumen
+function planUnion(d){
+  const plan={pac:[],visitas:[],turnos:[],frio:[],lotes:[],orgNuevos:[],orgCompleta:[],adj:[]};
+  (d.pacientes||[]).forEach(q=>{ if(!q||q.ejemplo) return;
+    let ex=(q.dni&&S.pacientes.find(x=>x.dni===q.dni))||S.pacientes.find(x=>x.id===q.id); let estado="nuevo", completa=[], vacNuevas=0;
+    if(ex){ estado="ya"; UN_CAMPOS.forEach(k=>{ if((ex[k]==null||ex[k]==="")&&q[k]!=null&&q[k]!=="") completa.push(k); });
+      (q.historial||[]).forEach(h=>{ if(!(ex.historial||[]).some(x=>x.rid===h.rid||(x.dosis===h.dosis&&x.fecha===h.fecha))) vacNuevas++; }); }
+    else { vacNuevas=(q.historial||[]).length; if(!q.dni){ const ck=unClavePac(q); if(ck!=="||"&&S.pacientes.some(x=>!x.ejemplo&&unClavePac(x)===ck)) estado="dup"; } }
+    plan.pac.push({q,ex,estado,completa,vacNuevas}); });
+  const nuevos=(L,K)=>(L||[]).filter(x=>x&&!x.ejemplo&&!(S[K]||[]).some(y=>y.id===x.id));
+  plan.visitas=nuevos(d.visitas,"visitas"); plan.turnos=nuevos(d.turnos,"turnos"); plan.frio=nuevos(d.frio,"frio");
+  (d.lotes||[]).forEach(l=>{ const ex=(S.lotes||[]).find(x=>x.vacuna===l.vacuna&&x.lote===l.lote); if(!ex) plan.lotes.push({l,nuevo:true}); else { const m=(l.movs||[]).filter(m=>!(ex.movs||[]).some(x=>x.tipo===m.tipo&&x.cant===m.cant&&x.fecha===m.fecha&&(x.motivo||"")===(m.motivo||""))); if(m.length) plan.lotes.push({l,ex,nuevo:false,movs:m}); } });
+  (d.organismos||[]).forEach(o=>{ const ex=unOrgDe(o); if(!ex) plan.orgNuevos.push(o); else { const f=["resp","tel","dir"].filter(k=>o[k]&&!String(ex[k]||"").trim()); if(f.length) plan.orgCompleta.push({o,ex,f}); } });
+  plan.adj=(d.adjuntos||[]).filter(a=>!(S.adjuntos||[]).some(x=>x.id===a.id));
+  return plan; }
+function unirCopia(d,opt){
   if(!soloAdmin("unir copias")) throw new Error("solo admin");
+  const plan=opt&&opt.plan||planUnion(d); const on=opt&&opt.on||{}; const filas=opt&&opt.filas||plan.pac.map(it=>it.estado!=="dup");
   const res={nuevos:0,actualizados:0,vacunas:0,visitas:0,lotes:0};
-  const clave=p=>p.dni?("dni:"+p.dni):("id:"+p.id);
-  (d.pacientes||[]).forEach(q=>{
-    if(q.ejemplo) return;
-    let p=S.pacientes.find(x=>clave(x)===clave(q)) || S.pacientes.find(x=>x.id===q.id);
-    if(!p){ p=JSON.parse(JSON.stringify(q)); p.historial=p.historial||[]; S.pacientes.push(p); res.nuevos++; res.vacunas+=p.historial.length; return; }
+  const map={}; // organismos de la otra copia -> organismo de este celular (por nombre, no por código)
+  const sdUsados=[];
+  plan.pac.forEach((it,i)=>{ if(!filas[i]) return; const q=it.q; let p=it.ex;
+    if(!p){ p=JSON.parse(JSON.stringify(q)); p.historial=p.historial||[]; delete p.deleted; delete p._ent;
+      if(S.pacientes.some(x=>x.id===p.id)) p.id=uid();
+      if(!p.dni&&p.idInt&&(S.pacientes.some(x=>x.idInt===p.idInt)||sdUsados.includes(p.idInt))) p.idInt=unSiguienteSD(sdUsados);
+      if(p.idInt) sdUsados.push(p.idInt);
+      Almacen.alta("pacientes",p); res.nuevos++; res.vacunas+=p.historial.length; return; }
     let cambio=false;
-    ["apellido","nombre","tipodoc","nac","sexo","domicilio","barrio","tutor","telefono","escuela","curso","cargo","verif","esquema","faltanTxt","lat","lng"].forEach(k=>{ if((p[k]==null||p[k]==="")&&q[k]!=null&&q[k]!==""){ p[k]=q[k]; cambio=true; } });
+    UN_CAMPOS.forEach(k=>{ if((p[k]==null||p[k]==="")&&q[k]!=null&&q[k]!==""){ p[k]=q[k]; cambio=true; } });
     if(q.embarazada&&!p.embarazada){p.embarazada=true;cambio=true;}
     if(q.docente&&!p.docente){p.docente=true;cambio=true;}
     if(q.autorizacion&&q.autorizacion.estado&&!(p.autorizacion&&p.autorizacion.estado)){p.autorizacion=Object.assign({},q.autorizacion);cambio=true;}
@@ -1715,19 +1738,37 @@ function unirCopia(d){
     (q.historial||[]).forEach(h=>{ if(!p.historial.some(x=>x.rid===h.rid||(x.dosis===h.dosis&&x.fecha===h.fecha))){ p.historial.push(Object.assign({},h)); res.vacunas++; cambio=true; } });
     Object.entries(q.aplicadas||{}).forEach(([id,f])=>{ const a=p.aplicadas=p.aplicadas||{}; if(!a[id]||a[id]<f){ a[id]=f; cambio=true; } });
     [...new Set(p.historial.map(h=>h.dosis))].forEach(id=>{ const last=p.historial.filter(h=>h.dosis===id).map(h=>h.fecha).sort().pop(); if(last&&(!p.aplicadas[id]||p.aplicadas[id]<last)) p.aplicadas[id]=last; });
-    if(cambio) res.actualizados++;
-  });
-  S.visitas=S.visitas||[]; (d.visitas||[]).forEach(v=>{ if(v.ejemplo) return; if(!S.visitas.some(x=>x.id===v.id)){ S.visitas.push(Object.assign({},v)); res.visitas++; } });
-  S.turnos=S.turnos||[]; (d.turnos||[]).forEach(t=>{ if(!S.turnos.some(x=>x.id===t.id)) S.turnos.push(Object.assign({},t)); }); S.frio=S.frio||[]; (d.frio||[]).forEach(t=>{ if(!S.frio.some(x=>x.id===t.id)) S.frio.push(Object.assign({},t)); });
-  S.lotes=S.lotes||[]; (d.lotes||[]).forEach(l=>{ const ex=S.lotes.find(x=>x.vacuna===l.vacuna&&x.lote===l.lote);
-    if(!ex){ S.lotes.push(JSON.parse(JSON.stringify(l))); res.lotes++; return; }
-    (l.movs||[]).forEach(m=>{ if(!ex.movs.some(x=>x.tipo===m.tipo&&x.cant===m.cant&&x.fecha===m.fecha&&(x.motivo||"")===(m.motivo||""))) ex.movs.push(Object.assign({},m)); });
-    if(!ex.vence&&l.vence) ex.vence=l.vence; if(l.desde&&(!ex.desde||l.desde<ex.desde)) ex.desde=l.desde; });
-  S.adjuntos=S.adjuntos||[]; (d.adjuntos||[]).forEach(a=>{ if(!S.adjuntos.some(x=>x.id===a.id)){ S.adjuntos.push(Object.assign({},a)); res.adjuntos=(res.adjuntos||0)+1; } });
-  S.organismos=S.organismos||[]; (d.organismos||[]).forEach(o=>{ if(!S.organismos.some(x=>x.id===o.id)) S.organismos.push(Object.assign({},o)); }); S.adjOrg=S.adjOrg||[]; (d.adjOrg||[]).forEach(a=>{ if(!S.adjOrg.some(x=>x.id===a.id)) S.adjOrg.push(Object.assign({},a)); });
-  guardarArchivosDeCopia(d); if(d.logo&&!S.ajustes.logo){ S.ajustes.logo=d.logo; setTimeout(pintarLogo,0); }
-  save(); return res;
+    if(cambio){ p.updated_at=Date.now(); res.actualizados++; } });
+  const si=k=>on[k]!==false;
+  if(si("visitas")){ plan.visitas.forEach(v=>{ Almacen.alta("visitas",Object.assign({},v)); res.visitas++; }); }
+  if(si("turnos")){ plan.turnos.forEach(t=>Almacen.alta("turnos",Object.assign({},t))); }
+  if(si("frio")){ plan.frio.forEach(t=>Almacen.alta("frio",Object.assign({},t))); }
+  if(si("lotes")){ S.lotes=S.lotes||[]; plan.lotes.forEach(x=>{ if(x.nuevo){ Almacen.alta("lotes",JSON.parse(JSON.stringify(x.l))); res.lotes++; return; } x.movs.forEach(m=>x.ex.movs.push(Object.assign({},m))); const l=x.l,ex=x.ex; if(!ex.vence&&l.vence) ex.vence=l.vence; if(l.desde&&(!ex.desde||l.desde<ex.desde)) ex.desde=l.desde; ex.updated_at=Date.now(); }); }
+  if(si("organismos")){ S.organismos=S.organismos||[];
+    plan.orgNuevos.forEach(o=>{ const c=Object.assign({},o); delete c.deleted; if(S.organismos.some(x=>x.id===c.id)) c.id=uid(); Almacen.alta("organismos",c); map[o.id]=c.id; });
+    plan.orgCompleta.forEach(x=>{ x.f.forEach(k=>{ x.ex[k]=x.o[k]; }); x.ex.updated_at=Date.now(); map[x.o.id]=x.ex.id; res.orgCompletados=(res.orgCompletados||0)+1; });
+    (d.organismos||[]).forEach(o=>{ if(!map[o.id]){ const ex=unOrgDe(o); if(ex) map[o.id]=ex.id; } });
+    S.adjOrg=S.adjOrg||[]; (d.adjOrg||[]).forEach(a=>{ if(!S.adjOrg.some(x=>x.id===a.id)){ const c=Object.assign({},a); if(map[c.orgId]) c.orgId=map[c.orgId]; S.adjOrg.push(c); } }); }
+  if(si("adj")){ S.adjuntos=S.adjuntos||[]; plan.adj.forEach(a=>{ S.adjuntos.push(Object.assign({},a)); res.adjuntos=(res.adjuntos||0)+1; }); }
+  if(si("adj")||si("organismos")) guardarArchivosDeCopia(d); if(d.logo&&!S.ajustes.logo){ S.ajustes.logo=d.logo; setTimeout(pintarLogo,0); }
+  normalizarIds(); save(); return res;
 }
+// Pantalla de resumen: se ve todo y se puede destildar antes de unir
+function abrirUnirCopia(d,nombre){
+  const plan=planUnion(d); const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  const filas=plan.pac.map(it=>it.estado!=="dup");
+  c.append(el("p",{class:"muted"},"Copia «"+nombre+"». Esto es lo que se va a sumar a este celular: no se borra ni se pisa nada de lo que ya tenés. Destildá lo que no quieras unir y tocá Unir."));
+  const cats=[["visitas","Visitas nuevas",plan.visitas.length],["turnos","Turnos nuevos",plan.turnos.length],["frio","Registros de cadena de frío nuevos",plan.frio.length],["lotes","Lotes y movimientos de stock nuevos",plan.lotes.length],["organismos","Organismos nuevos ("+plan.orgNuevos.length+") y para completar ("+plan.orgCompleta.length+")",plan.orgNuevos.length+plan.orgCompleta.length],["adj","Planillas y archivos nuevos",plan.adj.length]];
+  const cks={}; const act=()=>{ const n=filas.filter(Boolean).length+cats.filter(([k])=>cks[k].checked).length; btn.disabled=!n; };
+  const btn=el("button",{class:"btn",type:"button",onclick:()=>{ try{ const on={}; cats.forEach(([k])=>{ on[k]=cks[k].checked; }); const r=unirCopia(d,{plan,filas,on}); cerrarOverlay(); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" completados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes"); }catch(e){ toast("No se pudo unir: "+(e&&e.message||"error")); } }},"Unir lo tildado");
+  const nNu=plan.pac.filter(i=>i.estado==="nuevo").length, nYa=plan.pac.filter(i=>i.estado==="ya").length, nDup=plan.pac.filter(i=>i.estado==="dup").length;
+  c.append(el("div",{class:"card"},el("h3",{},"Pacientes: "+nNu+" nuevos, "+nYa+" que ya están, "+nDup+" posibles duplicados"),
+    el("div",{style:"max-height:40vh;overflow:auto;display:flex;flex-direction:column;gap:6px"},plan.pac.map((it,i)=>{ const q=it.q; const ck=el("input",{type:"checkbox",checked:filas[i],onchange:e=>{ filas[i]=e.target.checked; act(); }});
+      const det=it.estado==="nuevo"?"🆕 Nuevo"+(q.dni?"":" sin DNI (si el ID SD- ya existe acá, recibe otro)")+(it.vacNuevas?" · "+it.vacNuevas+" vacunas":""):it.estado==="ya"?"✔ Ya está"+(it.completa.length?" · completa "+it.completa.join(", "):"")+(it.vacNuevas?" · suma "+it.vacNuevas+" vacunas":"")+(!it.completa.length&&!it.vacNuevas?" · sin novedades":""):"⚠ Posible duplicado: mismo apellido, nombre y fecha (destildado)";
+      return el("div",{class:"card",style:"padding:8px"},el("label",{class:"check",style:"font-weight:800"},ck,(((q.apellido||"")+" "+(q.nombre||"")).trim()||"(sin nombre)")+" · "+(q.dni?"DNI "+q.dni:(q.idInt?"ID "+q.idInt:"sin DNI"))),el("div",{class:"small"+(it.estado==="dup"?"":" muted"),style:it.estado==="dup"?"color:var(--warn)":""},det)); }))));
+  cats.forEach(([k,t,n])=>{ const ck=el("input",{type:"checkbox",checked:n>0,disabled:!n,onchange:act}); cks[k]=ck; c.append(el("label",{class:"check card",style:"padding:10px"},ck,t+": "+n)); });
+  act(); c.append(el("div",{class:"toolbar"},btn,el("button",{class:"btn ghost",type:"button",onclick:cerrarOverlay},"Cancelar")));
+  abrirOverlay("Unir copia de otro celular",c); }
 async function guardarArchivosDeCopia(d){ const ar=d.archivos||{}; for(const [id,data] of Object.entries(ar)){ try{ if(!(await ADJ.get(id))) await ADJ.put(id,data); }catch(e){} } }
 async function armarCopia(){ const archivos={}; for(const a of [...(S.adjuntos||[]),...(S.adjOrg||[])]){ try{ const x=await ADJ.get(a.id); if(x) archivos[a.id]=x; }catch(e){} }
   return JSON.stringify({version:3,fecha:iso(hoy),pacientes:S.pacientes,visitas:S.visitas||[],lotes:S.lotes||[],adjuntos:S.adjuntos||[],organismos:S.organismos||[],adjOrg:S.adjOrg||[],logo:S.ajustes.logo||null,archivos}); }
@@ -4422,7 +4463,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=12, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=13, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5213,7 +5254,7 @@ function vDatos(v){
     el("div",{class:"toolbar"},
       !esAdmin()?el("p",{class:"small muted"},"Las copias, unir y restaurar las hace el administrador."):el("button",{class:"btn",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ const pw=await pedirTexto("Copia cifrada","Elegí una contraseña para la copia (mínimo 8 caracteres). Sin ella no se puede abrir. Guardala aparte.",{repetir:true,min:8}); if(pw==null) return; cerrarOverlay(); const txt=await cifrarCopia(await armarCopia(),pw); await guardarArchivo("Copia_cifrada_"+iso(hoy)+".vtc",txt,"application/octet-stream"); S.ultimaCopia=iso(hoy); save(); toast("Copia cifrada lista"); },"Confirmá tu PIN para hacer la copia")},"🔐 Hacer copia cifrada"),
       !esAdmin()?null:el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ cerrarOverlay(); await guardarArchivo("Copias_"+iso(hoy)+".json",await armarCopia()); S.ultimaCopia=iso(hoy); save(); },"Confirmá tu PIN para hacer la copia")},"Copia sin cifrar (planilla)"),
-      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,.vtc,application/json",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; const r=unirCopia(d); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" actualizados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes, "+(r.adjuntos||0)+" planillas"); }catch(_){ render(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } }})),
+      !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,.vtc,application/json",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; abrirUnirCopia(d,f.name);}catch(_){ render(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } }})),
       !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Restaurar copia",el("input",{type:"file",id:"f-restore",accept:".json,.vtc,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; pedirPinAdmin(async()=>{ try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; S.pacientes=d.pacientes; if(Array.isArray(d.visitas)) S.visitas=d.visitas; if(Array.isArray(d.lotes)) S.lotes=d.lotes; if(Array.isArray(d.adjuntos)){ S.adjuntos=d.adjuntos; guardarArchivosDeCopia(d); } if(d.logo) S.ajustes.logo=d.logo; save(); pintarLogo(); cerrarOverlay(); toast(d.pacientes.length+" pacientes restaurados"); }catch(_){ cerrarOverlay(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } },"Confirmá tu PIN para restaurar"); }})))));
   const nEj=S.pacientes.filter(p=>p.ejemplo).length;
   if(nEj&&esAdmin()) v.append(el("div",{class:"card"},el("h3",{},"Pacientes de ejemplo"),el("p",{class:"small muted"},"Hay "+nEj+" pacientes inventados para mostrar la app."),el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>{S.pacientes=S.pacientes.filter(p=>!p.ejemplo); S.visitas=(S.visitas||[]).filter(x=>!x.ejemplo); save(); render(); toast("Ejemplos borrados");}},"Borrar ejemplos"))));
@@ -5313,7 +5354,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="d95f2955cf";
+window.APP_VER="8872af4313";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
