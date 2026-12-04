@@ -5091,8 +5091,11 @@ function abrirImportarPacientes(){ if(!soloAdmin("importar pacientes")) return; 
     el("p",{class:"small muted"},"Columnas: "+PLANILLA_COLS.join(", ")+"."),
     el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas([{Apellido:"EJEMPLO (borrar esta fila)",Nombre:"Juan",DNI:"00000000","Fecha de nacimiento":"15/03/2019",Sexo:"M",Domicilio:"Calle Ejemplo 123",Barrio:"Barrio Ejemplo",Teléfono:"",Escuela:"",Curso:""}],"modelo_planilla_pacientes")},"⬇ 1) Bajar la planilla modelo"),
     el("label",{class:"btn"},"⬆ 2) Elegir mi planilla (Excel, CSV o PDF)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.txt,.pdf,application/pdf",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; IMPORT_FORZAR=null; cerrarOverlay(); leerArchivo(f); }})),
-    el("button",{class:"btn ghost",type:"button",onclick:()=>{ cerrarOverlay(); pegarPacientes(); }},"📋 O pegar texto"));
-  abrirOverlay("Importar pacientes",c); }
+    el("button",{class:"btn ghost",type:"button",onclick:()=>{ cerrarOverlay(); pegarPacientes(); }},"📋 O pegar texto"),
+    el("div",{class:"sec-h",style:"margin-top:6px"},"¿Tenés una copia de otro celular?"),
+    el("p",{class:"small muted"},"Es el archivo que se baja con «Copia sin cifrar (planilla)» (.json) o «Copia cifrada» (.vtc). Antes de unir ves un resumen y podés destildar lo que no quieras."),
+    el("label",{class:"btn"},"🔀 Unir copia de otro celular",el("input",{type:"file",accept:".json,.vtc,application/json,*/*",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; cerrarOverlay(); abrirUnirCopia(d,f.name); }catch(_){ toast("Ese archivo no es una copia válida (o la contraseña no era)"); } }})));
+  abrirOverlay("Importar o unir pacientes",c); }
 const PLANILLA_COLS=["Apellido","Nombre","DNI","Fecha de nacimiento","Sexo","Domicilio","Barrio","Teléfono","Escuela","Curso"];
 function partirLinea(l,sep){ const out=[]; let cur="", q=false; for(let i=0;i<l.length;i++){ const ch=l[i];
     if(q){ if(ch==='"'){ if(l[i+1]==='"'){ cur+='"'; i++; } else q=false; } else cur+=ch; }
@@ -5354,7 +5357,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="8872af4313";
+window.APP_VER="ae76d1a4ac";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
