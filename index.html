@@ -1764,7 +1764,9 @@ function abrirUnirCopia(d,nombre){
   c.append(el("p",{class:"muted"},"Copia «"+nombre+"». Esto es lo que se va a sumar a este celular: no se borra ni se pisa nada de lo que ya tenés. Destildá lo que no quieras unir y tocá Unir."));
   const cats=[["visitas","Visitas nuevas",plan.visitas.length],["turnos","Turnos nuevos",plan.turnos.length],["frio","Registros de cadena de frío nuevos",plan.frio.length],["lotes","Lotes y movimientos de stock nuevos",plan.lotes.length],["organismos","Organismos nuevos ("+plan.orgNuevos.length+") y para completar ("+plan.orgCompleta.length+")",plan.orgNuevos.length+plan.orgCompleta.length],["adj","Planillas y archivos nuevos",plan.adj.length]];
   const cks={}; const act=()=>{ const n=filas.filter(Boolean).length+cats.filter(([k])=>cks[k].checked).length; btn.disabled=!n; };
-  const btn=el("button",{class:"btn",type:"button",onclick:()=>{ try{ const on={}; cats.forEach(([k])=>{ on[k]=cks[k].checked; }); const r=unirCopia(d,{plan,filas,on}); cerrarOverlay(); render(); toast("Unido: "+r.nuevos+" pacientes nuevos, "+r.actualizados+" completados, "+r.vacunas+" vacunas, "+r.visitas+" visitas, "+r.lotes+" lotes"); }catch(e){ toast("No se pudo unir: "+(e&&e.message||"error")); } }},"Unir lo tildado");
+  const btn=el("button",{class:"btn",type:"button",onclick:()=>{ try{ const on={}; cats.forEach(([k])=>{ on[k]=cks[k].checked; }); const antes=S.pacientes.length; const r=unirCopia(d,{plan,filas,on}); const nNuevos=Math.max(r.nuevos,S.pacientes.length-antes); cerrarOverlay(); render();
+        const pl=(n,u,m)=>n+" "+(n===1?u:m); const partes=[pl(nNuevos,"paciente nuevo","pacientes nuevos"),pl(r.actualizados,"completado","completados"),pl(r.vacunas,"vacuna","vacunas"),pl(r.visitas,"visita","visitas"),pl(r.lotes,"lote","lotes")+(r.orgCompletados?", "+pl(r.orgCompletados,"organismo completado","organismos completados"):"")];
+        toast("Se unió: "+partes.join(", ")+"."); }catch(e){ toast("No se pudo unir: "+(e&&e.message||"error")); } }},"Unir lo tildado");
   const nNu=plan.pac.filter(i=>i.estado==="nuevo").length, nYa=plan.pac.filter(i=>i.estado==="ya").length, nDup=plan.pac.filter(i=>i.estado==="dup").length;
   c.append(el("div",{class:"card"},el("h3",{},"Pacientes: "+nNu+" nuevos, "+nYa+" que ya están, "+nDup+" posibles duplicados"),
     el("div",{style:"max-height:40vh;overflow:auto;display:flex;flex-direction:column;gap:6px"},plan.pac.map((it,i)=>{ const q=it.q; const ck=el("input",{type:"checkbox",checked:filas[i],onchange:e=>{ filas[i]=e.target.checked; act(); }});
@@ -4467,7 +4469,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=14, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=15, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5361,7 +5363,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="61bc46ef82";
+window.APP_VER="8fdfb5ec22";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
