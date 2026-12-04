@@ -376,7 +376,7 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 
 <header>
   <span id="app-logo" class="app-logo"><img src="icon-192.png" alt="" width="36" height="36"></span>
-  <div class="htxt"><h1>CS N° 41 · Tres Cerritos</h1><p id="sub">Vacunatorio</p></div>
+  <div class="htxt"><h1 id="cab-centro" role="button" tabindex="0" title="Cambiar de centro de salud" style="cursor:pointer">CS N° 41 · Tres Cerritos</h1><p id="sub">Vacunatorio</p></div>
   <span id="estado-red" class="net on" role="status" aria-live="polite" title="Con conexión"><i></i><b>Online</b></span>
   <button id="btn-lock" class="hbtn" type="button" aria-label="Bloquear la app ahora" title="Bloquear ahora">🔒</button>
   <span id="logo-box" class="logo-ph" title="Logo del centro de salud" role="button" aria-label="Logo del centro de salud" hidden></span>
@@ -1003,16 +1003,36 @@ function borrarEjemplos(){ if(!soloAdmin("borrar los ejemplos")) return; const n
   const c=el("div",{class:"card"},el("p",{},"Se van a borrar los "+nEj+" pacientes de EJEMPLO (los inventados que trae la app) y sus visitas de ejemplo. Tus pacientes reales no se tocan. Esto no va a la papelera: son datos de mentira."),
     el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{ S.pacientes=S.pacientes.filter(p=>!p.ejemplo); S.visitas=(S.visitas||[]).filter(x=>!x.ejemplo); save(); cerrarOverlay(); render(); toast("Ejemplos borrados"); },"Borrar ejemplos")},"Sí, borrar los "+nEj+" ejemplos"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cancelar")));
   abrirOverlay("Borrar ejemplos",c); }
+/* ===================== CENTRO DE SALUD (41, 55…) ===================== */
+const CENTROS_BASE=[{id:"c41",corto:"CS N° 41",nombre:"Centro de Salud N° 41",lugar:"Tres Cerritos"},{id:"c55",corto:"CS N° 55",nombre:"Centro de Salud N° 55",lugar:""}];
+function centros(){ const a=S&&S.ajustes; return a&&Array.isArray(a.centros)&&a.centros.length?a.centros:CENTROS_BASE; }
+function centroActualId(){ const a=(S&&S.ajustes)||{}; return a.centroActual||"c41"; }
+function centroPorId(id){ return centros().find(c=>c.id===id)||CENTROS_BASE.find(c=>c.id===id)||{id,corto:"Centro "+id,nombre:"Centro "+id,lugar:""}; }
+function estDefault(id){ const c=centroPorId(id||centroActualId()); return c.nombre+(c.lugar?" "+c.lugar:""); }
+function centroDeTexto(t){ t=String(t||"").trim(); if(!t) return ""; const n=(/(\d+)/.exec(t)||[])[1]; return (centros().find(c=>c.id===t||norm(c.corto)===norm(t)||norm(c.nombre)===norm(t))||centros().find(c=>n&&(/(\d+)/.exec(c.corto)||[])[0]===n)||{}).id||""; }
+(function(){ const h=document.getElementById("cab-centro"); if(h){ h.addEventListener("click",()=>abrirCentro(false)); h.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); abrirCentro(false); } }); } })();
+function pintarCentro(){ const h=document.getElementById("cab-centro"); if(!h) return; const c=centroPorId(centroActualId()); h.textContent=c.corto+(c.lugar?" · "+c.lugar:""); document.title="Vacunatorio "+(c.lugar||c.corto); }
+function centroMigrar(){ try{ if(!S||ROL!=="admin") return; S.ajustes=S.ajustes||{}; if(S.ajustes.centroMigrado) return; (S.pacientes||[]).forEach(p=>{ if(p&&!p.centroId) p.centroId="c41"; }); S.ajustes.centroMigrado=iso(new Date()); }catch(e){} }
+function abrirCentro(primera){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const act=centroActualId();
+  c.append(el("p",{class:"muted"},primera?"¿En qué centro de salud estás? Elegilo una vez. Los pacientes que cargues desde ahora quedan con ese centro. Después lo cambiás tocando el título de arriba, o en Más.":"Los pacientes que cargues desde ahora quedan con el centro elegido. Los que ya estaban no cambian."));
+  if(!esAdmin()){ c.append(el("p",{class:"small"},"Estás en: "+estDefault()+". El administrador puede cambiarlo.")); abrirOverlay("Centro de salud",c); return; }
+  centros().forEach(ce=>{ c.append(el("button",{class:"btn"+(ce.id===act&&!primera?"":" ghost"),type:"button",style:"min-height:56px;text-align:left",onclick:()=>{ const ant=estDefault(); S.ajustes.centroActual=ce.id; S.ajustes.centroElegido=iso(new Date()); const ua=S.ajustes.establecimiento; if(!ua||ua===ant) { if(ua) S.ajustes.establecimiento=estDefault(ce.id); } save(); pintarCentro(); cerrarOverlay(); render(); toast("Centro: "+ce.corto); }},(ce.id===act?"✔ ":"")+ce.corto+(ce.lugar?" · "+ce.lugar:""))); });
+  c.append(el("details",{},el("summary",{class:"small"},"✎ Cambiar nombres de los centros"),el("div",{class:"form",style:"margin-top:8px"},centros().map(ce=>el("div",{class:"full card",style:"padding:8px"},
+    el("label",{},"Nombre corto",el("input",{value:ce.corto,onchange:e=>{ ce.corto=e.target.value.trim()||ce.corto; }})),el("label",{},"Nombre completo",el("input",{value:ce.nombre,onchange:e=>{ ce.nombre=e.target.value.trim()||ce.nombre; }})),el("label",{},"Lugar / barrio",el("input",{value:ce.lugar||"",onchange:e=>{ ce.lugar=e.target.value.trim(); }})))),
+    el("button",{class:"btn ghost",type:"button",onclick:()=>{ S.ajustes.centros=centros().map(x=>Object.assign({},x)); save(); pintarCentro(); cerrarOverlay(); toast("Nombres guardados"); }},"Guardar nombres"))));
+  abrirOverlay(primera?"¿En qué centro estás?":"Centro de salud",c); }
+let FILTRO_CENTRO="todos";
 function vPacientes(v){
   v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:abrirImportarPacientes},"📊 Importar planilla"):null,esAdmin()&&S.pacientes.some(p=>p.ejemplo)?el("button",{class:"btn danger",onclick:borrarEjemplos},"🧹 Borrar ejemplos"):null,esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
   const q=el("input",{id:"buscar",type:"search",placeholder:"Buscar por apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
   v.append(q);
+  if(centros().length>1){ const sc=el("select",{id:"f-centro","aria-label":"Ver pacientes de",onchange:e=>{ FILTRO_CENTRO=e.target.value; pintar(); }},el("option",{value:"todos"},"Ver: todos los centros"),...centros().map(ce=>el("option",{value:ce.id,selected:FILTRO_CENTRO===ce.id},"Ver: "+ce.corto+" ("+S.pacientes.filter(x=>(x.centroId||"c41")===ce.id).length+")"))); sc.value=FILTRO_CENTRO; v.append(sc); }
   const cont=el("div"); v.append(cont);
   function pintar(){
     const f=filtro.trim().toLowerCase();
     const pal=norm(f).split(" ").filter(Boolean), fd=f.replace(/[.\s]/g,"");
-    const l=S.pacientes.filter(p=>!f||(()=>{ const t=norm((p.apellido||"")+" "+(p.nombre||"")+" "+(p.dni||"")+" "+idBusq(p)); return pal.every(w=>t.includes(w))||(fd.length>=3&&/^\d+$/.test(fd)&&String(p.dni||"").replace(/\D/g,"").includes(fd)); })()).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b)));
+    const l=S.pacientes.filter(p=>(FILTRO_CENTRO==="todos"||(p.centroId||"c41")===FILTRO_CENTRO)&&(!f)||(FILTRO_CENTRO==="todos"||(p.centroId||"c41")===FILTRO_CENTRO)&&(()=>{ const t=norm((p.apellido||"")+" "+(p.nombre||"")+" "+(p.dni||"")+" "+idBusq(p)); return pal.every(w=>t.includes(w))||(fd.length>=3&&/^\d+$/.test(fd)&&String(p.dni||"").replace(/\D/g,"").includes(fd)); })()).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b)));
     cont.replaceChildren(...(f?[respuestaVacunacion(l,f)]:[]), l.length? el("div",{class:"list"},l.slice(0,300).map(p=>filaPaciente(p,p.escuela?p.escuela+" "+p.curso:p.domicilio))) : (f?el("p",{class:"muted"},"No hay pacientes que coincidan."):vacioPacientes()));
     if(l.length>300) cont.append(el("p",{class:"small muted"},"Mostrando 300 de "+l.length+". Usá el buscador."));
   }
@@ -1064,7 +1084,7 @@ function abrirPaciente(id){
       el("span",{class:"chip bad"},r.atrasada.length+" atrasadas"),
       el("span",{class:"chip warn"},r.pendiente.length+" le tocan ahora"),
       el("span",{class:"chip ok"},r.ok+" aplicadas"))));
-  cuerpo.append(barraRapida({paciente:p}));
+  cuerpo.append(el("div",{class:"small muted"},"Centro de salud: "+centroPorId(p.centroId||"c41").corto)); cuerpo.append(barraRapida({paciente:p}));
   cuerpo.append(el("button",{class:"btn big",onclick:()=>vacunarVarias(p)},"💉 Registrar vacuna"+(edadCampania(p)?" ("+(edadCampania(p)===5?"ingreso escolar: 4":"11 años: 3")+")":"")));
   if(p.escuela||p.autorizacion||(S.adjuntos||[]).some(a=>a.pacienteId===p.id)) cuerpo.append(cardAutorizacion(p));
   else cuerpo.append(el("details",{class:"card"},el("summary",{},"Autorización y documentos (foto)"),cardAutorizacion(p)));
@@ -1196,7 +1216,7 @@ function editarPaciente(id, base){
     vacBox.replaceChildren(el("label",{class:"small",style:"display:flex;flex-direction:column;max-width:14em;margin-bottom:8px"},"Fecha de aplicación",fap),grid.node); grid.revisar(); }
   fap.addEventListener("change",()=>grid&&grid.revisar());
   const form=el("form",{class:"form card"},
-    el("label",{class:"full"},"Tipo de paciente *",tipoSel), escLab, geriLab, espLab,
+    el("label",{class:"full"},"Tipo de paciente *",tipoSel), el("label",{class:"full"},"Centro de salud",el("select",{id:"p-centro"},centros().map(ce=>el("option",{value:ce.id,selected:(p.centroId||centroActualId())===ce.id},ce.corto+(ce.lugar?" · "+ce.lugar:""))))), escLab, geriLab, espLab,
     el("label",{},"DNI (si no tiene, dejalo vacío)",dniIn), aviso,
     el("div",{class:"full small muted",id:"p-idnota"},p.idInt?("ID propio: "+p.idInt+(p.dni?" (antes de tener DNI). El historial se mantiene.":". Cuando tenga DNI, escribilo arriba: se conserva todo el historial.")):"Sin DNI: al guardar se le asigna un ID propio (por ejemplo SD-0001)."),
     campo("apellido","Apellido",{required:true,autocapitalize:"characters",autocomplete:"off"}),
@@ -1210,7 +1230,7 @@ function editarPaciente(id, base){
   form.addEventListener("submit",e=>{
     e.preventDefault();
     const nac=fechaDesde(fechaIn.value); if(!nac||nac>iso(hoy)){ toast("Revisá la fecha de nacimiento (dd/mm/aaaa)"); fechaIn.focus(); return; }
-    ["apellido","nombre","tipodoc","dni","sexo","telefono","domicilio","tutor","escuela","curso","verif"].forEach(k=>p[k]=form.querySelector("#p-"+k).value.trim()); p.barrio=""; p.tipoPac=tipoSel.value; p.geriatrico=p.tipoPac==="adulto"?form.querySelector("#p-geriatrico").value.trim():""; p.docente=p.tipoPac==="docente"||p.tipoPac==="personal"; p.tipoOtro=p.tipoPac==="otro"?espIn.value.trim():""; if(!["alumno","docente","personal"].includes(p.tipoPac)) p.escuela=p.escuela||"";
+    ["apellido","nombre","tipodoc","dni","sexo","telefono","domicilio","tutor","escuela","curso","verif"].forEach(k=>p[k]=form.querySelector("#p-"+k).value.trim()); p.barrio=""; p.tipoPac=tipoSel.value; p.centroId=form.querySelector("#p-centro").value||centroActualId(); p.geriatrico=p.tipoPac==="adulto"?form.querySelector("#p-geriatrico").value.trim():""; p.docente=p.tipoPac==="docente"||p.tipoPac==="personal"; p.tipoOtro=p.tipoPac==="otro"?espIn.value.trim():""; if(!["alumno","docente","personal"].includes(p.tipoPac)) p.escuela=p.escuela||"";
     p.apellido=p.apellido.toUpperCase(); p.nac=nac;
     p.embarazada=ce.emb; p.calendario=ce.cal;
     p.grupos=[...ce.grupos];
@@ -1233,7 +1253,7 @@ function linkWhatsApp(p,r){
   let t=String(p.telefono).replace(/\D/g,""); if(t.startsWith("0")) t=t.slice(1); if(t.startsWith("54")) t=t.slice(2); if(t.startsWith("9")) t=t.slice(1);
   t=t.replace(/^(\d{3,4})15/,"$1"); // quita el 15 del celular
   const lista=[...r.atrasada,...r.pendiente].map(x=>x.vac+" ("+x.dosis+")").join(", ");
-  const msg="Hola, le escribimos del Vacunatorio del "+(S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos")+". "+(p.nombre||"")+" "+(p.apellido||"")+" tiene vacunas pendientes: "+lista+". Puede acercarse con el carnet y el DNI. ¡Gracias!";
+  const msg="Hola, le escribimos del Vacunatorio del "+(S.ajustes.establecimiento||estDefault())+". "+(p.nombre||"")+" "+(p.apellido||"")+" tiene vacunas pendientes: "+lista+". Puede acercarse con el carnet y el DNI. ¡Gracias!";
   return "https://wa.me/549"+t+"?text="+encodeURIComponent(msg);
 }
 
@@ -1464,7 +1484,7 @@ function aplicacionesDe(p){
 function dibujarCarnet(doc,p,opt={}){
   const W=210; let y=18; marcaDeAgua(doc,W,297,120);
   doc.setFillColor(13,107,110); doc.rect(0,0,W,12,"F"); doc.setTextColor(255); doc.setFontSize(11); doc.setFont("helvetica","bold"); doc.text(opt.titulo||"Certificado de vacunación",14,8);
-  doc.setFontSize(8); doc.setFont("helvetica","normal"); doc.text(S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos",W-14,8,{align:"right"});
+  doc.setFontSize(8); doc.setFont("helvetica","normal"); doc.text(S.ajustes.establecimiento||estDefault(),W-14,8,{align:"right"});
   if(logoActual()){ try{ doc.addImage(logoActual(),"PNG",W-34,15,20,20); }catch(e){} }
   doc.setTextColor(20); doc.setFontSize(14); doc.setFont("helvetica","bold"); doc.text(((p.apellido||"").toUpperCase()+", "+(p.nombre||"")),14,y+4); y+=10; doc.setFont("helvetica","normal");
   const dat=[(p.dni?(p.tipodoc||"DNI"):(p.idInt?"ID propio (sin DNI)":(p.tipodoc||"DNI")))+": "+(p.dni||p.idInt||"—"),"Nacimiento: "+fmt(p.nac)+"   Edad: "+(p.nac?edadTexto(edadMeses(p.nac)):"—")];
@@ -1490,9 +1510,9 @@ function telWA(p){ let t=String(p.telefono||"").replace(/\D/g,""); if(t.startsWi
 function registrosConstancia(p,alc){ let regs=aplicacionesDe(p); if(alc==="hoy") regs=regs.filter(h=>h.fecha===iso(hoy)); return regs; }
 function textoConstancia(p,regs){
   const l=regs.map(h=>{ const r=regla(h.dosis)||{vac:h.dosis,dosis:""}; return "• "+fmt(h.fecha)+" · "+nombreSisa(r,p,h.fecha)+" · "+dosisSisa(r)+(h.lote?" · lote "+h.lote:""); });
-  return "Constancia de vacunación — "+(S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos")+"\n"+((p.nombre||"")+" "+(p.apellido||"")).trim()+(p.dni?" · "+(p.tipodoc||"DNI")+" "+p.dni:"")+"\n\nVacunas aplicadas:\n"+(l.join("\n")||"(ninguna registrada)")+"\n\nGuardá este mensaje o el PDF: sirve como constancia. Traé siempre el carnet y el DNI al vacunatorio."; }
+  return "Constancia de vacunación — "+(S.ajustes.establecimiento||estDefault())+"\n"+((p.nombre||"")+" "+(p.apellido||"")).trim()+(p.dni?" · "+(p.tipodoc||"DNI")+" "+p.dni:"")+"\n\nVacunas aplicadas:\n"+(l.join("\n")||"(ninguna registrada)")+"\n\nGuardá este mensaje o el PDF: sirve como constancia. Traé siempre el carnet y el DNI al vacunatorio."; }
 function dibujarConstancia(doc,p,regs,opt){
-  const W=210; let y=42; marcaDeAgua(doc,W,297,120); const est=S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos";
+  const W=210; let y=42; marcaDeAgua(doc,W,297,120); const est=S.ajustes.establecimiento||estDefault();
   doc.setFillColor(0,91,159); doc.rect(0,0,W,12,"F"); doc.setTextColor(255); doc.setFontSize(11); doc.setFont("helvetica","bold"); doc.text("Constancia de vacunación",14,8);
   doc.setFontSize(8); doc.setFont("helvetica","normal"); doc.text(est,W-14,8,{align:"right"});
   if(logoActual()){ try{ doc.addImage(logoActual(),"PNG",W-34,15,20,20); }catch(e){} }
@@ -1661,7 +1681,7 @@ function dibujarCarnetPlantilla(doc,p,img1,img2,C){
 
 /* ===================== CONSTANCIA DE VISITA (PDF con logo) ===================== */
 function dibujarConstanciaVisita(doc,v,opt){
-  const W=210; let y=42; const est=S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos"; marcaDeAgua(doc,W,297,120);
+  const W=210; let y=42; const est=S.ajustes.establecimiento||estDefault(); marcaDeAgua(doc,W,297,120);
   doc.setFillColor(0,91,159); doc.rect(0,0,W,12,"F"); doc.setTextColor(255); doc.setFont("helvetica","bold"); doc.setFontSize(11); doc.text("Constancia de visita",14,8);
   doc.setFontSize(8); doc.setFont("helvetica","normal"); doc.text(est,W-14,8,{align:"right"});
   if(logoActual()){ try{ doc.addImage(logoActual(),/^data:image\/jpe?g/i.test(logoActual())?"JPEG":"PNG",W-34,15,20,20); }catch(e){} }
@@ -1761,6 +1781,7 @@ function unirCopia(d,opt){
 function abrirUnirCopia(d,nombre){
   const plan=planUnion(d); const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const filas=plan.pac.map(it=>it.estado!=="dup");
+  { const cn={}; plan.pac.forEach(it=>{ const k=it.q.centroId||""; if(k&&k!==centroActualId()) cn[k]=(cn[k]||0)+1; }); const ks=Object.keys(cn); if(ks.length) c.append(el("div",{class:"note",style:"background:var(--accent-soft);color:var(--accent)"},"⚠ Esta copia trae pacientes de otro centro: "+ks.map(k=>centroPorId(k).corto+" ("+cn[k]+")").join(", ")+". Quedan con su centro; vos estás en "+centroPorId(centroActualId()).corto+".")); }
   c.append(el("p",{class:"muted"},"Copia «"+nombre+"». Esto es lo que se va a sumar a este celular: no se borra ni se pisa nada de lo que ya tenés. Destildá lo que no quieras unir y tocá Unir."));
   const cats=[["visitas","Visitas nuevas",plan.visitas.length],["turnos","Turnos nuevos",plan.turnos.length],["frio","Registros de cadena de frío nuevos",plan.frio.length],["lotes","Lotes y movimientos de stock nuevos",plan.lotes.length],["organismos","Organismos nuevos ("+plan.orgNuevos.length+") y para completar ("+plan.orgCompleta.length+")",plan.orgNuevos.length+plan.orgCompleta.length],["adj","Planillas y archivos nuevos",plan.adj.length]];
   const cks={}; const act=()=>{ const n=filas.filter(Boolean).length+cats.filter(([k])=>cks[k].checked).length; btn.disabled=!n; };
@@ -1838,7 +1859,7 @@ function pasoVacuna(p, previo){
     if(!previo&&act.length&&!lote.dataset.tocado) lote.value=act[0].l.lote; if(!act.length&&!lote.dataset.tocado&&!previo) lote.value="";
     stockInfo.textContent=act.length?"En stock: "+act.map(x=>x.l.lote+" ("+x.e.st+", vence "+fmt(x.l.vence)+")").join(" · "):""; }
   lote.addEventListener("input",()=>lote.dataset.tocado="1");
-  const est=el("input",{id:"fr-est",value:previo?previo.establecimiento:(S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos")});
+  const est=el("input",{id:"fr-est",value:previo?previo.establecimiento:(S.ajustes.establecimiento||estDefault())});
   const vacunador=el("input",{id:"fr-vacunador",value:previo?previo.vacunador:(S.ajustes.vacunador||"")});
   const form=el("form",{class:"form card"},
     el("div",{class:"full small"},el("b",{},nombreCompleto(p))," · "+(docTxt(p)||"DNI —")+" · "+edadTexto(edadMeses(p.nac))),
@@ -2162,7 +2183,7 @@ function gridVacunas(p,o={}){
   pintarVac();
   return {node,revisar,seleccion:()=>items.map(it=>({rule:it.rule,lote:it.lote,condicion:it.condicion,oportuna:it.oportuna}))};
 }
-function registroDe(p,x,f,extra){ return Object.assign({rid:uid(),dosis:x.rule.id,fecha:f,lote:x.lote||"",vacunador:S.ajustes.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos",condicion:x.condicion||condSugerida(p,x.rule),oportuna:x.oportuna!==false,obs:"",esavi:false},extra||{}); }
+function registroDe(p,x,f,extra){ return Object.assign({rid:uid(),dosis:x.rule.id,fecha:f,lote:x.lote||"",vacunador:S.ajustes.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:x.condicion||condSugerida(p,x.rule),oportuna:x.oportuna!==false,obs:"",esavi:false},extra||{}); }
 /* Filas con las mismas columnas que los listados de SISA y de Acuario */
 function edadSisa(p,f){ if(!p.nac) return ["",""]; const d=Math.round((parseISO(f)-parseISO(p.nac))/86400000); const m=edadMeses(p.nac,parseISO(f));
   if(d<=90) return ["días",d]; if(m<24) return ["meses",m]; return ["años",Math.floor(m/12)]; }
@@ -2669,7 +2690,7 @@ async function confirmarCarga(vistas,fotos,opts){ opts=opts||{};
     if(_orgAsignar&&!opts.escuela){ const og=(S.organismos||[]).find(o=>o.id===_orgAsignar); if(og){ p.orgId=og.id; if(og.cat==="escuela"&&!p.escuela) p.escuela=og.nombre; } }
     vs.forEach(r=>{ if(!r.vac||!r.fecha){ sinRegla.push((r.vac||"vacuna sin nombre")+" sin "+(r.vac?"fecha":"elegir")+" (no se cargó)"); return; } const em=p.nac?edadMeses(p.nac,parseISO(r.fecha)):null; const rule=reglaExterna(p,r.vac,"",r.dosis,r.cond||"",em,r.fecha); if(!rule){ sinRegla.push(r.vac+" "+fmt(r.fecha)+": no encontré la dosis"); return; }
       p.historial=p.historial||[]; if(p.historial.some(h=>h.fecha===r.fecha&&(h.dosis===rule.id||mismaVacuna(h.dosis,rule.id)))) return;
-      p.historial.push({rid:uid(),dosis:rule.id,fecha:r.fecha,lote:r.lote||"",vacunador:r.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos",condicion:condSugerida(p,rule),oportuna:true,obs:"Cargado desde foto/archivo; revisar",esavi:false}); recalcular(p,rule.id); vac++; });
+      p.historial.push({rid:uid(),dosis:rule.id,fecha:r.fecha,lote:r.lote||"",vacunador:r.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),oportuna:true,obs:"Cargado desde foto/archivo; revisar",esavi:false}); recalcular(p,rule.id); vac++; });
     guardados.push(p); }
   if(fotos.length&&guardados.length&&typeof guardarAdjunto==="function"){ for(const f of fotos){ try{ await guardarAdjunto(f,"","","Cargado desde foto/archivo",{pacienteId:guardados[0].id}); }catch(e){} } }
   save(); const falt=guardados.filter(p=>p.cargaRapida).map(p=>({p,f:faltantesPaciente(p)})).filter(x=>x.f.length);
@@ -3231,7 +3252,7 @@ function registrarAplicacion(p,rule){
   const editando = !rule.tipo && (p.aplicadas||{})[rule.id];
   let r = editando ? ultimoRegistro(p,rule.id) : null;
   if(editando && !r){ r={rid:uid(),dosis:rule.id,fecha:p.aplicadas[rule.id],lote:"",vacunador:"",lugar:"",obs:"",esavi:false}; p.historial.push(r); }
-  const v=r||{fecha:iso(hoy),lote:"",vacunador:S.ajustes.vacunador||"",lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos",condicion:condSugerida(p,rule),obs:"",esavi:false};
+  const v=r||{fecha:iso(hoy),lote:"",vacunador:S.ajustes.vacunador||"",lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),obs:"",esavi:false};
   const previa=faltaPrevia(p,rule);
   const act=lotesActivos(rule.vac,v.fecha);
   const lotes=[...new Set([...act.map(x=>x.l.lote),...S.pacientes.flatMap(x=>(x.historial||[])).filter(h=>{const rr=regla(h.dosis); return rr&&rr.vac===rule.vac&&h.lote;}).map(h=>h.lote)])];
@@ -3242,7 +3263,7 @@ function registrarAplicacion(p,rule){
     el("div",{class:"full note",id:"a-temprano",hidden:true,style:"background:var(--bad-soft);color:var(--bad)"}),
     el("label",{},"Fecha de aplicación",el("input",{type:"date",id:"a-fecha",required:true,max:iso(hoy),value:v.fecha,oninput:e=>{form.querySelector("#a-edad").textContent="Edad a esa fecha: "+edadTexto(edadMeses(p.nac,parseISO(e.target.value)||hoy));}}),el("span",{id:"a-edad",class:"small"},"Edad a esa fecha: "+edadTexto(edadMeses(p.nac,parseISO(v.fecha)||hoy)))),
     el("label",{},"Condición / motivo",selCondicion("a-condicion",v.condicion||condSugerida(p,rule),p)),
-    el("label",{class:"full"},"Establecimiento",el("input",{id:"a-establecimiento",value:v.establecimiento||S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos"})),
+    el("label",{class:"full"},"Establecimiento",el("input",{id:"a-establecimiento",value:v.establecimiento||S.ajustes.establecimiento||estDefault()})),
     el("label",{},"Lote",el("input",{id:"a-lote",value:v.lote,list:"lotes-list",autocapitalize:"characters"})),
     el("datalist",{id:"lotes-list"},lotes.map(l=>el("option",{value:l}))),
     act.length? el("div",{class:"full small muted"},"En stock: "+act.map(x=>x.l.lote+" ("+x.e.st+" dosis, vence "+fmt(x.l.vence)+")").join(" · ")) : ((S.lotes||[]).length? el("div",{class:"full small",style:"color:var(--warn)"},"No hay lotes de "+rule.vac+" con stock cargado."):null),
@@ -3609,7 +3630,7 @@ function vacunarVarias(p,ctx={}){
   const grid=gridVacunas(p,{preMarcar:pre,fecha:()=>fecha.value});
   fecha.addEventListener("change",grid.revisar);
   const lugar=el("select",{id:"vv-lugar"},LUGARES.map(x=>el("option",{value:x,selected:(ctx.lugar||(p.escuela&&!ctx.visita?"Escuela":S.ajustes.lugar)||"Vacunatorio")===x},x)));
-  const vac=el("input",{id:"vv-vacunador",value:S.ajustes.vacunador||""}), est=el("input",{id:"vv-est",value:S.ajustes.establecimiento||"Centro de Salud N° 41 Tres Cerritos"});
+  const vac=el("input",{id:"vv-vacunador",value:S.ajustes.vacunador||""}), est=el("input",{id:"vv-est",value:S.ajustes.establecimiento||estDefault()});
   const form=el("form",{class:"form card"},
     el("div",{class:"full"},el("b",{},"Elegí las vacunas y dosis que aplicaste"),el("div",{class:"small muted"},"Se registran juntas con la misma fecha. Cada vacuna agregada tiene su lote (descuenta del stock) y su condición, con los mismos nombres que SISA.")),
     el("div",{class:"full"},grid.node),
@@ -3637,7 +3658,7 @@ function vacunarVarias(p,ctx={}){
 const condCodigos=p=>[p.embarazada&&"embarazada",...(p.grupos||[]).map(k=>"grupo:"+k),...(p.riesgos||[]).map(k=>"riesgo:"+k)].filter(Boolean).join(", ");
 function hojasCompletas(){
   const pac=S.pacientes.filter(p=>!p.ejemplo);
-  const P=pac.map(p=>({"ID interno":p.id,"ID sin DNI":p.idInt||"",Apellido:p.apellido,Nombre:p.nombre,"Tipo doc.":p.tipodoc||"DNI",DNI:p.dni,Sexo:p.sexo||"","Fecha de nacimiento":fmt(p.nac).replace("—",""),Domicilio:p.domicilio||"",Barrio:p.barrio||"","Teléfono":p.telefono||"",Tutor:p.tutor||"",Escuela:p.escuela||"",Curso:p.curso||"",Docente:p.docente?"Sí":"",Cargo:p.cargo||"",
+  const P=pac.map(p=>({"ID interno":p.id,"Centro":centroPorId(p.centroId||"c41").corto,"ID sin DNI":p.idInt||"",Apellido:p.apellido,Nombre:p.nombre,"Tipo doc.":p.tipodoc||"DNI",DNI:p.dni,Sexo:p.sexo||"","Fecha de nacimiento":fmt(p.nac).replace("—",""),Domicilio:p.domicilio||"",Barrio:p.barrio||"","Teléfono":p.telefono||"",Tutor:p.tutor||"",Escuela:p.escuela||"",Curso:p.curso||"",Docente:p.docente?"Sí":"",Cargo:p.cargo||"",
     Condiciones:etiquetasCond(p).join(", "),"Condiciones (códigos)":condCodigos(p),"Otra enfermedad":p.riesgoOtro||"","Verificación":p.verif||"","Autorización":textoAut(p),"Autorización firmó":(p.autorizacion||{}).firmo||"","Autorización fecha":fmt((p.autorizacion||{}).fecha).replace("—",""),
     "Esquema (docente)":p.esquema||"","Le falta (docente)":p.faltanTxt||"",Latitud:p.lat??"",Longitud:p.lng??"","Vacunas que le faltan (informativo)":(()=>{const r=resumen(p); return [...r.atrasada,...r.pendiente].map(corto).join(", ");})()}));
   const V=[]; pac.forEach(p=>(p.historial||[]).forEach(h=>{ const r=regla(h.dosis)||{vac:h.dosis,dosis:""};
@@ -3665,6 +3686,7 @@ function importarLibroCompleto(hojas,nombreArchivo){
     let p=(id&&S.pacientes.find(x=>x.id===id))||(dni&&S.pacientes.find(x=>x.dni===dni));
     const nuevo=!p; if(nuevo){ if(!val(f,"Apellido")&&!dni) return; p={id:id||uid(),aplicadas:{},historial:[],embarazada:false}; }
     const set=(k,v)=>{ if(v!=="") p[k]=v; };
+    { const cid=centroDeTexto(val(f,"Centro")); if(cid&&(nuevo||!p.centroId)) p.centroId=cid; }
     set("apellido",val(f,"Apellido").toUpperCase()); set("nombre",val(f,"Nombre")); set("tipodoc",val(f,"Tipo doc.")); set("dni",dni); if(!p.idInt) set("idInt",val(f,"ID sin DNI")); set("sexo",val(f,"Sexo").slice(0,1).toUpperCase());
     const nac=fechaDesde(f["Fecha de nacimiento"]); if(nac) p.nac=nac;
     ["Domicilio","Barrio","Teléfono","Tutor","Escuela","Curso","Cargo"].forEach(k=>set({"Teléfono":"telefono"}[k]||k.toLowerCase(),val(f,k)));
@@ -4365,6 +4387,7 @@ function vMas(v){
   v.append(el("h2",{},"Más"));
   const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
   v.append(el("div",{class:"pais mas"},
+    tileMas("org",centroPorId(centroActualId()).corto,()=>abrirCentro(false)),
     tileMas("org","Organismos",abrirOrganismos),
     tileMas("esc","Escuelas",()=>setTab("escuelas")),
     tileMas("cal","Esquema",()=>setTab("calendario")),
@@ -4469,7 +4492,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=15, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=16, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4486,7 +4509,7 @@ const Almacen=(function(){
     _h:new Map(),
     sellar(){ try{ if(window.__invBase||ROL!=="admin"||!S) return 0; let n=0; const ahora=Date.now();
       for(const e of ["pacientes","visitas","lotes","turnos","frio","organismos"]){ if(!Array.isArray(S[e])) continue;
-        for(const x of S[e]){ if(!x||typeof x!=="object") continue; if(!x.id) x.id=uid(); if(typeof x.deleted!=="boolean") x.deleted=false;
+        for(const x of S[e]){ if(!x||typeof x!=="object") continue; if(e==="pacientes"&&!x.centroId) x.centroId=centroActualId(); if(!x.id) x.id=uid(); if(typeof x.deleted!=="boolean") x.deleted=false;
           const ua=x.updated_at; delete x.updated_at; const h=JSON.stringify(x); const k=e+":"+x.id; const antes=this._h.get(k);
           if(typeof ua==="number"&&(antes===undefined||antes===h)) x.updated_at=ua; else { x.updated_at=ahora; n++; }
           this._h.set(k,h); } }
@@ -4496,10 +4519,10 @@ const Almacen=(function(){
     borrarPrevia(){ try{ localStorage.removeItem(KEYPREV); return true; }catch(e){ return false; } },
     // Paso 3: escrituras. Agregar o actualizar un registro; borrar manda a la papelera (S.papelera) y restaurar lo devuelve.
     save(e,rec){ const L=lista(e); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; if(!rec||typeof rec!=="object") throw new Error("Registro inválido");
-      if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false;
+      if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false; if(e==="pacientes"&&!rec.centroId) rec.centroId=centroActualId();
       const i=S[LISTAS[e]].findIndex(x=>x===rec||(x&&x.id===rec.id)); if(i>=0){ if(S[LISTAS[e]][i]!==rec) S[LISTAS[e]][i]=rec; } else S[LISTAS[e]].push(rec);
       save(); return rec; },
-    alta(e,rec){ lista(e); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; if(!rec||typeof rec!=="object") throw new Error("Registro inválido"); if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false; rec.updated_at=Date.now(); if(!S[LISTAS[e]].includes(rec)) S[LISTAS[e]].push(rec); return rec; },
+    alta(e,rec){ lista(e); if(!Array.isArray(S[LISTAS[e]])) S[LISTAS[e]]=[]; if(!rec||typeof rec!=="object") throw new Error("Registro inválido"); if(!rec.id) rec.id=uid(); if(typeof rec.deleted!=="boolean") rec.deleted=false; if(e==="pacientes"&&!rec.centroId) rec.centroId=centroActualId(); rec.updated_at=Date.now(); if(!S[LISTAS[e]].includes(rec)) S[LISTAS[e]].push(rec); return rec; },
     _mover(e,quien){ lista(e); const L=S[LISTAS[e]]||[]; const i=L.findIndex(x=>x===quien||(x&&typeof quien==="string"&&x.id===quien)); if(i<0) return false;
       const r=L.splice(i,1)[0]; r.deleted=true; r.updated_at=Date.now(); S.papelera=Array.isArray(S.papelera)?S.papelera:[]; S.papelera.push(Object.assign({_ent:e},r)); return true; },
     delete(e,quien){ const ok=this._mover(e,quien); if(ok) save(); return ok; },
@@ -4606,9 +4629,9 @@ async function entrarApp(nuevo,aviso){ document.body.classList.remove("bloqueado
       {id:uid(),fecha:d(1),hora:"10:40",lat:-24.7712,lng:-65.3918,direccion:"EJEMPLO: Los Jazmines 250",resultado:"nadie",personas:"",vacunas:"",vacunador:"",obs:"Dejar aviso",ejemplo:true},
       {id:uid(),fecha:d(3),hora:"11:05",lat:-24.7689,lng:-65.3925,direccion:"EJEMPLO: Las Rosas 75",resultado:"volver",personas:"EJEMPLO Vargas, Rosa",vacunas:"",vacunador:"",obs:"Volver el martes",ejemplo:true}]; }
   if(!nuevo) almacenPrevia(); else if(ROL==='admin'){ S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); }
-  if(ROL==='admin') orgSembrar();
-  save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); render(); aplicarRol(); ULT_TOQUE=Date.now();
-  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); }
+  if(ROL==='admin'){ centroMigrar(); orgSembrar(); }
+  save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); pintarCentro(); render(); aplicarRol(); ULT_TOQUE=Date.now();
+  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); if(ROL==="admin"&&!(S.ajustes||{}).centroElegido) setTimeout(()=>abrirCentro(true),2200); }
 // Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 1 minuto en segundo plano
 let ULT_TOQUE=Date.now(), OCULTO_DESDE=0;
 ["pointerdown","keydown","touchstart","scroll"].forEach(ev=>addEventListener(ev,()=>{ ULT_TOQUE=Date.now(); },{passive:true,capture:true}));
@@ -5046,6 +5069,7 @@ const ALIAS={
   telefono:["telefono","teléfono","tel","celular"],
   escuela:["escuela","establecimiento educativo","colegio","institucion","institución"],
   curso:["curso","grado","año","division","división","sala"],
+  centro:["centro","centro de salud","cs","establecimiento de salud"],
   vacuna:["vacuna","vacunas","biologico","biológico","nombre vacuna","inmunobiologico"],
   dosis:["dosis","nro dosis","numero dosis","orden dosis","dosis aplicada"],
   fechaap:["fecha aplicacion","fecha de aplicacion","fecha vacunacion","fecha de vacunacion","fecha aplicación","fecha"],
@@ -5163,7 +5187,7 @@ function vistaImport(){
   const I=IMPORT; const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   c.append(el("p",{},I.filas.length+" filas en «"+I.nombre+"». Revisá qué columna corresponde a cada dato:"));
   const form=el("div",{class:"form card"});
-  const etiquetas={apellido:"Apellido",nombre:"Nombre",nombrecompleto:"Apellido y nombre juntos",dni:"DNI",nac:"Fecha de nacimiento",sexo:"Sexo",domicilio:"Domicilio",barrio:"Barrio",telefono:"Teléfono",escuela:"Escuela",curso:"Curso / grado",vacuna:"Vacuna aplicada (opcional)",dosis:"Dosis (opcional)",fechaap:"Fecha de aplicación (opcional)",lote:"Lote (opcional)",establecimiento:"Establecimiento (opcional)"};
+  const etiquetas={apellido:"Apellido",nombre:"Nombre",nombrecompleto:"Apellido y nombre juntos",dni:"DNI",nac:"Fecha de nacimiento",sexo:"Sexo",domicilio:"Domicilio",barrio:"Barrio",telefono:"Teléfono",escuela:"Escuela",curso:"Curso / grado",centro:"Centro de salud",vacuna:"Vacuna aplicada (opcional)",dosis:"Dosis (opcional)",fechaap:"Fecha de aplicación (opcional)",lote:"Lote (opcional)",establecimiento:"Establecimiento (opcional)"};
   if(I.map.fechaap && I.map.fechaap===I.map.nac) delete I.map.fechaap;
   Object.entries(etiquetas).forEach(([k,t])=>{
     form.append(el("label",{},t,el("select",{id:"m-"+k,onchange:e=>{I.map[k]=e.target.value||undefined; prev();}},el("option",{value:""},"— no está —"),...I.headers.map(h=>el("option",{value:h,selected:I.map[k]===h},h)))));
@@ -5174,15 +5198,15 @@ function vistaImport(){
     const g=k=>I.map[k]?String(f[I.map[k]]??"").trim():"";
     let ap=g("apellido"), no=g("nombre");
     if(!ap && g("nombrecompleto")){ const t=g("nombrecompleto"); if(t.includes(",")){[ap,no]=t.split(",").map(s=>s.trim());} else { const w=t.split(/\s+/); ap=w.shift()||""; no=w.join(" "); } }
-    return {apellido:ap.toUpperCase(),nombre:no,dni:g("dni").replace(/\D/g,""),nac:I.map.nac?fechaDesde(f[I.map.nac]):"",sexo:g("sexo").slice(0,1).toUpperCase(),domicilio:g("domicilio"),barrio:g("barrio"),telefono:g("telefono"),escuela:g("escuela")||(IMPORT_FORZAR&&IMPORT_FORZAR.escuela)||"",curso:g("curso")};
+    return {apellido:ap.toUpperCase(),nombre:no,dni:g("dni").replace(/\D/g,""),nac:I.map.nac?fechaDesde(f[I.map.nac]):"",sexo:g("sexo").slice(0,1).toUpperCase(),domicilio:g("domicilio"),barrio:g("barrio"),telefono:g("telefono"),escuela:g("escuela")||(IMPORT_FORZAR&&IMPORT_FORZAR.escuela)||"",curso:g("curso"),centro:g("centro")};
   }
   const IMP_CAMPOS=[["apellido","apellido"],["nombre","nombre"],["dni","DNI"],["nac","fecha de nacimiento"],["sexo","sexo"],["domicilio","domicilio"],["barrio","barrio"],["telefono","teléfono"],["escuela","escuela"],["curso","curso"]];
   function armar(conv){ const items=[]; const porDni=new Map(); const clave=p=>norm((p.apellido||"")+"|"+(p.nombre||"")+"|"+(p.nac||""));
     conv.forEach((p,i)=>{ if(/^ejemplo/i.test(p.apellido||"")||/^(apellidos?|apellido y nombre)$/i.test(norm(p.apellido||"").trim())) return; let ex=p.dni&&S.pacientes.find(x=>x.dni===p.dni);
       if(!ex&&!p.apellido&&!p.nombre) return;
-      const datos={}; IMP_CAMPOS.forEach(([k])=>{ if(p[k]) datos[k]=p[k]; });
+      const datos={}; IMP_CAMPOS.forEach(([k])=>{ if(p[k]) datos[k]=p[k]; }); const cTxt=centroDeTexto(p.centro);
       if(p.dni&&porDni.has(p.dni)){ const it=porDni.get(p.dni); it.filas.push(i); it.juntadas++; Object.keys(datos).forEach(k=>{ if(!it.datos[k]) it.datos[k]=datos[k]; }); return; }
-      const it={datos,filas:[i],ex,juntadas:0,estado:"nuevo",completa:[],difiere:[]}; if(p.dni) porDni.set(p.dni,it);
+      const it={datos,filas:[i],ex,juntadas:0,estado:"nuevo",completa:[],difiere:[],centroId:cTxt}; if(p.dni) porDni.set(p.dni,it);
       if(ex){ it.estado="ya"; IMP_CAMPOS.forEach(([k,t])=>{ if(!datos[k]||k==="dni") return; if(!String(ex[k]||"").trim()) it.completa.push(k); else if(norm(String(ex[k]))!==norm(String(datos[k]))) it.difiere.push(t+": en la app «"+ex[k]+"», en la planilla «"+datos[k]+"»"); }); }
       else if(!p.dni){ const ck=clave(p); const dupApp=S.pacientes.find(x=>!x.ejemplo&&clave(x)===ck&&ck!=="||")||items.find(y=>!y.ex&&!y.datos.dni&&clave(y.datos)===ck); if(dupApp) it.estado="dup"; }
       items.push(it); });
@@ -5209,7 +5233,7 @@ function vistaImport(){
         if(!ex.historial.some(h=>h.dosis===r.id&&h.fecha===fa)){ ex.historial.push({rid:uid(),dosis:r.id,fecha:fa,lote:I.map.lote?String(fila[I.map.lote]??"").trim().toUpperCase():"",vacunador:"",lugar:"",establecimiento:I.map.establecimiento?String(fila[I.map.establecimiento]??"").trim():"",condicion:"",obs:"Importado de "+I.nombre,esavi:false}); recalcular(ex,r.id); vacs++; } };
       items.forEach(it=>{ if(!it.chk.checked) return; let ex=it.ex;
         if(ex){ it.completa.forEach(k=>{ ex[k]=it.datos[k]; }); if(it.completa.length){ ex.updated_at=Date.now(); act2++; } }
-        else { ex=Object.assign({id:uid(),embarazada:false,aplicadas:{},historial:[]},it.datos); Almacen.alta("pacientes",ex); nuevos++; }
+        else { ex=Object.assign({id:uid(),embarazada:false,aplicadas:{},historial:[]},it.datos); if(it.centroId) ex.centroId=it.centroId; Almacen.alta("pacientes",ex); nuevos++; }
         it.filas.forEach(ix=>vacunar(ex,I.filas[ix])); });
       normalizarIds(); save(); IMPORT=null; const fz=IMPORT_FORZAR; IMPORT_FORZAR=null; cerrarOverlay(); setTab(fz?"escuelas":"pacientes"); toast(nuevos+" nuevos, "+act2+" completados"+(I.map.vacuna?", "+vacs+" vacunas cargadas"+(sinVac?" ("+sinVac+" sin reconocer)":""):"")); };
     act();
@@ -5363,7 +5387,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="8fdfb5ec22";
+window.APP_VER="5224352418";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
