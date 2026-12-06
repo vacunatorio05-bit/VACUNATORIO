@@ -4266,12 +4266,35 @@ function abrirOrganismo(id){
     nuevo?null:el("button",{class:"btn danger",type:"button",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="Tocá de nuevo para mandar el organismo a la papelera"; return; } Almacen.delete("organismos",o.id); toast("Organismo borrado (va a la papelera; sus archivos se conservan)"); abrirOrganismos(); }},"🗑 Borrar organismo"));
   pintarAdj(); abrirOverlay(nuevo?"Nuevo organismo":o.nombre,cuerpo,[el("button",{class:"btn ghost sm",type:"button",onclick:abrirOrganismos},"Lista")]); }
 
+/* ===================== PANTALLA DE PADRONES (A3): grupos por etiqueta, con quién tiene vacunas faltantes ===================== */
+function gruposPadron(){ const G=[]; const vivos=S.pacientes.filter(x=>x&&x.deleted!==true&&!x.ejemplo);
+  padronCatalogo().forEach(t=>{ const L=vivos.filter(p=>(p.padrones||[]).includes(t.id)||(t.id==="embarazo"&&p.embarazada)||(t.id==="puerperio"&&(p.grupos||[]).includes("puerpera"))); G.push({k:"t:"+t.id,n:t.id==="otra"?"Otra (especificada)":t.n,L}); });
+  const auto=[["a:alumno","Alumnos",p=>padronesAuto(p).some(x=>/^Alumno/.test(x))],["a:docente","Docentes y personal de escuela",p=>padronesAuto(p).some(x=>/^(Docente|Personal)/.test(x))],["a:adulto","Adultos mayores (geriátricos)",p=>padronesAuto(p).some(x=>/^Adulto mayor/.test(x))]];
+  auto.forEach(([k,n,f])=>G.push({k,n,L:vivos.filter(f)}));
+  return G; }
+function estadoGrupo(L){ let atr=0,fal=0; L.forEach(p=>{ try{ const r=resumen(p); if(r.atrasada.length) atr++; if(r.faltan) fal++; }catch(e){} }); return {atr,fal}; }
+function abrirPadrones(){
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const G=gruposPadron();
+  c.append(el("p",{class:"small muted"},"Cada grupo muestra cuántas personas hay y cuántas tienen vacunas atrasadas o por aplicar. Tocá un grupo para ver quiénes son. Las etiquetas se cargan en la ficha de cada paciente o al importar una planilla."));
+  const con=G.filter(g=>g.L.length), sin=G.filter(g=>!g.L.length);
+  if(!con.length) c.append(el("div",{class:"card"},"Todavía no hay personas con etiquetas de padrón. Probá: Pacientes → Nuevo paciente → «Padrones (etiquetas)», o Importar planilla."));
+  con.forEach(g=>{ const e=estadoGrupo(g.L); c.append(el("button",{class:"row",type:"button",onclick:()=>detallePadron(g)},el("div",{class:"main"},el("div",{class:"name"},g.n),el("div",{class:"small muted"},g.L.length+" "+(g.L.length===1?"persona":"personas")+" · "+e.atr+" con vacunas atrasadas · "+e.fal+" con vacunas por aplicar")),el("span",{class:"muted","aria-hidden":"true"},"›"))); });
+  if(sin.length) c.append(el("div",{class:"small muted"},"Sin personas todavía: "+sin.map(g=>g.n).join(", ")+"."));
+  abrirOverlay("Padrones",c); }
+function detallePadron(g){
+  let solo="todos"; const c=el("div",{style:"display:flex;flex-direction:column;gap:10px"}); const lista=el("div",{class:"list"}); const sel=el("select",{"aria-label":"Mostrar",onchange:e=>{ solo=e.target.value; pintar(); }},el("option",{value:"todos"},"Todas las personas"),el("option",{value:"fal"},"Solo con vacunas por aplicar o atrasadas"),el("option",{value:"atr"},"Solo con vacunas atrasadas"));
+  const cont=el("p",{class:"small muted"}); let vistos=[];
+  function pintar(){ vistos=g.L.filter(p=>{ if(solo==="todos") return true; try{ const r=resumen(p); return solo==="atr"?r.atrasada.length>0:r.faltan>0; }catch(e){ return false; } }).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b))); cont.textContent=vistos.length+" de "+g.L.length+" personas.";
+    lista.replaceChildren(...(vistos.length?vistos.map(p=>filaPaciente(p)):[el("div",{class:"card"},"Nadie en esta lista.")])); }
+  const xl=el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(vistos.map(p=>{ let f=""; try{ const r=resumen(p); f=[...r.atrasada,...r.pendiente].map(corto).join("; "); }catch(e){} return {Apellido:(p.apellido||"").toUpperCase(),Nombre:p.nombre||"",DNI:p.dni||"",Edad:edadTexto(edadMeses(p.nac)),Teléfono:p.telefono||"",Domicilio:p.domicilio||"",Escuela:p.escuela||"","Vacunas atrasadas o por aplicar":f}; }),"padron_"+g.k.replace(/\W+/g,"_")+"_"+iso(hoy))},"⬇ Bajar esta lista en Excel");
+  c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",type:"button",onclick:abrirPadrones},"← Padrones")),el("h3",{},g.n),el("label",{},"Mostrar",sel),cont,lista,xl); pintar(); abrirOverlay(g.n,c); }
 function vMas(v){
   v.append(el("h2",{},"Más"));
   const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
   v.append(el("div",{class:"pais mas"},
     tileMas("org",centroPorId(centroActualId()).corto,()=>abrirCentro(false)),
     tileMas("org","Organismos",abrirOrganismos),
+    tileMas("vac","Padrones",abrirPadrones),
     tileMas("esc","Escuelas",()=>setTab("escuelas")),
     tileMas("cal","Esquema",()=>setTab("calendario")),
     tileMas("calc","Calculadora",calculadoraEsquema),
@@ -4424,7 +4447,7 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=22, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=23, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4992,6 +5015,7 @@ function exportarEscuela(e,cursos){ const filas=[]; Object.keys(cursos).sort().f
 const ALIAS={
   apellido:["apellido","apellidos","ape"],
   nombre:["nombre","nombres"],
+  padron:["padron","padrones","condicion","condiciones","padron de riesgo","condicion cronica","condiciones cronicas","patologia","patologias","diagnostico","etiqueta","etiquetas"],
   nombrecompleto:["apellido y nombre","apellidoynombre","nombre y apellido","nombre completo","paciente"],
   dni:["dni","documento","nro documento","nro_doc","numero documento","n documento","doc"],
   nac:["fecha nacimiento","fecha de nacimiento","fec nac","fecha_nac","fechanac","nacimiento","f nac","fnac"],
@@ -5120,13 +5144,17 @@ function vistaImport(){
   const I=IMPORT; const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   c.append(el("p",{},I.filas.length+" filas en «"+I.nombre+"». Revisá qué columna corresponde a cada dato:"));
   const form=el("div",{class:"form card"});
-  const etiquetas={apellido:"Apellido",nombre:"Nombre",nombrecompleto:"Apellido y nombre juntos",dni:"DNI",nac:"Fecha de nacimiento",sexo:"Sexo",domicilio:"Domicilio",barrio:"Barrio",telefono:"Teléfono",escuela:"Escuela",curso:"Curso / grado",centro:"Centro de salud",vacuna:"Vacuna aplicada (opcional)",dosis:"Dosis (opcional)",fechaap:"Fecha de aplicación (opcional)",lote:"Lote (opcional)",establecimiento:"Establecimiento (opcional)"};
+  const etiquetas={apellido:"Apellido",nombre:"Nombre",nombrecompleto:"Apellido y nombre juntos",dni:"DNI",nac:"Fecha de nacimiento",sexo:"Sexo",domicilio:"Domicilio",barrio:"Barrio",telefono:"Teléfono",escuela:"Escuela",curso:"Curso / grado",centro:"Centro de salud",padron:"Padrón / condición (opcional)",vacuna:"Vacuna aplicada (opcional)",dosis:"Dosis (opcional)",fechaap:"Fecha de aplicación (opcional)",lote:"Lote (opcional)",establecimiento:"Establecimiento (opcional)"};
   if(I.map.fechaap && I.map.fechaap===I.map.nac) delete I.map.fechaap;
   Object.entries(etiquetas).forEach(([k,t])=>{
     form.append(el("label",{},t,el("select",{id:"m-"+k,onchange:e=>{I.map[k]=e.target.value||undefined; prev();}},el("option",{value:""},"— no está —"),...I.headers.map(h=>el("option",{value:h,selected:I.map[k]===h},h)))));
   });
   c.append(form);
+  const padSel=new Set(); const padCaja=el("div",{class:"chips",style:"gap:6px"});
+  function pintarPadSel(){ padCaja.replaceChildren(...padronCatalogo().filter(t=>t.id!=="otra").map(t=>{ const on=padSel.has(t.id); return el("button",{type:"button",class:"chip"+(on?" ex":""),style:"min-height:36px;cursor:pointer;border:1px solid var(--line,#8884)","aria-pressed":on?"true":"false",onclick:()=>{ if(padSel.has(t.id)) padSel.delete(t.id); else padSel.add(t.id); pintarPadSel(); prev(); }},(on?"✔ ":"")+t.n); })); }
+  c.append(el("div",{class:"card",style:"display:flex;flex-direction:column;gap:8px"},el("b",{},"📋 ¿Esta planilla es un padrón?"),el("div",{class:"small muted"},"Tocá la etiqueta que corresponde a TODAS las personas de la planilla (por ejemplo «Hipertensión»). Si ya están en la app, solo se les agrega la etiqueta. Si la planilla trae una columna con la condición de cada una, elegila arriba en «Padrón / condición»."),padCaja)); pintarPadSel();
   const pv=el("div",{class:"card"}); c.append(pv);
+  const padDeFila=f=>{ const out=new Set(); if(!I.map.padron) return out; const t=norm(String(f[I.map.padron]??"")); if(!t) return out; padronCatalogo().forEach(x=>{ if(x.id==="otra") return; const n=norm(x.n); if(n&&(t===n||t.includes(n))) out.add(x.id); }); return out; };
   function convertir(f){
     const g=k=>I.map[k]?String(f[I.map[k]]??"").trim():"";
     let ap=g("apellido"), no=g("nombre");
@@ -5146,29 +5174,31 @@ function vistaImport(){
     return items; }
   function prev(){
     const conv=I.filas.map(convertir); const items=armar(conv); const sinFecha=items.filter(it=>!it.datos.nac&&!it.ex).length; const conVac=!!I.map.vacuna;
-    items.forEach(it=>{ const hayVac=conVac&&it.filas.some(ix=>String(I.filas[ix][I.map.vacuna]??"").trim()); it.chk=el("input",{type:"checkbox",checked:it.estado==="nuevo"||(it.estado==="ya"&&(it.completa.length>0||hayVac)),"aria-label":"Importar esta fila"}); it.chk.addEventListener("change",act);
+    items.forEach(it=>{ const hayVac=conVac&&it.filas.some(ix=>String(I.filas[ix][I.map.vacuna]??"").trim()); const hayPad=padSel.size>0||it.filas.some(ix=>padDeFila(I.filas[ix]).size>0); it.chk=el("input",{type:"checkbox",checked:it.estado==="nuevo"||(it.estado==="ya"&&(it.completa.length>0||hayVac||hayPad)),"aria-label":"Importar esta fila"}); it.chk.addEventListener("change",act);
       const etiq=it.estado==="nuevo"?(it.datos.dni?"🆕 Nuevo":"🆕 Nuevo sin DNI: recibe ID propio (SD-)"):it.estado==="ya"?"✔ Ya está":"⚠ Posible duplicado: mismo apellido, nombre y fecha; destildado, tildalo si es otra persona";
       it.nodo=el("div",{class:"card",style:"padding:10px"},el("label",{class:"check",style:"font-weight:800"},it.chk,((it.datos.apellido||"")+" "+(it.datos.nombre||"")).trim()||("DNI "+it.datos.dni)),
         el("div",{class:"small muted"},["DNI "+(it.datos.dni||"—"),it.datos.nac?fmt(it.datos.nac):"sin fecha",it.datos.escuela,it.datos.curso].filter(Boolean).join(" · ")),
         el("div",{class:"small",style:it.estado==="dup"?"color:var(--warn);font-weight:700":""},etiq),
-        it.estado==="ya"?el("div",{class:"small"},it.completa.length?"Se completa: "+it.completa.map(k=>IMP_CAMPOS.find(x=>x[0]===k)[1]).join(", ")+".":"No hay datos nuevos para completar."):null,
+        it.estado==="ya"?el("div",{class:"small"},it.completa.length?"Se completa: "+it.completa.map(k=>IMP_CAMPOS.find(x=>x[0]===k)[1]).join(", ")+".":(hayPad?"Se le agrega la etiqueta de padrón.":"No hay datos nuevos para completar.")):null,hayPad?el("div",{class:"small",style:"color:var(--accent)"},"Padrón: "+[...new Set([...padSel,...it.filas.flatMap(ix=>[...padDeFila(I.filas[ix])])])].map(padronNombre).join(", ")):null,
         it.difiere.length?el("div",{class:"small",style:"color:var(--warn)"},"No se cambia (distinto en la app): "+it.difiere.join("; ")):null,
         it.juntadas?el("div",{class:"small muted"},"Se juntaron "+(it.juntadas+1)+" filas con el mismo DNI."):null); });
     const btn=el("button",{class:"btn",type:"button"},""); const resumen=el("p",{class:"small muted"},"");
     function act(){ const sel=items.filter(it=>it.chk.checked); const nn=sel.filter(it=>!it.ex).length, cc=sel.length-nn; btn.disabled=!sel.length; btn.textContent=sel.length?"Guardar "+nn+" nuevos"+(cc?" y completar "+cc:""):"Marcá al menos uno"; }
     const nNu=items.filter(it=>it.estado==="nuevo").length, nYa=items.filter(it=>it.estado==="ya").length, nDup=items.filter(it=>it.estado==="dup").length;
     resumen.textContent=conv.length+" filas leídas: "+nNu+" nuevos, "+nYa+" que ya están, "+nDup+" posibles duplicados"+(conv.length-items.length-items.reduce((a,it)=>a+it.juntadas,0)>0?", "+(conv.length-items.length-items.reduce((a,it)=>a+it.juntadas,0))+" sin nombre o de ejemplo (no se importan)":"")+". No se guarda nada hasta que toques Guardar.";
-    btn.onclick=()=>{ let nuevos=0, act2=0, vacs=0, sinVac=0;
+    btn.onclick=()=>{ let nuevos=0, act2=0, vacs=0, sinVac=0, etiq=0;
       const vacunar=(ex,fila)=>{ if(!I.map.vacuna) return; const vt=String(fila[I.map.vacuna]??"").trim(); if(!vt) return;
         const fa=I.map.fechaap?fechaDesde(fila[I.map.fechaap]):""; const r=ex.nac?reglaDesde(ex,vt,I.map.dosis?String(fila[I.map.dosis]??""):""):null;
         if(!r||!fa){ sinVac++; return; }
         ex.historial=ex.historial||[];
         if(!ex.historial.some(h=>h.dosis===r.id&&h.fecha===fa)){ ex.historial.push({rid:uid(),dosis:r.id,fecha:fa,lote:I.map.lote?String(fila[I.map.lote]??"").trim().toUpperCase():"",vacunador:"",lugar:"",establecimiento:I.map.establecimiento?String(fila[I.map.establecimiento]??"").trim():"",condicion:"",obs:"Importado de "+I.nombre,esavi:false}); recalcular(ex,r.id); vacs++; } };
       items.forEach(it=>{ if(!it.chk.checked) return; let ex=it.ex;
+        const tagsIt=new Set(padSel); it.filas.forEach(ix=>padDeFila(I.filas[ix]).forEach(t=>tagsIt.add(t)));
         if(ex){ it.completa.forEach(k=>{ ex[k]=it.datos[k]; }); if(it.completa.length){ ex.updated_at=Date.now(); act2++; } }
         else { ex=Object.assign({id:uid(),embarazada:false,aplicadas:{},historial:[]},it.datos); if(it.centroId) ex.centroId=it.centroId; Almacen.alta("pacientes",ex); nuevos++; }
+        if(tagsIt.size){ const antes=(ex.padrones||[]).length; ex.padrones=[...new Set([...(ex.padrones||[]),...tagsIt])]; if(ex.padrones.length>antes){ ex.updated_at=Date.now(); etiq++; if(it.ex&&!it.completa.length) act2++; } }
         it.filas.forEach(ix=>vacunar(ex,I.filas[ix])); });
-      normalizarIds(); save(); IMPORT=null; const fz=IMPORT_FORZAR; IMPORT_FORZAR=null; cerrarOverlay(); setTab(fz?"escuelas":"pacientes"); toast(nuevos+" nuevos, "+act2+" completados"+(I.map.vacuna?", "+vacs+" vacunas cargadas"+(sinVac?" ("+sinVac+" sin reconocer)":""):"")); };
+      normalizarIds(); save(); IMPORT=null; const fz=IMPORT_FORZAR; IMPORT_FORZAR=null; cerrarOverlay(); setTab(fz?"escuelas":"pacientes"); toast(nuevos+" nuevos, "+act2+" completados"+(etiq?", "+etiq+" con etiqueta de padrón":"")+(I.map.vacuna?", "+vacs+" vacunas cargadas"+(sinVac?" ("+sinVac+" sin reconocer)":""):"")); };
     act();
     pv.replaceChildren(el("h3",{},"Revisá antes de guardar"),resumen,
       sinFecha?el("p",{class:"small",style:"color:var(--warn)"},sinFecha+" nuevos sin fecha de nacimiento válida: se importan igual, pero no se puede calcular qué vacunas les faltan."):null,
