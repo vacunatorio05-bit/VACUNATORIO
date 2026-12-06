@@ -4493,7 +4493,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=19, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=20, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4632,7 +4632,7 @@ async function entrarApp(nuevo,aviso){ document.body.classList.remove("bloqueado
   if(!nuevo) almacenPrevia(); else if(ROL==='admin'){ S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); }
   if(ROL==='admin'){ centroMigrar(); orgSembrar(); }
   save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); pintarCentro(); render(); aplicarRol(); ULT_TOQUE=Date.now();
-  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); if(ROL==="admin"&&!(S.ajustes||{}).centroElegido) setTimeout(()=>abrirCentro(true),2200); }
+  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); setTimeout(()=>{ dbCopiar().catch(()=>{}); },4000); if(ROL==="admin"&&!(S.ajustes||{}).centroElegido) setTimeout(()=>abrirCentro(true),2200); }
 // Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 1 minuto en segundo plano
 let ULT_TOQUE=Date.now(), OCULTO_DESDE=0;
 ["pointerdown","keydown","touchstart","scroll"].forEach(ev=>addEventListener(ev,()=>{ ULT_TOQUE=Date.now(); },{passive:true,capture:true}));
@@ -5252,14 +5252,36 @@ let _dexieP=null, _db=null;
 function cargarDexie(){ if(window.Dexie) return Promise.resolve(); if(_dexieP) return _dexieP; _dexieP=new Promise((ok,mal)=>{ const sc=document.createElement("script"); sc.src="lib/dexie.min.js"; sc.onload=()=>window.Dexie?ok():mal(new Error("x")); sc.onerror=()=>mal(new Error("x")); document.head.append(sc); }).catch(e=>{ _dexieP=null; throw e; }); return _dexieP; }
 async function dbNueva(){ if(_db) return _db; await cargarDexie(); const d=new Dexie(DB_NOMBRE); const esq={}; DB_TABLAS.forEach(t=>{ esq[t]="id,updated_at"; }); esq.ajustes="id"; esq.meta="clave"; d.version(1).stores(esq); await d.open(); _db=d; return d; }
 async function dbEstado(){ try{ const d=await dbNueva(); const n={}; for(const t of DB_TABLAS) n[t]=await d.table(t).count(); return {ok:true,n,total:Object.values(n).reduce((a,b)=>a+b,0)}; }catch(e){ return {ok:false,error:(e&&e.message)||String(e)}; } }
+/* Etapa 2.3: copia CIFRADA (misma llave de la bóveda) de todos los registros a la base nueva, verificada de a uno. NO borra ni cambia el guardado original. */
+let _copiando=false;
+async function dbCopiar(){ if(_copiando||ROL!=="admin"||!VAULT.dk) return null; _copiando=true;
+  try{ const d=await dbNueva(); const fuente={}; let total=0;
+    for(const t of DB_TABLAS){ fuente[t]=(Array.isArray(S[t])?S[t]:[]).filter(x=>x&&x.id!=null); total+=fuente[t].length; }
+    const aj=S.ajustes||{}; const resto={}; Object.keys(S).forEach(k=>{ if(DB_TABLAS.indexOf(k)<0&&k!=="ajustes") resto[k]=S[k]; });
+    const guardados={}; // texto exacto que se cifró, para verificar
+    for(const t of DB_TABLAS){ const filas=[]; for(const r of fuente[t]){ const txt=JSON.stringify(r); guardados[t+"|"+r.id]=txt; filas.push({id:String(r.id),updated_at:r.updated_at||"",c:await cifrarTxt(txt)}); }
+      const ids=new Set(filas.map(f=>f.id)); const viejos=(await d.table(t).toCollection().primaryKeys()).filter(k=>!ids.has(k));
+      if(viejos.length) await d.table(t).bulkDelete(viejos); if(filas.length) await d.table(t).bulkPut(filas); }
+    const tA=JSON.stringify(aj), tR=JSON.stringify(resto);
+    await d.table("ajustes").put({id:"ajustes",updated_at:"",c:await cifrarTxt(tA)});
+    await d.table("meta").put({clave:"resto",c:await cifrarTxt(tR)});
+    // verificar de a uno: leer, descifrar y comparar con lo que se cifró
+    let mal=0, vistos=0;
+    for(const t of DB_TABLAS){ const filas=await d.table(t).toArray(); const n=fuente[t].length; if(filas.length!==n) mal+=Math.abs(filas.length-n);
+      for(const f of filas){ vistos++; try{ if((await descifrarTxt(f.c))!==guardados[t+"|"+f.id]) mal++; }catch(e){ mal++; } } }
+    try{ const a=await d.table("ajustes").get("ajustes"); if(!a||(await descifrarTxt(a.c))!==tA) mal++; const r=await d.table("meta").get("resto"); if(!r||(await descifrarTxt(r.c))!==tR) mal++; }catch(e){ mal++; }
+    const res={fecha:iso(new Date())+" "+new Date().toTimeString().slice(0,5),total:total,vistos:vistos,mal:mal,ok:mal===0&&vistos===total};
+    await d.table("meta").put({clave:"copia",res:res}); return res;
+  }catch(e){ return {ok:false,error:(e&&e.message)||String(e)}; } finally{ _copiando=false; } }
+async function dbUltimaCopia(){ try{ const d=await dbNueva(); const m=await d.table("meta").get("copia"); return m?m.res:null; }catch(e){ return null; } }
 function mb(n){ return n>=1048576?(n/1048576).toFixed(n>=10485760?0:1)+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
-function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p"); const dbLinea=el("div",{class:"small muted"},"Base nueva: revisando…"); dbEstado().then(e=>{ dbLinea.textContent=e.ok?"Base nueva (en preparación, todavía no se usa): lista, "+e.total+" registros.":"Base nueva: no pudo abrirse en este celular ("+e.error+"). No afecta tus datos."; });
+function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p"); const dbLinea=el("div",{class:"small muted"},"Base nueva: revisando…"); const cpLinea=el("div",{class:"small muted"},"Copia de seguridad en la base nueva: revisando…"); dbUltimaCopia().then(r=>{ cpLinea.textContent=!r?"Copia en la base nueva: todavía no se hizo.":(r.ok?"✔ Copia cifrada en la base nueva: "+r.total+" registros verificados uno por uno ("+r.fecha+").":"⚠ Copia en la base nueva con diferencias ("+(r.mal||r.error)+"). Tus datos originales están bien."); }); dbEstado().then(e=>{ dbLinea.textContent=e.ok?"Base nueva (en preparación, todavía no se usa): lista, "+e.total+" registros.":"Base nueva: no pudo abrirse en este celular ("+e.error+"). No afecta tus datos."; });
   (async()=>{ try{ const st=navigator.storage; if(!st||!st.estimate){ p.textContent="Este navegador no informa el espacio."; return; }
       const e=await st.estimate(); let pers=null; try{ if(st.persisted) pers=await st.persisted(); if(pers===false&&st.persist) pers=await st.persist(); }catch(_){}
       let datos=0; try{ datos=(localStorage.getItem(KEYV2)||"").length+(localStorage.getItem(KEYPREV)||"").length; }catch(_){}
       const usado=e.usage||0, cupo=e.quota||0, pc=cupo?Math.round(usado*1000/cupo)/10:0;
       p.replaceChildren(el("div",{},"Usado por la app: ",el("b",{},mb(usado)),cupo?" de "+mb(cupo)+" ("+pc+"%)":""),
-        el("div",{class:"small muted"},"Datos de pacientes (con su copia previa): "+mb(datos)),dbLinea,
+        el("div",{class:"small muted"},"Datos de pacientes (con su copia previa): "+mb(datos)),dbLinea,cpLinea,
         el("div",{class:"small",style:pers?"":"color:var(--warn);font-weight:700"},pers?"✔ El celular protege los datos: no los borra solo si falta lugar.":"⚠ El celular puede borrar los datos de la app si se queda sin lugar. Instalá la app (Agregar a pantalla de inicio) y hacé copias seguido."),
         ...(pc>=70?[el("div",{class:"small",style:"color:var(--warn);font-weight:700"},"Queda poco lugar. Hacé una copia y liberá espacio.")]:[])); }catch(_){ p.textContent="No pude calcular el espacio."; } })(); return c; }
 function vDatos(v){
@@ -5406,7 +5428,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="15c0a9af70";
+window.APP_VER="38930e1dbe";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
