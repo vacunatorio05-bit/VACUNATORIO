@@ -996,7 +996,7 @@ function editarPaciente(id, base){
   const tipoIni=p.tipoPac||(id||p.escuela||p.docente?(p.docente?"docente":p.escuela?"alumno":"area"):"");
   const escSel=selInstitucion("p-escuela","escuela",p.escuela||"","Escuela","escuelas"), geriSel=selInstitucion("p-geriatrico","geriatrico",p.geriatrico||"","Geriátrico","geriátricos"); const escIn=escSel.sel;
   const espIn=el("input",{id:"p-tipoOtro",placeholder:"Especificar",value:p.tipoOtro||"",autocomplete:"off"});
-  const escLab=escSel.nodo, geriLab=geriSel.nodo; escLab.hidden=true; geriLab.hidden=true; const espLab=el("label",{class:"full",hidden:true},"Especificar",espIn);
+  const escLab=escSel.nodo, geriLab=geriSel.nodo; escLab.hidden=true; geriLab.hidden=true; const espLab=el("label",{class:"full",hidden:true},"Especificar",espIn,el("span",{class:"small muted"},"Escribí qué tipo de paciente es. Ej.: personal de salud, embarazada, trabajador de un comedor, persona en situación de calle."));
   const tipoSel=el("select",{id:"p-tipopac",required:true,onchange:()=>cond()},el("option",{value:""},"— Elegí el tipo de paciente —"),...TIPOS_PAC.map(([k,t])=>el("option",{value:k,selected:tipoIni===k},t)));
   function cond(){ const t=tipoSel.value; const conEsc=["alumno","docente","personal"].includes(t); escLab.hidden=!conEsc; escIn.required=conEsc; const conGeri=t==="adulto"; geriLab.hidden=!conGeri; geriSel.sel.required=conGeri; espLab.hidden=t!=="otro"; espIn.required=t==="otro"; }
   let otro=false;
