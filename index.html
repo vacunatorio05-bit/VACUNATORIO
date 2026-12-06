@@ -1158,8 +1158,8 @@ function confirmarBorrar(p){
 function fechaTexto(inp){ // escribe 15032019 y queda 15/03/2019
   const d=inp.value.replace(/\D/g,"").slice(0,8); let t=d; if(d.length>4) t=d.slice(0,2)+"/"+d.slice(2,4)+"/"+d.slice(4); else if(d.length>2) t=d.slice(0,2)+"/"+d.slice(2); inp.value=t; }
 /* ===================== PADRONES (A1): etiquetas por persona. Lista editable en Ajustes (S.ajustes.padronEtiquetas); en cada paciente: p.padrones (ids) y p.padronOtro ===================== */
-const PADRON_BASE=[{id:"hipertension",n:"Hipertensión"},{id:"diabetes",n:"Diabetes"},{id:"asma",n:"Asma"},{id:"epoc",n:"EPOC"},{id:"obesidad",n:"Obesidad"},{id:"embarazo",n:"Embarazo"},{id:"inmunosuprimido",n:"Inmunosuprimido"},{id:"otra",n:"Otra (especificar)"}];
-function padronCatalogo(){ const a=S.ajustes=S.ajustes||{}; if(!Array.isArray(a.padronEtiquetas)||!a.padronEtiquetas.length) a.padronEtiquetas=PADRON_BASE.map(x=>Object.assign({},x)); return a.padronEtiquetas; }
+const PADRON_BASE=[{id:"hipertension",n:"Hipertensión"},{id:"diabetes",n:"Diabetes"},{id:"asma",n:"Asma"},{id:"epoc",n:"EPOC"},{id:"obesidad",n:"Obesidad"},{id:"embarazo",n:"Embarazo"},{id:"puerperio",n:"Puérpera"},{id:"inmunosuprimido",n:"Inmunosuprimido"},{id:"otra",n:"Otra (especificar)"}];
+function padronCatalogo(){ const a=S.ajustes=S.ajustes||{}; if(!Array.isArray(a.padronEtiquetas)||!a.padronEtiquetas.length) a.padronEtiquetas=PADRON_BASE.map(x=>Object.assign({},x)); if(!a.padronPuerperio){ a.padronPuerperio=1; if(!a.padronEtiquetas.some(x=>x.id==="puerperio")){ const i=a.padronEtiquetas.findIndex(x=>x.id==="otra"); a.padronEtiquetas.splice(i<0?a.padronEtiquetas.length:i,0,{id:"puerperio",n:"Puérpera"}); } } return a.padronEtiquetas; }
 function padronNombre(id){ const t=padronCatalogo().find(x=>x.id===id); return t?t.n:id; }
 function padronesAuto(p){ const out=[]; if(p.tipoPac==="alumno"||(!p.tipoPac&&p.escuela&&!p.docente)) out.push("Alumno"+(p.escuela?" · "+p.escuela:"")); if(p.tipoPac==="docente"||p.tipoPac==="personal") out.push((p.tipoPac==="docente"?"Docente":"Personal de escuela")+(p.escuela?" · "+p.escuela:"")); if(p.tipoPac==="adulto") out.push("Adulto mayor"+(p.geriatrico?" · "+p.geriatrico:"")); return out; }
 function padronesDe(p){ const out=padronesAuto(p); (p.padrones||[]).forEach(id=>{ out.push(id==="otra"&&p.padronOtro?"Otra: "+p.padronOtro:padronNombre(id)); }); return out; }
@@ -5519,7 +5519,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="5e9474b0c4";
+window.APP_VER="9e6409cca6";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
