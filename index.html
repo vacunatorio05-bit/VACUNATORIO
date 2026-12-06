@@ -1082,6 +1082,7 @@ function abrirPaciente(id){
     el("div",{class:"small muted"},[docTxt(p),p.domicilio,p.barrio&&"B° "+p.barrio,p.telefono&&"Tel. "+p.telefono,p.tutor&&"Tutor: "+p.tutor,p.escuela&&(p.escuela+" "+(p.curso||"")),p.docente&&"Docente",p.verif].filter(Boolean).join(" · ")),
     etiquetasCond(p).length?el("div",{class:"chips"},etiquetasCond(p).map(t=>el("span",{class:"chip ex"},t))):el("div",{class:"small muted"},"Sin factores de riesgo cargados"),
     padronesDe(p).length?el("div",{class:"small",style:"margin-top:6px"},el("b",{},"Padrones: "),padronesDe(p).join(" · ")):null,
+    (p.padrones||[]).length||p.control?el("div",{class:"small",style:"margin-top:6px"},el("b",{},"Control: "),controlTxt(p)," ",el("button",{type:"button",class:"btn ghost sm",onclick:()=>registrarControl(p,()=>abrirPaciente(p.id))},"✎ Anotar control")):null,
     el("div",{class:"chips"},
       el("span",{class:"chip bad"},r.atrasada.length+" atrasadas"),
       el("span",{class:"chip warn"},r.pendiente.length+" le tocan ahora"),
@@ -3547,6 +3548,7 @@ function nuevaVisita(x, paciente){
   const leerForm=()=>{ ["fecha","hora","direccion","personas","vacunas","vacunador","obs","resultado","tipo","detalle","dni","edad","telefono","notificacion"].forEach(k=>vis[k]=form.querySelector("#v-"+k).value.trim()); };
   const guardarVis=()=>{ leerForm(); vis.motivos=[...selMot]; vis.situaciones=[...selSit]; vis.riesgosPadron=[...selPad]; if(vis.vacunador) S.ajustes.vacunador=vis.vacunador; const pac=pacSel(); if(pac && vis.lat!=null){ pac.lat=vis.lat; pac.lng=vis.lng; if(vis.direccion&&!pac.domicilio) pac.domicilio=vis.direccion; }
     if(pac&&vis.riesgosPadron.length){ const ya=new Set(pac.padrones||[]); const nuevos=vis.riesgosPadron.filter(id=>!ya.has(id)); if(nuevos.length){ pac.padrones=[...ya,...nuevos]; Almacen.save("pacientes",pac); } }
+    if(pac&&selMot.has("cronico")&&vis.resultado!=="nadie"&&vis.resultado!=="nodir"&&vis.resultado!=="mudo"&&vis.resultado!=="rechazo"&&(!pac.control||!pac.control.fecha||pac.control.fecha<=vis.fecha)){ pac.control={fecha:vis.fecha,donde:"visita",visita:false}; Almacen.save("pacientes",pac); }
     Almacen.save("visitas",vis); };
   // Vacunas aplicadas en la visita: listas desplegables (vacuna, dosis y condición), se suman a la lista
   let itemsVac=String(vis.vacunas||"").split(/\s*,\s*/).filter(Boolean);
@@ -4487,6 +4489,16 @@ function abrirOrganismo(id){
   pintarAdj(); abrirOverlay(nuevo?"Nuevo organismo":o.nombre,cuerpo,[el("button",{class:"btn ghost sm",type:"button",onclick:abrirOrganismos},"Lista")]); }
 
 /* ===================== PANTALLA DE PADRONES (A3): grupos por etiqueta, con quién tiene vacunas faltantes ===================== */
+/* Control de padrones (solo el estado, nunca la historia clínica): fecha del último control, dónde y si necesita visita */
+const CONTROL_DONDE=[["aca","Se controló acá"],["visita","En una visita domiciliaria"],["otro","Se controló en otro servicio"],["sindato","Sin dato"]];
+function controlMeses(){ const m=+((S.ajustes||{}).controlMeses); return m>0?m:6; }
+function controlInfo(p){ const c=p&&p.control; if(!c||!c.fecha) return {hay:false,vigente:false,visita:!!(c&&c.visita)}; const lim=new Date(hoy); lim.setMonth(lim.getMonth()-controlMeses()); return {hay:true,fecha:c.fecha,donde:c.donde||"sindato",vigente:parseISO(c.fecha)>=lim,visita:!!c.visita}; }
+function controlTxt(p){ const i=controlInfo(p); const d=n=>(CONTROL_DONDE.find(x=>x[0]===n)||[0,n])[1]; if(!i.hay) return "Sin control registrado"+(i.visita?" · necesita visita":""); return "Último control "+fmt(i.fecha)+" · "+d(i.donde)+(i.vigente?" · al día":" · pasaron más de "+controlMeses()+" meses")+(i.visita?" · necesita visita":""); }
+function registrarControl(p,alTerminar){ const c=Object.assign({fecha:iso(hoy),donde:"aca",visita:false},p.control||{}); if(!c.fecha) c.fecha=iso(hoy);
+  const f=el("input",{type:"date",max:iso(hoy),value:c.fecha}); const d=el("select",{},CONTROL_DONDE.map(x=>el("option",{value:x[0],selected:c.donde===x[0]},x[1]))); const v=el("input",{type:"checkbox",checked:!!c.visita});
+  const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},"Se anota solo el estado del control, no la historia clínica."),el("label",{},"Fecha del último control",f),el("label",{},"Dónde",d),el("label",{class:"check"},v," Necesita visita"),
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>{ p.control={fecha:f.value||"",donde:d.value,visita:v.checked}; Almacen.save("pacientes",p); cerrarSheet(); toast("Control anotado"); if(alTerminar) alTerminar(); }},"Guardar"),el("button",{class:"btn ghost",type:"button",onclick:()=>{ delete p.control; Almacen.save("pacientes",p); cerrarSheet(); if(alTerminar) alTerminar(); }},"Borrar el control")));
+  abrirSheet("Control de "+nombreCompleto(p),cuerpo); }
 function gruposPadron(){ const G=[]; const vivos=S.pacientes.filter(x=>x&&x.deleted!==true&&!x.ejemplo);
   padronCatalogo().forEach(t=>{ const L=vivos.filter(p=>(p.padrones||[]).includes(t.id)||(t.id==="embarazo"&&p.embarazada)||(t.id==="puerperio"&&(p.grupos||[]).includes("puerpera"))); G.push({k:"t:"+t.id,n:t.id==="otra"?"Otra (especificada)":t.n,L}); });
   const auto=[["a:alumno","Alumnos",p=>padronesAuto(p).some(x=>/^Alumno/.test(x))],["a:docente","Docentes y personal de escuela",p=>padronesAuto(p).some(x=>/^(Docente|Personal)/.test(x))],["a:adulto","Adultos mayores (geriátricos)",p=>padronesAuto(p).some(x=>/^Adulto mayor/.test(x))]];
@@ -4498,15 +4510,15 @@ function abrirPadrones(){
   c.append(el("p",{class:"small muted"},"Cada grupo muestra cuántas personas hay y cuántas tienen vacunas atrasadas o por aplicar. Tocá un grupo para ver quiénes son. Las etiquetas se cargan en la ficha de cada paciente o al importar una planilla."));
   const con=G.filter(g=>g.L.length), sin=G.filter(g=>!g.L.length);
   if(!con.length) c.append(el("div",{class:"card"},"Todavía no hay personas con etiquetas de padrón. Probá: Pacientes → Nuevo paciente → «Padrones (etiquetas)», o Importar planilla."));
-  con.forEach(g=>{ const e=estadoGrupo(g.L); c.append(el("button",{class:"row",type:"button",onclick:()=>detallePadron(g)},el("div",{class:"main"},el("div",{class:"name"},g.n),el("div",{class:"small muted"},g.L.length+" "+(g.L.length===1?"persona":"personas")+" · "+e.atr+" con vacunas atrasadas · "+e.fal+" con vacunas por aplicar")),el("span",{class:"muted","aria-hidden":"true"},"›"))); });
+  con.forEach(g=>{ const e=estadoGrupo(g.L); c.append(el("button",{class:"row",type:"button",onclick:()=>detallePadron(g)},el("div",{class:"main"},el("div",{class:"name"},g.n),el("div",{class:"small muted"},g.L.length+" "+(g.L.length===1?"persona":"personas")+" · "+e.atr+" con vacunas atrasadas · "+e.fal+" con vacunas por aplicar"+(g.k[0]==="t"?" · "+g.L.filter(p=>controlInfo(p).vigente).length+" controlados (últimos "+controlMeses()+" meses)":""))),el("span",{class:"muted","aria-hidden":"true"},"›"))); });
   if(sin.length) c.append(el("div",{class:"small muted"},"Sin personas todavía: "+sin.map(g=>g.n).join(", ")+"."));
   abrirOverlay("Padrones",c); }
 function detallePadron(g){
-  let solo="todos"; const c=el("div",{style:"display:flex;flex-direction:column;gap:10px"}); const lista=el("div",{class:"list"}); const sel=el("select",{"aria-label":"Mostrar",onchange:e=>{ solo=e.target.value; pintar(); }},el("option",{value:"todos"},"Todas las personas"),el("option",{value:"fal"},"Solo con vacunas por aplicar o atrasadas"),el("option",{value:"atr"},"Solo con vacunas atrasadas"));
+  let solo="todos"; const c=el("div",{style:"display:flex;flex-direction:column;gap:10px"}); const lista=el("div",{class:"list"}); const sel=el("select",{"aria-label":"Mostrar",onchange:e=>{ solo=e.target.value; pintar(); }},el("option",{value:"todos"},"Todas las personas"),el("option",{value:"fal"},"Solo con vacunas por aplicar o atrasadas"),el("option",{value:"atr"},"Solo con vacunas atrasadas"),el("option",{value:"sinctl"},"Sin control reciente"),el("option",{value:"vis"},"Necesitan visita"));
   const cont=el("p",{class:"small muted"}); let vistos=[];
-  function pintar(){ vistos=g.L.filter(p=>{ if(solo==="todos") return true; try{ const r=resumen(p); return solo==="atr"?r.atrasada.length>0:r.faltan>0; }catch(e){ return false; } }).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b))); cont.textContent=vistos.length+" de "+g.L.length+" personas.";
+  function pintar(){ vistos=g.L.filter(p=>{ if(solo==="todos") return true; if(solo==="sinctl") return !controlInfo(p).vigente; if(solo==="vis") return controlInfo(p).visita; try{ const r=resumen(p); return solo==="atr"?r.atrasada.length>0:r.faltan>0; }catch(e){ return false; } }).sort((a,b)=>nombreCompleto(a).localeCompare(nombreCompleto(b))); cont.textContent=vistos.length+" de "+g.L.length+" personas. Controlados en los últimos "+controlMeses()+" meses: "+g.L.filter(p=>controlInfo(p).vigente).length+".";
     lista.replaceChildren(...(vistos.length?vistos.map(p=>filaPaciente(p)):[el("div",{class:"card"},"Nadie en esta lista.")])); }
-  const xl=el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(vistos.map(p=>{ let f=""; try{ const r=resumen(p); f=[...r.atrasada,...r.pendiente].map(corto).join("; "); }catch(e){} return {Apellido:(p.apellido||"").toUpperCase(),Nombre:p.nombre||"",DNI:p.dni||"",Edad:edadTexto(edadMeses(p.nac)),Teléfono:p.telefono||"",Domicilio:p.domicilio||"",Escuela:p.escuela||"","Vacunas atrasadas o por aplicar":f}; }),"padron_"+g.k.replace(/\W+/g,"_")+"_"+iso(hoy))},"⬇ Bajar esta lista en Excel");
+  const xl=el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(vistos.map(p=>{ let f=""; try{ const r=resumen(p); f=[...r.atrasada,...r.pendiente].map(corto).join("; "); }catch(e){} return {Apellido:(p.apellido||"").toUpperCase(),Nombre:p.nombre||"",DNI:p.dni||"",Edad:edadTexto(edadMeses(p.nac)),Teléfono:p.telefono||"",Domicilio:p.domicilio||"",Escuela:p.escuela||"","Vacunas atrasadas o por aplicar":f,"Último control":controlInfo(p).hay?fmt(controlInfo(p).fecha):"","Dónde se controló":controlInfo(p).hay?(CONTROL_DONDE.find(x=>x[0]===controlInfo(p).donde)||[0,""])[1]:"","Necesita visita":controlInfo(p).visita?"Sí":""}; }),"padron_"+g.k.replace(/\W+/g,"_")+"_"+iso(hoy))},"⬇ Bajar esta lista en Excel");
   c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",type:"button",onclick:abrirPadrones},"← Padrones")),el("h3",{},g.n),el("label",{},"Mostrar",sel),cont,lista,xl); pintar(); abrirOverlay(g.n,c); }
 function vMas(v){
   v.append(el("h2",{},"Más"));
@@ -4667,7 +4679,7 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=24, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=25, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5632,7 +5644,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="f21164fc84";
+window.APP_VER="bb600abc8a";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
