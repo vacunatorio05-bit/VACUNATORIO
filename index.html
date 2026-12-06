@@ -2841,7 +2841,7 @@ function abrirGuia(nombre){
 
 /* ===================== ASISTENTE DE CONSULTAS (sin internet: usa la Guía y las reglas del calendario) ===================== */
 const VIVAS_INY=["Triple Viral","Varicela","Fiebre Amarilla","Tetravalente contra el Dengue","Doble Viral"];
-const PREG_FREC=["Cruce: ¿a quién visitar y hay stock?","Próximas dosis de esta semana","Visitas programadas o para volver","Esquemas incompletos","Novedades 2026 de las circulares","¿Cuándo va la 2ª dosis de triple viral?","Puesta al día 2026","¿Cuánto stock hay de vacunas?","¿Qué lotes vencen pronto?","Resumen de hoy","¿Qué campañas hay?","¿Qué vacunas le tocan a un nene de 5 años?","¿Qué vacunas le tocan a los 11 años?","¿Qué vacunas recibe una embarazada?","Se atrasó la 2ª dosis, ¿qué hago?","Intervalo entre triple viral y varicela","Contraindicaciones de la varicela","¿Cómo notifico un ESAVI?","Cadena de frío: ¿qué hago si se cortó la luz?","¿Cuánto dura un frasco abierto?","¿Qué le falta a un paciente? (escribí su DNI o apellido)"];
+const PREG_FREC=["¿Cuántos hipertensos hay y cuántos se controlaron?","¿Cuántos casos hay sin notificar?","Casos de dengue esta semana","Cruce: ¿a quién visitar y hay stock?","Próximas dosis de esta semana","Visitas programadas o para volver","Esquemas incompletos","Novedades 2026 de las circulares","¿Cuándo va la 2ª dosis de triple viral?","Puesta al día 2026","¿Cuánto stock hay de vacunas?","¿Qué lotes vencen pronto?","Resumen de hoy","¿Qué campañas hay?","¿Qué vacunas le tocan a un nene de 5 años?","¿Qué vacunas le tocan a los 11 años?","¿Qué vacunas recibe una embarazada?","Se atrasó la 2ª dosis, ¿qué hago?","Intervalo entre triple viral y varicela","Contraindicaciones de la varicela","¿Cómo notifico un ESAVI?","Cadena de frío: ¿qué hago si se cortó la luz?","¿Cuánto dura un frasco abierto?","¿Qué le falta a un paciente? (escribí su DNI o apellido)"];
 function vacunasEnTexto(t){ const n=" "+norm(t)+" "; const out=[];
   GRILLA.forEach(g=>{ const keys=[g[0],g[1],g[2],...(g[4]||[])].map(x=>norm(x)).filter(k=>k.length>=3); if(keys.some(k=>n.includes(" "+k)||n.includes(k+" "))) out.push(g[0]); });
   const extra=[["sarampion","Triple Viral"],["srp","Triple Viral"],["polio","IPV SALK"],["neumo","Neumococo Conjugada VCN 20"],["mening","Meningocócica Tetravalente Conjugada"],["gripe","Antigripal"],["hepatitis b","Hepatitis B"],["hepatitis a","Hepatitis A"],["papiloma","VPH Nonavalente"],["dtpa","Triple Bacteriana Acelular"],["triple bacteriana acelular","Triple Bacteriana Acelular"],["dtp","Triple Bacteriana Celular"],["doble adulto","Doble Bacteriana"],["dt ","Doble Bacteriana"],["tetanos","Doble Bacteriana"],["pentavalente","Quintuple"],["quintuple","Quintuple"],["rabia","Antirrábica"],["sincicial","Virus Sincicial Respiratorio"],["vsr","Virus Sincicial Respiratorio"],["amarilla","Fiebre Amarilla"],["dengue","Tetravalente contra el Dengue"]];
@@ -3051,6 +3051,31 @@ function abrirReglasHark(){
     el("label",{},"Reglas fijas (horarios, normas del centro…)",reg),el("label",{},"Stock mínimo de alerta (dosis por vacuna)",min),el("label",{},"Tono de las respuestas",tono),
     el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{ const m1=datosPersonales(reg.value+" "+tono.value); if(m1){ toast("No se guardó: "+m1); return; } if(!harkGuardar({reglas:reg.value.trim(),stockMin:parseInt(min.value,10)||10,tono:tono.value.trim()})){ toast("No se pudo guardar en este celular"); return; } toast("Reglas guardadas"); abrirAsistente(); }},"Guardar"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"Volver")));
   abrirOverlay("Reglas / Memoria de Gerónimo",c); }
+/* Consultas con CONTEOS resueltas en el celular (padrones, control y vigilancia). Nada de esto se manda a internet. */
+function conteosHark(q,n){
+  const pl=(k,u,m)=>k+" "+(k===1?u:m);
+  const nodoBtn=(t,f)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:f},t);
+  // 1) Vigilancia
+  if(/\b(casos?|vigilancia|notific\w*|sospechos\w*|confirmad\w*)\b/.test(n)&&!/\b(dosis|stock|lote)\b/.test(n)){
+    const pat=VIG_PAT.filter(x=>x.id!=="otra"&&[norm(x.n).split(/[ \/(]/)[0].slice(0,6),x.id==="tbc"?"tuberc":"",x.id==="sarampion"?"rubeola":"",x.id==="diarrea"?"eta":"",x.id==="hepa"?"hepatitis":""].filter(Boolean).some(k=>new RegExp("\\b"+k).test(n)));
+    const hayPat=pat.length>0; if(!hayPat&&!/\b(vigilancia|casos|notificad\w*|sin notificar)\b/.test(n)) return null;
+    let L=vigCasos(); if(hayPat) L=L.filter(c=>pat.some(x=>x.id===c.patologia));
+    const sem=semanaEpi(iso(hoy)); const seAct=sem.anio+"-"+String(sem.se).padStart(2,"0"); const prev=semanaEpi(iso(new Date(hoy.getTime()-7*86400000))); const sePrev=prev.anio+"-"+String(prev.se).padStart(2,"0");
+    let cual="en total"; if(/(esta semana|semana actual)/.test(n)){ L=L.filter(c=>vigSE(c)===seAct); cual="en la "+vigSEtxt(seAct); } else if(/(semana pasada|anterior)/.test(n)){ L=L.filter(c=>vigSE(c)===sePrev); cual="en la "+vigSEtxt(sePrev); }
+    const act=L.filter(c=>c.estado!=="descartado"); const sin=act.filter(c=>!c.notificado); const R=vigResumen(L);
+    const nom=hayPat?pat.map(x=>x.n).join(" / "):"todas las patologías";
+    return [el("p",{},el("b",{},"Vigilancia · "+nom+" · "+cual+": "+pl(L.length,"caso","casos"))),
+      L.length?el("ul",{},el("li",{},"Por estado: "+R.estado.map(([k,v])=>k+" "+v).join(", ")),el("li",{},"Sin notificar al SNVS: "+sin.length),R.barrio.length?el("li",{},"Por barrio: "+R.barrio.slice(0,6).map(([k,v])=>k+" "+v).join(", ")):null,!hayPat?el("li",{},"Por patología: "+R.pat.slice(0,6).map(([k,v])=>k+" "+v).join(", ")):null):el("p",{class:"muted"},"No hay casos cargados con ese criterio."),
+      el("p",{class:"small muted"},"Es el registro del vacunatorio: no reemplaza al SNVS 2.0."),nodoBtn("🩺 Abrir Vigilancia",abrirVigilancia)]; }
+  // 2) Padrones y control
+  if(/(padron|cuant[oa]s|controlad|control\b|controlaron|visitar|a quienes?)/.test(n)&&!/\b(dosis|stock|lote)\b/.test(n)&&!/vacunas? (tiene|le toca|corresponde|se da|se aplica)/.test(n)){
+    const G=gruposPadron().filter(g=>g.k!=="t:otra"&&norm(g.n).slice(0,6)&&n.includes(norm(g.n).slice(0,6)));
+    if(!G.length) return null;
+    return G.flatMap(g=>{ const L=g.L, ctl=L.filter(p=>controlInfo(p).vigente).length, sin=L.length-ctl, vis=L.filter(p=>controlInfo(p).visita).length; const e=estadoGrupo(L);
+      return [el("p",{},el("b",{},g.n+": "+pl(L.length,"persona","personas")+" en el padrón")),
+        L.length?el("ul",{},el("li",{},"Controlados en los últimos "+controlMeses()+" meses: "+ctl),el("li",{},"Sin control reciente: "+sin),el("li",{},"Necesitan visita: "+vis),el("li",{},"Con vacunas atrasadas: "+e.atr+" · con vacunas por aplicar: "+e.fal)):el("p",{class:"muted"},"Todavía no hay personas con esta etiqueta."),
+        L.length?nodoBtn("📋 Ver quiénes son",()=>detallePadron(g)):null].filter(Boolean); }); }
+  return null; }
 function responder(q){
   const n=norm(q); if(!n) return [el("p",{class:"muted"},"Escribí una pregunta o tocá una de las de abajo.")];
   // 1) Paciente cargado (DNI o apellido)
@@ -3059,6 +3084,7 @@ function responder(q){
   if(!pac&&/(paciente|falta|le toca|ficha|alumno|de )/.test(n)){ const ws=n.split(" ").filter(w=>w.length>=4&&!["vacunas","vacuna","falta","faltan","paciente","tiene","toca","alumno","ficha","cuales","quien","sobre","para"].includes(w));
     const ap=p=>norm(p.apellido||"").split(" "); pac=S.pacientes.find(p=>!p.ejemplo&&ws.some(w=>ap(p).includes(w)))||S.pacientes.find(p=>ws.some(w=>ap(p).includes(w))); }
   if(pac) return respuestaPaciente(pac);
+  { const cc=conteosHark(q,n); if(cc) return cc; }
   { const cm=comandosHark(q,n); if(cm) return cm; const cr=cruceHark(q,n); if(cr) return cr; const hk=herramientasHark(q,n); if(hk) return hk; }
   // 1b) Normativas y circulares (lo más nuevo primero)
   if(/^(novedades?|normativas?|circulares?|que cambio|que hay de nuevo)\b/.test(n)||/novedades? 2026|novedades de las circulares|normativas y circulares|circulares nuevas/.test(n)) return [el("p",{},el("b",{},"Novedades de las circulares (2025-2026):")),el("ul",{},NORMAS.filter(x=>x.f>="2025-06-01").sort((a,b)=>b.f.localeCompare(a.f)).map(x=>el("li",{},el("b",{},x.t+": "),(x.nov||x.p[0])))),el("button",{class:"btn ghost sm",type:"button",onclick:abrirNormas},"📚 Ver todas las normativas")];
@@ -4758,7 +4784,7 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=26, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=27, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos",casos:"casos"};
@@ -5723,7 +5749,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="38c60aa7f4";
+window.APP_VER="b5be9bdd64";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
