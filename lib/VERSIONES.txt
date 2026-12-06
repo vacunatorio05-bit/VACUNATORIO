@@ -1,0 +1,5 @@
+Librerías servidas desde el propio sitio (sin CDN):
+- SheetJS 0.20.3 (xlsx.full.min.js) — copia del paquete npm "@e965/xlsx" 0.20.3 (espejo de SheetJS; cdn.sheetjs.com no estaba accesible). Corrige CVE-2023-30533 y CVE-2024-22363.
+- jsPDF 4.2.1 (jspdf.umd.min.js)
+- pdf.js 5.4.149 build "legacy" (pdf.min.mjs + pdf.worker.min.mjs). Corrige CVE-2024-4367. Se usa con isEvalSupported:false.
+- Leaflet 1.9.4 (leaflet.js, leaflet.css, images/)

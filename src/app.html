@@ -2082,9 +2082,9 @@ function importarExterno(tipo,filas,nombre){
 /* ===================== CARGAR DESDE FOTO, CAPTURA O ARCHIVO (todo se lee en este celular; nada sale a internet) ===================== */
 const OCR_BASE="ocr";
 let _pdfP=null, _leafP=null;
-function cargarJsPDF(){ if(window.jspdf) return Promise.resolve(); if(_pdfP) return _pdfP; _pdfP=cargarScript("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js").then(()=>{ if(!window.jspdf) throw new Error("x"); }).catch(()=>{ _pdfP=null; throw new Error("Para armar el PDF hace falta abrir la app una vez con internet."); }); return _pdfP; }
-function cargarLeaflet(){ if(window.L) return Promise.resolve(); if(_leafP) return _leafP; if(!document.getElementById("leaflet-css")){ const l=document.createElement("link"); l.id="leaflet-css"; l.rel="stylesheet"; l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.append(l); }
-  _leafP=cargarScript("https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js").then(()=>{ if(!window.L) throw new Error("x"); }).catch(()=>{ _leafP=null; throw new Error("mapa"); }); return _leafP; }
+function cargarJsPDF(){ if(window.jspdf) return Promise.resolve(); if(_pdfP) return _pdfP; _pdfP=cargarScript("lib/jspdf.umd.min.js").then(()=>{ if(!window.jspdf) throw new Error("x"); }).catch(()=>{ _pdfP=null; throw new Error("Para armar el PDF hace falta abrir la app una vez con internet."); }); return _pdfP; }
+function cargarLeaflet(){ if(window.L) return Promise.resolve(); if(_leafP) return _leafP; if(!document.getElementById("leaflet-css")){ const l=document.createElement("link"); l.id="leaflet-css"; l.rel="stylesheet"; l.href="lib/leaflet.css"; document.head.append(l); }
+  _leafP=cargarScript("lib/leaflet.js").then(()=>{ if(!window.L) throw new Error("x"); }).catch(()=>{ _leafP=null; throw new Error("mapa"); }); return _leafP; }
 function cargarScript(src){ return new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>no(new Error("No se pudo cargar "+src+". Hace falta abrir esta opción una vez con internet.")); document.head.append(s); }); }
 let _ocrW=null;
 function matarOCR(){ try{ if(_ocrW){ _ocrW.terminate(); } }catch(e){} _ocrW=null; }
@@ -2360,7 +2360,7 @@ async function textoDeDocx(file){ const buf=new Uint8Array(await file.arrayBuffe
   if(xml==null) throw new Error("No pude abrir el Word (¿es .docx?)");
   return xml.replace(/<\/w:p>\s*<\/w:tc>/g," | ").replace(/<w:tab\/>/g," | ").replace(/<\/w:tc>/g," | ").replace(/<\/w:tr>/g,"\n").replace(/<\/w:p>/g,"\n").replace(/<w:br\/>/g,"\n").replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'"); }
 // PDF: con texto se lee directo; si es una foto escaneada se pasa por el OCR
-async function textoDePDF(file,progreso){ await cargarPDFJS(); const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; let txt="";
+async function textoDePDF(file,progreso){ await cargarPDFJS(); const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(await file.arrayBuffer())}).promise; let txt="";
   for(let n=1;n<=Math.min(pdf.numPages,8);n++){ const pg=await pdf.getPage(n); const tc=await pg.getTextContent(); const por={}; tc.items.filter(i=>i.str.trim()).forEach(i=>{ const y=Math.round(i.transform[5]/4); (por[y]=por[y]||[]).push({t:i.str,x:i.transform[4]}); });
     Object.keys(por).map(Number).sort((a,b)=>b-a).forEach(y=>{ txt+=por[y].sort((a,b)=>a.x-b.x).map(c=>c.t).join(" ")+"\n"; }); }
   if(txt.replace(/\s/g,"").length>40) return {texto:txt,ocr:false};
@@ -2420,7 +2420,7 @@ const CAMPOS_PAC=[["apellido","Apellido"],["nombre","Nombre"],["dni","DNI"],["na
 function faltantesPaciente(p){ const f=[]; if(!p.nac) f.push("fecha de nacimiento"); if(!p.dni) f.push("DNI"); if(!p.apellido||!p.nombre) f.push("nombre completo"); if(!p.sexo) f.push("sexo"); if(!p.domicilio) f.push("domicilio"); return f; }
 let _xlsxP=null;
 function cargarXLSX(){ if(window.XLSX) return Promise.resolve(); if(_xlsxP) return _xlsxP; const cargar=src=>new Promise((ok,mal)=>{ const sc=document.createElement("script"); sc.src=src; sc.onload=ok; sc.onerror=()=>mal(new Error("no cargó")); document.head.appendChild(sc); });
-  _xlsxP=cargar("ocr/xlsx.full.min.js").catch(()=>cargar("https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js")).then(()=>{ if(!window.XLSX) throw new Error("no cargó"); }).catch(e=>{ _xlsxP=null; throw new Error("No pude abrir el lector de Excel. Abrí la app una vez con internet y probá de nuevo."); }); return _xlsxP; }
+  _xlsxP=cargar("lib/xlsx.full.min.js").then(()=>{ if(!window.XLSX) throw new Error("no cargó"); }).catch(e=>{ _xlsxP=null; throw new Error("No pude abrir el lector de Excel. Abrí la app una vez con internet y probá de nuevo."); }); return _xlsxP; }
 const ACEPTA_FOTO="image/*", ACEPTA_DOC=".xlsx,.xls,.csv,.docx,.pdf,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 function botonCarga(opts,txt){ return el("button",{type:"button",class:"btn ghost full",onclick:()=>dialogoCargaArchivo(opts||{})},txt||"📥 Cargar desde foto, captura, Excel, Word o PDF"); }
 function dialogoCargaArchivo(opts){ opts=opts||{};
@@ -2900,7 +2900,7 @@ function bibChunks(texto,pg){ const out=[]; const pars=String(texto).replace(/\r
   for(const x of pars){ if(cur.length+x.length>750){ empuja(); } if(x.length>900){ for(let i=0;i<x.length;i+=700){ const z=x.slice(i,i+800); if(chunkLimpio(z)) out.push({t:z,pg}); } } else cur+=(cur?" ":"")+x; } empuja(); return out; }
 async function bibExtraer(reg,blob){
   const ext=(reg.n.split(".").pop()||"").toLowerCase(); let ch=[];
-  if(ext==="pdf"){ await cargarPDFJS(); const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await blob.arrayBuffer())}).promise;
+  if(ext==="pdf"){ await cargarPDFJS(); const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(await blob.arrayBuffer())}).promise;
     for(let n=1;n<=pdf.numPages&&ch.length<4000;n++){ const pg=await pdf.getPage(n); const tc=await pg.getTextContent(); const por={}; tc.items.filter(i=>i.str.trim()).forEach(i=>{ const y=Math.round(i.transform[5]/4); (por[y]=por[y]||[]).push({t:i.str,x:i.transform[4]}); });
       let txt=""; Object.keys(por).map(Number).sort((a,b)=>b-a).forEach(y=>{ txt+=por[y].sort((a,b)=>a.x-b.x).map(c=>c.t).join(" ")+"\n"; }); ch.push(...bibChunks(txt,n)); } }
   else if(ext==="docx"){ let xml=""; await leerZip(blob,async(nom,b)=>{ xml=await b.text(); },nom=>nom==="word/document.xml"); xml=xml.replace(/<\/w:p>/g,"\n\n").replace(/<w:tab\/>/g," ").replace(/<[^>]+>/g,"").replace(/&amp;/g,"&").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"'); ch=bibChunks(xml,0); }
@@ -3527,7 +3527,7 @@ async function listarModelosGemini(key){
   const n=gemConfig(); n.lista=gemOrden([...new Set(l)]); n.listaT=Date.now(); gemGuardar(n); return n.lista; }
 // La clave se guarda en los datos cifrados por el PIN (S.ajustes.gemKey). La copia del localStorage NO se borra hasta una sesión posterior en la que la clave ya vuelve desde los datos cifrados (así no se pierde si la app se recarga antes de que termine de guardar).
 function gemConfig(){ let o={}; try{ o=JSON.parse(localStorage.getItem(GEM_KEY)||"{}"); }catch(e){}
-  try{ if(S&&S.ajustes&&VAULT.dk){ const k=S.ajustes.gemKey; if(k){ if(o.key&&window.__gemSet!==k){ delete o.key; localStorage.setItem(GEM_KEY,JSON.stringify(o)); } o.key=k; } else if(o.key){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } } }catch(e){} return o; }
+  try{ if(S&&S.ajustes&&VAULT.dk){ const k=S.ajustes.gemKey; if(o.key){ if(!k){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } else { delete o.key; localStorage.setItem(GEM_KEY,JSON.stringify(o)); } /* la clave ya está en la bóveda cifrada: se borra de acá */ } const kk=S.ajustes.gemKey; if(kk) o.key=kk; else if(o.key) {} } }catch(e){} return o; }
 // «Probar» (lo toca la persona): prueba el modelo principal y, solo si ese falla, el secundario (máximo 2 pedidos). Guarda cuál anda y descarta el que no.
 async function gemPruebaUno(m,key){ const t0=Date.now(); try{ const ac=new AbortController(); const t=setTimeout(()=>ac.abort(),12000); const r=await fetch("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":generateContent",{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/json","x-goog-api-key":key},body:JSON.stringify({contents:[{role:"user",parts:[{text:"Respondé solo: OK"}]}],generationConfig:{maxOutputTokens:16}})}); clearTimeout(t); let j={}; try{ j=await r.json(); }catch(e){} gemRegistrar(m,r.ok?200:r.status,Date.now()-t0,r.ok?j.usageMetadata:null,gemMsg(j,r.status===429)); return {ok:r.ok,status:r.status,j}; }catch(e){ gemRegistrar(m,"red",Date.now()-t0,null,""); return {ok:false,status:"red",j:{}}; } }
 // «Diagnóstico»: 2 pedidos de prueba (uno chico y otro del tamaño del chat) para ver QUÉ cuota de Google falla. Lo toca la persona.
@@ -3549,7 +3549,7 @@ async function gemProbar(key){ const c0=gemConfig(); let l=c0.lista||[]; if(!gem
   const n=gemConfig(); n.listaOk=ok; n.descartados=malos; gemGuardar(n);
   if(ok.length) gemPausar(null); else if(ult){ if(ult.status===429){ const w=gemClasif429(ult.j); gemPausar({tipo:w.tipo,hasta:Date.now()+(["dia","cuota0"].includes(w.tipo)?Math.min((w.seg||6*3600)*1000,24*3600000):w.tipo==="desconocido"?600000:Math.min(Math.max(w.seg,15)*1000,600000)),msg:w.msg}); } else if(ult.status===401||ult.status===403) gemPausar({tipo:"clave",hasta:Date.now()+31536e6,msg:gemMsg(ult.j)}); }
   return ok; }
-function gemGuardar(c){ try{ const o=Object.assign({},c); try{ if(S&&S.ajustes&&VAULT.dk&&o.key){ if(S.ajustes.gemKey!==o.key){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } if(window.__gemSet!==o.key) delete o.key; } }catch(e){} localStorage.setItem(GEM_KEY,JSON.stringify(o)); return true; }catch(e){ return false; } }
+function gemGuardar(c){ try{ const o=Object.assign({},c); try{ if(S&&S.ajustes&&VAULT.dk&&o.key){ if(S.ajustes.gemKey!==o.key){ S.ajustes.gemKey=o.key; window.__gemSet=o.key; save(true); } delete o.key; } }catch(e){} localStorage.setItem(GEM_KEY,JSON.stringify(o)); return true; }catch(e){ return false; } }
 // Devuelve un motivo si el texto parece traer datos de personas; si no, "".
 const LIBRES_PRIV=new Set(["vacuna","vacunas","dosis","refuerzo","triple","viral","gripe","dengue","hepatitis","varicela","sarampion","rubeola","papera","polio","salk","sabin","quintuple","pentavalente","meningococo","neumococo","rotavirus","embarazada","embarazo","adulto","adulta","bebe","nino","nina","menor","mayor","calendario","atrasada","atrasado","esquema","intervalo","cuando","como","para","entre","tiene","puede","debe","anos","meses","semanas","dias","aplicar","aplica","aplicacion","contraindicacion","contraindicaciones","amarilla","fiebre","tetanos","difteria","tos","convulsa","pertussis","cadena","frio","paciente","persona","segunda","primera","tercera","ultima","unica","antigripal","indicada","indicado","oportuna"]);
 // ESCUDO: antes de salir hacia Gemini se revisa TODO lo que se manda. Si aparece un DNI, teléfono, nombre, apellido, domicilio o fecha de nacimiento de alguien cargado en la app, no sale nada.
@@ -4285,7 +4285,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=16, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=17, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4885,12 +4885,13 @@ const norm=s=>String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"").re
 function mapear(headers){ const map={}; headers.forEach(h=>{ const n=norm(h); for(const[k,al] of Object.entries(ALIAS)){ if(!map[k] && al.some(a=>norm(a)===n)) map[k]=h; } }); return map; }
 
 let IMPORT=null, IMPORT_FORZAR=null;
-const PDFJS_URL="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js", PDFJS_WORKER="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
-function cargarPDFJS(){ return new Promise((ok,mal)=>{ if(window.pdfjsLib){ ok(); return; } const sc=document.createElement("script"); sc.src=PDFJS_URL; sc.onload=()=>{ try{ pdfjsLib.GlobalWorkerOptions.workerSrc=PDFJS_WORKER; ok(); }catch(e){ mal(e); } }; sc.onerror=()=>mal(new Error("sin internet")); document.head.append(sc); }); }
+const PDFJS_URL="lib/pdf.min.mjs", PDFJS_WORKER="lib/pdf.worker.min.mjs";
+let _pdfjsP=null;
+function cargarPDFJS(){ if(window.pdfjsLib) return Promise.resolve(); if(_pdfjsP) return _pdfjsP; _pdfjsP=import("./"+PDFJS_URL).then(m=>{ const L=m.default&&m.default.getDocument?m.default:m; window.pdfjsLib=L; L.GlobalWorkerOptions.workerSrc=new URL(PDFJS_WORKER,location.href).href; }).catch(e=>{ _pdfjsP=null; throw new Error("No pude abrir el lector de PDF"); }); return _pdfjsP; }
 // Lee un PDF con texto (no escaneado): arma filas agrupando por renglón y asignando cada texto a la columna del título más cercana.
 async function filasDePDF(file){
   await cargarPDFJS();
-  const pdf=await pdfjsLib.getDocument({data:new Uint8Array(await file.arrayBuffer())}).promise; const renglones=[];
+  const pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(await file.arrayBuffer())}).promise; const renglones=[];
   for(let n=1;n<=pdf.numPages;n++){ const pg=await pdf.getPage(n); const tc=await pg.getTextContent(); const items=tc.items.filter(i=>i.str.trim()).map(i=>({t:i.str.trim(),x:i.transform[4],y:Math.round(i.transform[5]/3)*3}));
     const por={}; items.forEach(i=>{ (por[i.y]=por[i.y]||[]).push(i); }); Object.keys(por).map(Number).sort((a,b)=>b-a).forEach(y=>renglones.push(por[y].sort((a,b)=>a.x-b.x))); }
   if(!renglones.length) return {filas:[],sinTexto:true};
