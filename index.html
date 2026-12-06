@@ -4166,6 +4166,29 @@ function editarHeladeras(volver){ const HL=heladerasLista(); const filas=el("div
   const guardar=()=>{ HL.forEach((h,i)=>{ const v=(campos[i].value||"").trim(); if(v) h.nombre=v; }); S.ajustes.heladeras=HL; save(); cerrarSheet(); if(volver) volver(); toast("Heladeras guardadas"); };
   const f=el("div",{class:"form"},msg,filas,el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:guardar},"Guardar"),el("button",{class:"btn ghost",type:"button",onclick:()=>{ HL.forEach((h,i)=>{ const v=(campos[i].value||"").trim(); if(v) h.nombre=v; }); HL.push({id:uid(),nombre:"Heladera "+(HL.length+1)}); pintarF(); }},"+ Agregar heladera"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarSheet()},"Cancelar")));
   abrirSheet("Heladeras",f); }
+/* Cadena de frío por foto: se lee la planilla de temperaturas (fecha y una o dos temperaturas por renglón: mañana y tarde) y se revisa antes de guardar */
+function frioParse(texto){ const out=[]; const y0=hoy.getFullYear();
+  String(texto||"").split(/\r?\n/).forEach(l=>{ const m=/(^|[^\d])(\d{1,2})\s*[\/\-.]\s*(\d{1,2})(?:\s*[\/\-.]\s*(\d{2,4}))?(?!\d)/.exec(l); if(!m) return; const d=+m[2], mo=+m[3]; if(d<1||d>31||mo<1||mo>12) return;
+    let y=m[4]?(+m[4]<100?2000+ +m[4]:+m[4]):y0; let f=y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0"); if(!m[4]&&f>iso(hoy)) f=(y0-1)+f.slice(4); if(isNaN(parseISO(f))||parseISO(f).getDate()!==d) return;
+    const resto=l.slice(m.index+m[0].length); const t=[]; String(resto).replace(/(-?\d{1,2})\s*[.,]\s*(\d)(?!\d)/g,(a,i,dec)=>{ const v=parseFloat(i+"."+dec); if(v>=-15&&v<=30) t.push(v); return a; });
+    if(!t.length) String(resto).replace(/(?:^|[^\d.,])(\d{1,2})(?![\d.,])/g,(a,i)=>{ const v=+i; if(v>=0&&v<=15) t.push(v); return a; });
+    t.slice(0,2).forEach((v,i)=>out.push({fecha:f,turno:i===0?"mañana":"tarde",temp:v})); });
+  return out; }
+function leerFrioDeFoto(volver){
+  const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"});
+  async function procesar(f){ barra.hidden=false; estado.textContent="Leyendo la planilla… (puede tardar un poco)"; window._ocrProg=p=>{ barra.value=p; };
+    try{ const cv=await imagenACanvas(f); const txt=await ocrDe(cv); window._ocrProg=null; barra.hidden=true; const filas=frioParse(txt); if(!filas.length){ estado.textContent="No encontré renglones con fecha y temperatura. Probá con otra foto más derecha y con buena luz, o cargalo a mano."; return; } revisarFrio(filas,[f]); }
+    catch(e){ window._ocrProg=null; barra.hidden=true; estado.textContent="No pude leer la foto: "+(e&&e.message||e); } }
+  const inp=el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) procesar(f); }});
+  abrirSheet("Cargar temperaturas desde foto",el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},"Sacale una foto a la planilla de temperaturas: un renglón por día, con la fecha y la temperatura de la mañana y de la tarde. Se lee en este celular y antes de guardar revisás todo."),el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesar(f),m=>toast(m))},"📷 Sacar foto con guía"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📎 Elegir una foto"),estado,barra,inp)); }
+function revisarFrio(filas,fotos){
+  const HL=heladerasLista(); const he=el("select",{"aria-label":"Heladera"},HL.map(h=>el("option",{value:h.id},h.nombre))); he.value=(S.ajustes.heladeraUlt&&HL.some(h=>h.id===S.ajustes.heladeraUlt))?S.ajustes.heladeraUlt:HL[0].id;
+  const R=filas.map(r=>{ const chk=el("input",{type:"checkbox",checked:true}); const f=el("input",{type:"date",value:r.fecha,max:iso(hoy)}); const tn=el("select",{},["mañana","tarde"].map(x=>el("option",{value:x,selected:r.turno===x},x))); const t=el("input",{type:"number",step:"0.1",inputmode:"decimal",value:r.temp,style:"width:80px"}); return {chk,f,tn,t}; });
+  const fila=x=>el("div",{class:"row",style:"gap:6px;flex-wrap:wrap;align-items:center"},x.chk,x.f,x.tn,x.t,el("span",{class:"small muted"},"°C"));
+  const btn=el("button",{class:"btn",type:"button",onclick:()=>{ let n=0,dup=0,fu=0; const ya=new Set((S.frio||[]).filter(z=>z.heladeraId===he.value).map(z=>z.fecha+"|"+z.turno));
+    R.forEach(x=>{ if(!x.chk.checked) return; const v=parseFloat(String(x.t.value).replace(",",".")); if(isNaN(v)||!x.f.value) return; const k=x.f.value+"|"+x.tn.value; if(ya.has(k)){ dup++; return; } ya.add(k); Almacen.save("frio",{id:uid(),heladeraId:he.value,fecha:x.f.value,turno:x.tn.value,temp:v,nota:"Cargado desde foto; revisar"}); n++; if(v<2||v>8) fu++; });
+    S.ajustes.heladeraUlt=he.value; save(); cerrarSheet(); cerrarOverlay(); toast(n+" registros guardados"+(dup?", "+dup+" ya estaban":"")+(fu?" · ⚠ "+fu+" fuera de 2–8 °C":"")); abrirFrio(); }},"Guardar lo tildado");
+  abrirSheet("Revisá lo leído",el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("div",{class:"note"},"Se leyeron "+filas.length+" temperaturas. Corregí lo que esté mal y destildá lo que no sirva."),el("label",{},"Heladera",he),...R.map(fila),btn)); }
 function abrirFrio(){
   S.frio=S.frio||[]; const hoyS=iso(new Date()); const turnoAhora=new Date().getHours()<14?"mañana":"tarde";
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
@@ -4177,7 +4200,7 @@ function abrirFrio(){
     const fe=el("input",{type:"date",value:hoyS}); const no=el("input",{type:"text",placeholder:"Nota (opcional)"});
     const he=el("select",{},HL.map(h=>el("option",{value:h.id},h.nombre))); he.value=(S.ajustes.heladeraUlt&&HL.some(h=>h.id===S.ajustes.heladeraUlt))?S.ajustes.heladeraUlt:HL[0].id;
     const aviso=el("div",{});
-    const f=el("form",{class:"card form"},el("h3",{style:"margin:0"},"🌡️ Registrar temperatura de la heladera"),el("label",{},"Heladera",he),el("label",{},"Temperatura (°C)",t),el("label",{},"Momento",tn),el("label",{},"Fecha",fe),el("label",{},"Nota",no),aviso,el("button",{class:"btn",type:"submit"},"Guardar registro"));
+    const f=el("form",{class:"card form"},el("h3",{style:"margin:0"},"🌡️ Registrar temperatura de la heladera"),el("label",{},"Heladera",he),el("label",{},"Temperatura (°C)",t),el("label",{},"Momento",tn),el("label",{},"Fecha",fe),el("label",{},"Nota",no),aviso,el("button",{class:"btn",type:"submit"},"Guardar registro"),el("button",{class:"btn ghost",type:"button",onclick:()=>leerFrioDeFoto()},"📷 Cargar temperaturas desde foto de la planilla"));
     f.addEventListener("submit",e=>{ e.preventDefault(); const v=parseFloat(String(t.value).replace(",",".")); if(isNaN(v)||v<-40||v>40){ toast("Escribí una temperatura válida"); return; }
       S.ajustes.heladeraUlt=he.value; Almacen.save("frio",{id:uid(),heladeraId:he.value,fecha:fe.value||hoyS,turno:tn.value,temp:v,nota:no.value.trim()}); pintar(); toast(fuera(v)?"⚠️ Fuera de 2–8 °C en "+nombreHeladera(he.value):"Registro guardado en "+nombreHeladera(he.value)); });
     const hoyR=S.frio.filter(x=>x.fecha===hoyS); const fal=[]; HL.forEach(h=>["mañana","tarde"].forEach(m=>{ if(!hoyR.some(x=>x.turno===m&&x.heladeraId===h.id)&&(m==="mañana"||new Date().getHours()>=14)) fal.push((HL.length>1?h.nombre+" ":"")+m); }));
@@ -4880,7 +4903,7 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=32, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=33, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos",casos:"casos"};
@@ -5845,7 +5868,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="8a8052071e";
+window.APP_VER="092c887467";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
