@@ -3404,6 +3404,8 @@ function cardRegistroDia(v){
 const CENTRO=[-24.7705,-65.3930]; // Barrio Tres Cerritos, Salta Capital (aprox.)
 const RESULTADOS=[["vacunado","Se vacunó","#1f7a3a"],["nadie","No había nadie","#6b7280"],["volver","Volver otro día","#c98a00"],["rechazo","No quiso vacunarse","#b42318"],["aldia","Ya estaba al día","#0d6b6e"],["mudo","Se mudó / no vive ahí","#8a5a2b"],["nodir","No se encontró la dirección","#475569"],["atendido","Se lo atendió / se hizo el seguimiento","#0b7a9e"],["derivado","Derivado al centro o al hospital","#a21caf"],["otro","Otro","#5b4bb5"]];
 const resInfo=k=>RESULTADOS.find(r=>r[0]===k)||RESULTADOS.find(r=>r[0]==="otro");
+const MOTIVOS_VIS=[["vacunacion","Vacunación"],["faltantes","Búsqueda de vacunas faltantes"],["esquema","Seguimiento de esquema"],["cronico","Control de paciente crónico"],["embarazo","Control de embarazada / puérpera"],["caso","Caso sospechoso o notificado"],["contactos","Estudio de contactos / bloqueo"],["foco","Control de foco (Aedes)"],["social","Situación social"],["resultados","Entrega de resultados / derivación"],["otro","Otro motivo"]];
+const SITUACIONES_VIS=[["vivienda","Vivienda precaria"],["agua","Sin agua segura"],["hacinamiento","Hacinamiento"],["solo","Adulto mayor que vive solo"],["desnutricion","Desnutrición"],["discapacidad","Discapacidad"],["sinrefrig","Sin heladera para guardar medicamentos"],["viaje","Viaje reciente a zona de riesgo"],["sinobrasocial","Sin cobertura de salud"],["otra","Otra situación"]];
 const TIPOS_VIS=[["vacunacion","Visita domiciliaria / vacunación","#7CB342","VISITA DOMICILIARIA"],["dengue_pos","Dengue positivo","#A52714","DENGUE POSITIVOS"],["dengue","Caso sospechoso de dengue","#FFD600","CASO SOSPECHOSOS"],["foco","Foco de Aedes aegypti","#0288D1","FOCO DE AEDES AEGYPTI"],["notificado","Caso notificado (otra enfermedad)","#E65100","CASO NOTIFICADO"],["riesgo","Familia en riesgo social","#7a3fb5","RIESGO SOCIAL"]];
 const tipoInfo=k=>TIPOS_VIS.find(t=>t[0]===k)||TIPOS_VIS[0];
 let filtroTipo="todos"; let FILTRO_VIS_Q="", FILTRO_VIS_T=null;
@@ -3444,7 +3446,7 @@ function vVisitas(v){
   else {
     v.append(el("div",{class:"list"},lista.map(x=>{ const r=resInfo(x.resultado); return el("button",{class:"row",onclick:()=>nuevaVisita(x)},
       el("span",{style:"flex:none;width:14px;height:14px;border-radius:50%;margin-top:4px;background:"+r[2]}),
-      el("div",{class:"main"},el("div",{class:"name"},x.direccion||"Sin dirección"),el("div",{class:"small muted"},[fmt(x.fecha)+" "+(x.hora||""),tipoInfo(x.tipo)[1]+(x.detalle?" ("+x.detalle+")":""),r[1],x.personas,x.vacunador].filter(Boolean).join(" · ")),
+      el("div",{class:"main"},el("div",{class:"name"},x.direccion||"Sin dirección"),el("div",{class:"small muted"},[fmt(x.fecha)+" "+(x.hora||""),tipoInfo(x.tipo)[1]+(x.detalle?" ("+x.detalle+")":""),r[1],x.personas,x.vacunador,motivosTxt(x)].filter(Boolean).join(" · ")),
         x.lat==null?el("div",{class:"chips"},el("span",{class:"chip warn"},"Sin ubicación")):null)); })));
     v.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>exportarMapa(lista)},"🗺 Para Google My Maps"),el("button",{class:"btn ghost sm",onclick:()=>exportarFilas(lista.map(x=>({Tipo:tipoInfo(x.tipo)[1],Detalle:x.detalle,Fecha:fmt(x.fecha),Hora:x.hora,"Dirección":x.direccion,Resultado:resInfo(x.resultado)[1],Personas:x.personas,"Vacunas aplicadas":x.vacunas,"Vacunador/a":x.vacunador,Observaciones:x.obs,Latitud:x.lat,Longitud:x.lng,"Ver en mapa":x.lat!=null?"https://www.openstreetmap.org/?mlat="+x.lat+"&mlon="+x.lng+"#map=18/"+x.lat+"/"+x.lng:""})),"visitas_"+iso(hoy))},"Descargar visitas en Excel")));
   }
@@ -3512,6 +3514,7 @@ function importarKML(texto,nombre){
     S.visitas.push(v); n++; });
   save(); render(); toast("KML: "+n+" puntos importados"+(dup?", "+dup+" ya estaban":"")+(area?", área de responsabilidad guardada":"")+(sin?", "+sin+" sin coordenadas":""));
 }
+function motivosTxt(x){ const n=(l,ids)=>(ids||[]).map(i=>(l.find(t=>t[0]===i)||[0,i])[1]); const pn=(x.riesgosPadron||[]).map(padronNombre); const m=n(MOTIVOS_VIS,x.motivos), s=n(SITUACIONES_VIS,x.situaciones); return [m.length?"Motivo: "+m.join(", "):"",pn.length?"Riesgo: "+pn.join(", "):"",s.length?"Situación: "+s.join(", "):""].filter(Boolean).join(" · "); }
 function nuevaVisita(x, paciente){
   if(x&&!soloAdmin("modificar visitas ya cargadas")) return;
   S.visitas=S.visitas||[];
@@ -3542,7 +3545,8 @@ function nuevaVisita(x, paciente){
   const adjuntar=async(file)=>{ const p=pacSel(); const a=await guardarAdjunto(file,p&&p.escuela||"","", "Visita "+fmt(vis.fecha)+(vis.direccion?" · "+vis.direccion:""),{visitaId:vis.id,pacienteId:p?p.id:undefined}); if(a){ pintarFotos(); toast("Foto guardada en la visita"); } };
   pintarFotos();
   const leerForm=()=>{ ["fecha","hora","direccion","personas","vacunas","vacunador","obs","resultado","tipo","detalle","dni","edad","telefono","notificacion"].forEach(k=>vis[k]=form.querySelector("#v-"+k).value.trim()); };
-  const guardarVis=()=>{ leerForm(); if(vis.vacunador) S.ajustes.vacunador=vis.vacunador; const pac=pacSel(); if(pac && vis.lat!=null){ pac.lat=vis.lat; pac.lng=vis.lng; if(vis.direccion&&!pac.domicilio) pac.domicilio=vis.direccion; }
+  const guardarVis=()=>{ leerForm(); vis.motivos=[...selMot]; vis.situaciones=[...selSit]; vis.riesgosPadron=[...selPad]; if(vis.vacunador) S.ajustes.vacunador=vis.vacunador; const pac=pacSel(); if(pac && vis.lat!=null){ pac.lat=vis.lat; pac.lng=vis.lng; if(vis.direccion&&!pac.domicilio) pac.domicilio=vis.direccion; }
+    if(pac&&vis.riesgosPadron.length){ const ya=new Set(pac.padrones||[]); const nuevos=vis.riesgosPadron.filter(id=>!ya.has(id)); if(nuevos.length){ pac.padrones=[...ya,...nuevos]; Almacen.save("pacientes",pac); } }
     Almacen.save("visitas",vis); };
   // Vacunas aplicadas en la visita: listas desplegables (vacuna, dosis y condición), se suman a la lista
   let itemsVac=String(vis.vacunas||"").split(/\s*,\s*/).filter(Boolean);
@@ -3568,6 +3572,13 @@ function nuevaVisita(x, paciente){
   pintarVac2();
   const bloqueVac=el("div",{class:"full card",style:"display:flex;flex-direction:column;gap:8px"},el("b",{},"Vacunas aplicadas"),el("div",{class:"small muted"},"Elegí de las listas y tocá «Agregar». Podés sumar varias."),
     el("label",{},"Condición",condBox),el("label",{},"Vacuna",vSel),otraIn,el("label",{},"Dosis",dSel),el("button",{type:"button",class:"btn ghost",onclick:agregarVac},"➕ Agregar esta vacuna"),listaVac,hidVac);
+  // Motivo de la visita, factores de riesgo (etiquetas de padrón) y situaciones observadas
+  const selMot=new Set(vis.motivos||[]), selSit=new Set(vis.situaciones||[]), selPad=new Set(vis.riesgosPadron||[]);
+  const chipsDe=(lista,sel,id)=>{ const caja=el("div",{class:"chips",style:"gap:6px"}); const pintar=()=>caja.replaceChildren(...lista.map(([k,n])=>{ const on=sel.has(k); return el("button",{type:"button",class:"chip"+(on?" ex":""),style:"min-height:36px;cursor:pointer;border:1px solid var(--line,#8884)","aria-pressed":on?"true":"false",onclick:()=>{ if(sel.has(k)) sel.delete(k); else sel.add(k); pintar(); }},(on?"✔ ":"")+n); })); pintar(); caja.id=id; return caja; };
+  const bloqueMotivo=el("details",{class:"full",open:selMot.size>0||selSit.size>0||selPad.size>0},el("summary",{},"🩺 Motivo y factores de riesgo"),el("div",{class:"form",style:"margin-top:10px"},
+    el("div",{class:"full small muted"},"Motivo de la visita (podés marcar varios):"),el("div",{class:"full"},chipsDe(MOTIVOS_VIS,selMot,"v-motivos")),
+    el("div",{class:"full small muted"},"Factores de riesgo de la persona (se anotan también en su ficha si la elegiste del padrón):"),el("div",{class:"full"},chipsDe(padronCatalogo().filter(t=>t.id!=="otra").map(t=>[t.id,t.n]),selPad,"v-riesgosPad")),
+    el("div",{class:"full small muted"},"Situación de la vivienda o la familia:"),el("div",{class:"full"},chipsDe(SITUACIONES_VIS,selSit,"v-situaciones"))));
   const form=el("form",{class:"form card"},ubic,
     el("label",{class:"full"},"Paciente del padrón (opcional)",pacIn,el("datalist",{id:"v-pacs"},S.pacientes.map(p=>el("option",{value:etiquetaP(p)})))),
     el("div",{class:"full toolbar"},el("button",{type:"button",class:"btn ghost sm",onclick:()=>{ leerForm(); guardarVis(); editarPaciente(null,{domicilio:vis.direccion||"",alGuardar:np=>{ vis.pacienteId=np.id; if(!vis.personas) vis.personas=nombreCompleto(np); nuevaVisita(vis); }}); }},"➕ Paciente nuevo (cargar sus datos)"),el("span",{class:"small muted"},"Si no está en el padrón, cargalo y volvés a la visita.")),
@@ -3577,6 +3588,7 @@ function nuevaVisita(x, paciente){
     f("detalle","Enfermedad / situación (si no es vacunación)",{placeholder:"Ej.: sospecha de dengue, tuberculosis, vivienda precaria"},true),
     el("label",{class:"full"},"Resultado",el("select",{id:"v-resultado"},RESULTADOS.map(r=>el("option",{value:r[0],selected:vis.resultado===r[0]},r[1])))),
     f("personas","Personas visitadas",{placeholder:"Apellido y nombre"},true),
+    bloqueMotivo,
     bloqueVac,
     f("dni","DNI de la persona",{inputmode:"numeric",placeholder:"Opcional"}), f("edad","Edad",{placeholder:"Ej.: 34 años"}), f("telefono","Teléfono",{inputmode:"tel"}),
     f("notificacion","Fecha de notificación",{type:"date",max:iso(hoy)}),
@@ -3756,7 +3768,7 @@ function hojasCompletas(){
     V.push({"ID paciente":p.id,DNI:p.dni,Apellido:p.apellido,Nombre:p.nombre,"Fecha de nacimiento":fmt(p.nac).replace("—",""),Vacuna:r.vac,Dosis:r.dosis,"Vacuna (SISA)":nombreSisa(r,p,h.fecha),"Dosis (SISA)":dosisSisa(r),"Esquema (SISA)":condNueva(h.condicion),"Motivo (Acuario)":motivoAcuario(h.condicion),"Código":h.dosis,"Fecha de aplicación":fmt(h.fecha),Lote:h.lote||"","Vacunador/a":h.vacunador||"",Lugar:h.lugar||"",Establecimiento:h.establecimiento||"","Condición":h.condicion||"",ESAVI:h.esavi?"Sí":"","Pasado a NomiVac":h.pasado?"Sí":"",Observaciones:h.obs||"","ID registro":h.rid||""}); }));
   pac.forEach(p=>Object.entries(p.aplicadas||{}).forEach(([k,f])=>{ if((p.historial||[]).some(h=>h.dosis===k&&h.fecha===f)) return; const r=regla(k)||{vac:k,dosis:""};
     V.push({"ID paciente":p.id,DNI:p.dni,Apellido:p.apellido,Nombre:p.nombre,"Fecha de nacimiento":fmt(p.nac).replace("—",""),Vacuna:r.vac,Dosis:r.dosis,"Código":k,"Fecha de aplicación":fmt(f),Lote:"","Vacunador/a":"",Lugar:"",Establecimiento:"","Condición":"",ESAVI:"","Pasado a NomiVac":"",Observaciones:"Sin detalle (cargada solo con fecha)","ID registro":""}); }));
-  const Vi=(S.visitas||[]).filter(x=>!x.ejemplo).map(x=>({"ID visita":x.id,"Tipo de visita":tipoInfo(x.tipo)[1],"Código tipo":x.tipo||"vacunacion",Detalle:x.detalle||"",DNI:x.dni||"",Edad:x.edad||"",Teléfono:x.telefono||"","Fecha de notificación":x.notificacion||"",Fecha:fmt(x.fecha),Hora:x.hora||"","Dirección":x.direccion||"",Resultado:resInfo(x.resultado)[1],"Código resultado":x.resultado,Personas:x.personas||"","Vacunas aplicadas":x.vacunas||"","Vacunador/a":x.vacunador||"",Observaciones:x.obs||"",Latitud:x.lat??"",Longitud:x.lng??"","ID paciente":x.pacienteId||""}));
+  const Vi=(S.visitas||[]).filter(x=>!x.ejemplo).map(x=>({"ID visita":x.id,"Tipo de visita":tipoInfo(x.tipo)[1],"Código tipo":x.tipo||"vacunacion",Detalle:x.detalle||"",DNI:x.dni||"",Edad:x.edad||"",Teléfono:x.telefono||"","Fecha de notificación":x.notificacion||"",Fecha:fmt(x.fecha),Hora:x.hora||"","Dirección":x.direccion||"",Resultado:resInfo(x.resultado)[1],"Código resultado":x.resultado,Personas:x.personas||"","Vacunas aplicadas":x.vacunas||"","Vacunador/a":x.vacunador||"",Observaciones:x.obs||"",Latitud:x.lat??"",Longitud:x.lng??"","ID paciente":x.pacienteId||"",Motivos:(x.motivos||[]).join(";"),"Factores de riesgo":(x.riesgosPadron||[]).join(";"),"Situaciones":(x.situaciones||[]).join(";")}));
   const D=P.filter(x=>x.Docente==="Sí");
   const ap=aplicacionesTodas();
   return {Pacientes:P,Vacunas:V,Visitas:Vi,Docentes:D,"Formato SISA":ap.map(x=>filaSisa(x.p,x.h)),"Formato Acuario":ap.map(x=>filaAcuario(x.p,x.h))};
@@ -3798,7 +3810,7 @@ function importarLibroCompleto(hojas,nombreArchivo){
   S.visitas=S.visitas||[];
   (hojas.Visitas||[]).forEach(f=>{ const id=val(f,"ID visita"); if(id&&S.visitas.some(x=>x.id===id)) return; const fe=fechaDesde(f["Fecha"]); if(!fe) return;
     const la=parseFloat(val(f,"Latitud")), lo=parseFloat(val(f,"Longitud"));
-    S.visitas.push({id:id||uid(),tipo:(TIPOS_VIS.find(t=>t[0]===val(f,"Código tipo")||t[1]===val(f,"Tipo de visita")||t[1]===val(f,"Tipo"))||TIPOS_VIS[0])[0],detalle:val(f,"Detalle"),dni:val(f,"DNI"),edad:val(f,"Edad"),telefono:val(f,"Teléfono"),notificacion:fechaDesde(f["Fecha de notificación"])||"",fecha:fe,hora:val(f,"Hora"),direccion:val(f,"Dirección"),resultado:val(f,"Código resultado")||(RESULTADOS.find(r=>r[1]===val(f,"Resultado")||r[0]===norm(val(f,"Resultado")))||["otro"])[0],personas:val(f,"Personas"),vacunas:val(f,"Vacunas aplicadas"),vacunador:val(f,"Vacunador/a"),obs:val(f,"Observaciones"),lat:isNaN(la)?null:la,lng:isNaN(lo)?null:lo,pacienteId:val(f,"ID paciente")||undefined}); res.vis++; });
+    S.visitas.push({id:id||uid(),tipo:(TIPOS_VIS.find(t=>t[0]===val(f,"Código tipo")||t[1]===val(f,"Tipo de visita")||t[1]===val(f,"Tipo"))||TIPOS_VIS[0])[0],detalle:val(f,"Detalle"),dni:val(f,"DNI"),edad:val(f,"Edad"),telefono:val(f,"Teléfono"),notificacion:fechaDesde(f["Fecha de notificación"])||"",fecha:fe,hora:val(f,"Hora"),direccion:val(f,"Dirección"),resultado:val(f,"Código resultado")||(RESULTADOS.find(r=>r[1]===val(f,"Resultado")||r[0]===norm(val(f,"Resultado")))||["otro"])[0],personas:val(f,"Personas"),vacunas:val(f,"Vacunas aplicadas"),vacunador:val(f,"Vacunador/a"),obs:val(f,"Observaciones"),lat:isNaN(la)?null:la,lng:isNaN(lo)?null:lo,pacienteId:val(f,"ID paciente")||undefined,motivos:val(f,"Motivos")?val(f,"Motivos").split(";").filter(Boolean):undefined,riesgosPadron:val(f,"Factores de riesgo")?val(f,"Factores de riesgo").split(";").filter(Boolean):undefined,situaciones:val(f,"Situaciones")?val(f,"Situaciones").split(";").filter(Boolean):undefined}); res.vis++; });
   save(); render();
   toast("Importado: "+res.nuevos+" pacientes nuevos, "+res.act+" actualizados, "+res.vac+" vacunas, "+res.vis+" visitas"+(res.omit?" ("+res.omit+" filas sin reconocer)":""));
   return res;
@@ -4655,7 +4667,7 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=23, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=24, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5620,7 +5632,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="a1f3a6598b";
+window.APP_VER="f21164fc84";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
