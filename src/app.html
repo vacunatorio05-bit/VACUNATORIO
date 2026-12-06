@@ -363,7 +363,7 @@ nav.tabs button[aria-current="true"]::before{content:"";position:absolute;top:6p
 
 <header>
   <span id="app-logo" class="app-logo"><img src="icon-192.png" alt="" width="36" height="36"></span>
-  <div class="htxt"><h1 id="cab-centro" role="button" tabindex="0" title="Cambiar de centro de salud" style="cursor:pointer">CS N° 41 · Tres Cerritos</h1><p id="sub">Vacunatorio</p></div>
+  <div class="htxt"><h1 id="cab-centro" role="button" tabindex="0" title="Cambiar de centro de salud" style="cursor:pointer">Centro 41 B° Tres Cerritos</h1><p id="sub">Vacunatorio</p></div>
   <span id="estado-red" class="net on" role="status" aria-live="polite" title="Con conexión"><i></i><b>Online</b></span>
   <button id="btn-lock" class="hbtn" type="button" aria-label="Bloquear la app ahora" title="Bloquear ahora">🔒</button>
   <span id="logo-box" class="logo-ph" title="Logo del centro de salud" role="button" aria-label="Logo del centro de salud" hidden></span>
@@ -797,14 +797,14 @@ function borrarEjemplos(){ if(!soloAdmin("borrar los ejemplos")) return; const n
     el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>pedirPinAdmin(()=>{ S.pacientes=S.pacientes.filter(p=>!p.ejemplo); S.visitas=(S.visitas||[]).filter(x=>!x.ejemplo); save(); cerrarOverlay(); render(); toast("Ejemplos borrados"); },"Borrar ejemplos")},"Sí, borrar los "+nEj+" ejemplos"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cancelar")));
   abrirOverlay("Borrar ejemplos",c); }
 /* ===================== CENTRO DE SALUD (41, 55…) ===================== */
-const CENTROS_BASE=[{id:"c41",corto:"CS N° 41",nombre:"Centro de Salud N° 41",lugar:"Tres Cerritos"},{id:"c55",corto:"CS N° 55",nombre:"Centro de Salud N° 55",lugar:""}];
+const CENTROS_BASE=[{id:"c41",corto:"Centro 41",nombre:"Centro de Salud N° 41",lugar:"B° Tres Cerritos"},{id:"c55",corto:"Centro 55",nombre:"Centro de Salud N° 55",lugar:"B° 17 de Octubre"}];
 function centros(){ const a=S&&S.ajustes; return a&&Array.isArray(a.centros)&&a.centros.length?a.centros:CENTROS_BASE; }
 function centroActualId(){ const a=(S&&S.ajustes)||{}; return a.centroActual||"c41"; }
 function centroPorId(id){ return centros().find(c=>c.id===id)||CENTROS_BASE.find(c=>c.id===id)||{id,corto:"Centro "+id,nombre:"Centro "+id,lugar:""}; }
 function estDefault(id){ const c=centroPorId(id||centroActualId()); return c.nombre+(c.lugar?" "+c.lugar:""); }
 function centroDeTexto(t){ t=String(t||"").trim(); if(!t) return ""; const n=(/(\d+)/.exec(t)||[])[1]; return (centros().find(c=>c.id===t||norm(c.corto)===norm(t)||norm(c.nombre)===norm(t))||centros().find(c=>n&&(/(\d+)/.exec(c.corto)||[])[0]===n)||{}).id||""; }
 (function(){ const h=document.getElementById("cab-centro"); if(h){ h.addEventListener("click",()=>abrirCentro(false)); h.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); abrirCentro(false); } }); } })();
-function pintarCentro(){ const h=document.getElementById("cab-centro"); if(!h) return; const c=centroPorId(centroActualId()); h.textContent=c.corto+(c.lugar?" · "+c.lugar:""); document.title="Vacunatorio "+(c.lugar||c.corto); }
+function pintarCentro(){ const h=document.getElementById("cab-centro"); if(!h) return; const c=centroPorId(centroActualId()); h.textContent=c.corto+(c.lugar?" "+c.lugar:""); document.title="Vacunatorio "+(c.lugar||c.corto); }
 function centroMigrar(){ try{ if(!S||ROL!=="admin") return; S.ajustes=S.ajustes||{}; if(S.ajustes.centroMigrado) return; (S.pacientes||[]).forEach(p=>{ if(p&&!p.centroId) p.centroId="c41"; }); S.ajustes.centroMigrado=iso(new Date()); }catch(e){} }
 function abrirCentro(primera){ const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const act=centroActualId();
   c.append(el("p",{class:"muted"},primera?"¿En qué centro de salud estás? Elegilo una vez. Los pacientes que cargues desde ahora quedan con ese centro. Después lo cambiás tocando el título de arriba, o en Más.":"Los pacientes que cargues desde ahora quedan con el centro elegido. Los que ya estaban no cambian."));
