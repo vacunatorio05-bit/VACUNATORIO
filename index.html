@@ -4495,22 +4495,51 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===================== COPIA CIFRADA A DRIVE (Etapa 2.5) ===================== */
-// Sube un archivo .vtc (cifrado con una contraseña tuya) a una carpeta que la propia app crea en tu Google Drive. Permiso mínimo (drive.file): la app solo ve lo que ella misma subió.
-const DR={tok:null,exp:0}; const DR_CARPETA="Copias Vacunatorio (app)"; const DR_MAX=30;
-async function driveToken(){ if(DR.tok&&Date.now()<DR.exp-60000) return DR.tok; const C=bibCfg(); if(!C.clientId) throw new Error("Falta conectar Google en la Biblioteca (ID de cliente)."); await bibCargarGIS();
-  return new Promise((ok,mal)=>{ try{ const cli=google.accounts.oauth2.initTokenClient({client_id:C.clientId,scope:"https://www.googleapis.com/auth/drive.file",callback:r=>{ if(r&&r.access_token){ DR.tok=r.access_token; DR.exp=Date.now()+(+r.expires_in||3600)*1000; ok(DR.tok); } else mal(new Error((r&&r.error_description)||(r&&r.error)||"Google no dio permiso.")); },error_callback:e=>mal(new Error((e&&e.message)||"Se canceló el permiso de Google."))}); cli.requestAccessToken({prompt:DR.tok?"":"consent"}); }catch(e){ mal(e); } }); }
-async function driveApi(url,opts){ const t=await driveToken(); const r=await fetch(url,Object.assign({},opts||{},{headers:Object.assign({Authorization:"Bearer "+t},(opts&&opts.headers)||{})})); if(!r.ok){ let m=""; try{ m=(await r.json()).error.message; }catch(e){} throw new Error("Drive respondió "+r.status+(m?": "+m:"")); } return r; }
-async function driveCarpeta(){ const q=encodeURIComponent("name='"+DR_CARPETA+"' and mimeType='"+MIME_CARPETA+"' and trashed=false"); const j=await (await driveApi("https://www.googleapis.com/drive/v3/files?q="+q+"&fields="+encodeURIComponent("files(id)"))).json(); if(j.files&&j.files.length) return j.files[0].id;
-  const c=await (await driveApi("https://www.googleapis.com/drive/v3/files?fields=id",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:DR_CARPETA,mimeType:MIME_CARPETA})})).json(); return c.id; }
+// Sube un archivo .vtc (cifrado con una contraseña tuya) por el MISMO script de Google que ya usa la Biblioteca (dirección + clave). El script lo guarda en una carpeta «Copias Vacunatorio (app)» de ese Drive.
+const DR_SCRIPT=`
+// ===== AGREGAR AL FINAL del script de la Biblioteca (no borres lo que ya está) =====
+// Permite que la app suba la copia CIFRADA de seguridad a una carpeta de este Drive.
+// Usa la misma CLAVE y la función salida_ que ya existen arriba.
+const CARPETA_COPIAS = "Copias Vacunatorio (app)";
+const MAX_COPIAS = 30;
+
+function doPost(e) {
+  try {
+    const p = JSON.parse(e.postData.contents);
+    if (p.k !== CLAVE) return salida_({ ok: false, error: "clave" });
+    if (p.a !== "subir" || !p.nombre || !p.texto) return salida_({ ok: false, error: "pedido" });
+    if (!/^Copia_cifrada_[0-9-]+\\.vtc$/.test(p.nombre)) return salida_({ ok: false, error: "nombre" });
+    const it = DriveApp.getFoldersByName(CARPETA_COPIAS);
+    const carpeta = it.hasNext() ? it.next() : DriveApp.createFolder(CARPETA_COPIAS);
+    const igual = carpeta.getFilesByName(p.nombre);
+    while (igual.hasNext()) igual.next().setTrashed(true);
+    carpeta.createFile(p.nombre, p.texto, "application/json");
+    const todos = [];
+    const fs = carpeta.getFiles();
+    while (fs.hasNext()) { const f = fs.next(); todos.push({ f: f, t: f.getDateCreated().getTime() }); }
+    todos.sort(function (a, b) { return b.t - a.t; });
+    todos.slice(MAX_COPIAS).forEach(function (x) { x.f.setTrashed(true); });
+    return salida_({ ok: true, nombre: p.nombre, total: Math.min(todos.length, MAX_COPIAS) });
+  } catch (err) {
+    return salida_({ ok: false, error: String(err) });
+  }
+}
+`;
+async function driveSubir(nombre,texto){ const W=bibWeb(); if(!W.url||!W.clave) throw new Error("Falta conectar el Drive del Centro (Biblioteca → Drive del Centro: dirección y clave)."); if(navigator.onLine===false) throw new Error("Sin internet.");
+  let r; try{ r=await fetch(W.url,{method:"POST",body:JSON.stringify({k:W.clave,a:"subir",nombre:nombre,texto:texto})}); }catch(e){ throw new Error("No se pudo conectar con el script de Google."); }
+  let j; try{ j=await r.json(); }catch(e){ throw new Error("El script todavía no tiene la parte de copias. Tocá «Cómo activarlo»."); }
+  if(!j.ok) throw new Error(j.error==="clave"?"La clave no coincide con la del script.":j.error==="pedido"||j.error==="nombre"?"El script no entendió el pedido (¿versión vieja?). Tocá «Cómo activarlo».":"Error: "+j.error); return j; }
+function driveAyuda(){ const pre=el("pre",{style:"white-space:pre-wrap;font-size:.72rem;max-height:240px;overflow:auto;background:var(--card2,#0002);padding:8px;border-radius:8px"},DR_SCRIPT);
+  abrirOverlay("Activar copias en Drive",el("div",{class:"card"},
+    el("ol",{class:"small",style:"padding-left:1.2em;display:flex;flex-direction:column;gap:6px"},
+      el("li",{},"Tocá «Copiar código»."),el("li",{},"Abrí tu script de Google (script.google.com, el de la Biblioteca)."),el("li",{},"Andá al final del código, pegá lo copiado y guardá (💾). No borres lo que ya está."),el("li",{},"Arriba a la derecha: Implementar → Administrar implementaciones → ✏ editar → Versión: «Nueva versión» → Implementar. La dirección sigue siendo la misma."),el("li",{},"Si Google pide permisos, aceptalos. Volvé acá y tocá «Copia cifrada a Drive».")),
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(DR_SCRIPT); toast("Código copiado"); }catch(e){ toast("No se pudo copiar: seleccionalo con el dedo"); } }},"Copiar código"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarOverlay()},"Cerrar")),pre)); }
 function driveCargaUtil(){ return JSON.stringify({version:3,fecha:iso(new Date()),pacientes:S.pacientes||[],visitas:S.visitas||[],lotes:S.lotes||[],turnos:S.turnos||[],frio:S.frio||[],organismos:S.organismos||[],papelera:S.papelera||[],logo:null,archivos:{},soloDatos:true}); }
 async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entrá con el PIN de administrador.");
   S.ajustes=S.ajustes||{}; let pw=S.ajustes.driveCopiaPw;
   if(!pw){ pw=await pedirTexto("Contraseña de las copias en Drive","Elegí una contraseña (mínimo 8 caracteres) para cifrar las copias que van a tu Drive. Sin ella NO se pueden abrir. Anotala en un lugar seguro aparte; la app la recuerda en este celular.",{repetir:true,min:8}); cerrarOverlay(); if(pw==null) return null; S.ajustes.driveCopiaPw=pw; save(); }
-  const txt=await cifrarCopia(driveCargaUtil(),pw); const nombre="Copia_cifrada_"+iso(new Date())+".vtc"; const carpeta=await driveCarpeta();
-  const lim="vtc"+b64u(rnd(9)); const cuerpo="--"+lim+"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"+JSON.stringify({name:nombre,parents:[carpeta]})+"\r\n--"+lim+"\r\nContent-Type: application/octet-stream\r\n\r\n"+txt+"\r\n--"+lim+"--";
-  const sube=await (await driveApi("https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name",{method:"POST",headers:{"Content-Type":"multipart/related; boundary="+lim},body:cuerpo})).json();
-  try{ const q=encodeURIComponent("'"+carpeta+"' in parents and trashed=false"); const L=(await (await driveApi("https://www.googleapis.com/drive/v3/files?q="+q+"&orderBy=createdTime%20desc&pageSize=100&fields="+encodeURIComponent("files(id)"))).json()).files||[]; for(const f of L.slice(DR_MAX)) await driveApi("https://www.googleapis.com/drive/v3/files/"+f.id,{method:"DELETE"}); }catch(e){}
-  S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:sube.name||nombre,bytes:txt.length}; }
+  const txt=await cifrarCopia(driveCargaUtil(),pw); const nombre="Copia_cifrada_"+iso(new Date())+".vtc"; const j=await driveSubir(nombre,txt);
+  S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
 const ESQUEMA=21, KEYPREV=KEYV2+"_prev";
@@ -5368,7 +5397,7 @@ function vDatos(v){
     el("p",{class:"small muted"},"Los datos se guardan solo en este celular. Hacé una copia seguido y guardala en un lugar seguro. «Unir copia de otro celular» suma los datos de otro equipo sin borrar nada de este. «Restaurar copia» reemplaza todo lo de este celular."),
     el("div",{class:"toolbar"},
       !esAdmin()?el("p",{class:"small muted"},"Las copias, unir y restaurar las hace el administrador."):el("button",{class:"btn",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ const pw=await pedirTexto("Copia cifrada","Elegí una contraseña para la copia (mínimo 8 caracteres). Sin ella no se puede abrir. Guardala aparte.",{repetir:true,min:8}); if(pw==null) return; cerrarOverlay(); const txt=await cifrarCopia(await armarCopia(),pw); await guardarArchivo("Copia_cifrada_"+iso(hoy)+".vtc",txt,"application/octet-stream"); S.ultimaCopia=iso(hoy); save(); toast("Copia cifrada lista"); },"Confirmá tu PIN para hacer la copia")},"🔐 Hacer copia cifrada"),
-      !esAdmin()?null:(()=>{ const ln=el("div",{class:"small muted",style:"width:100%"},driveLinea()); const bt=el("button",{class:"btn",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ cerrarOverlay(); ln.textContent="Subiendo a Drive…"; try{ const r=await driveCopiar(); ln.textContent=driveLinea(); if(r) toast("Copia cifrada subida a tu Drive"); }catch(e){ ln.textContent=driveLinea(); toast("No se pudo subir a Drive: "+((e&&e.message)||e)); } },"Confirmá tu PIN para subir la copia a Drive")},"☁ Copia cifrada a Drive"); return el("div",{style:"display:flex;flex-direction:column;gap:6px;width:100%"},bt,ln); })(),
+      !esAdmin()?null:(()=>{ const ln=el("div",{class:"small muted",style:"width:100%"},driveLinea()); const bt=el("button",{class:"btn",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ cerrarOverlay(); ln.textContent="Subiendo a Drive…"; try{ const r=await driveCopiar(); ln.textContent=driveLinea(); if(r) toast("Copia cifrada subida a tu Drive"); }catch(e){ ln.textContent=driveLinea(); toast("No se pudo subir a Drive: "+((e&&e.message)||e)); } },"Confirmá tu PIN para subir la copia a Drive")},"☁ Copia cifrada a Drive"); return el("div",{style:"display:flex;flex-direction:column;gap:6px;width:100%"},bt,ln,el("button",{class:"btn ghost sm",type:"button",style:"align-self:flex-start",onclick:driveAyuda},"Cómo activarlo")); })(),
       !esAdmin()?null:el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>pedirPinAdmin(async()=>{ cerrarOverlay(); await guardarArchivo("Copias_"+iso(hoy)+".json",await armarCopia()); S.ultimaCopia=iso(hoy); save(); },"Confirmá tu PIN para hacer la copia")},"Copia sin cifrar (planilla)"),
       !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Unir copia de otro celular",el("input",{type:"file",id:"f-unir",accept:".json,.vtc,application/json",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; abrirUnirCopia(d,f.name);}catch(_){ render(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } }})),
       !esAdmin()?null:el("label",{class:"btn ghost",style:"display:inline-block"},"Restaurar copia",el("input",{type:"file",id:"f-restore",accept:".json,.vtc,application/json",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; pedirPinAdmin(async()=>{ try{ const d=await leerCopiaArchivo(f); if(!Array.isArray(d.pacientes)) throw 0; S.pacientes=d.pacientes; if(Array.isArray(d.visitas)) S.visitas=d.visitas; if(Array.isArray(d.lotes)) S.lotes=d.lotes; if(Array.isArray(d.adjuntos)){ S.adjuntos=d.adjuntos; guardarArchivosDeCopia(d); } if(d.logo) S.ajustes.logo=d.logo; save(); pintarLogo(); cerrarOverlay(); toast(d.pacientes.length+" pacientes restaurados"); }catch(_){ cerrarOverlay(); toast("Ese archivo no es una copia válida (o la contraseña no era)"); } },"Confirmá tu PIN para restaurar"); }})))));
@@ -5471,7 +5500,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="914c0ff2c9";
+window.APP_VER="d9bd363de8";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
