@@ -20,3 +20,6 @@ El código está en `src/app.html`. `python3 build.py` genera `index.html`, `sw.
 3. Manuales 2013, 2011 y 2008: solo si lo anterior no dice nada.
 
 Si dos fuentes chocan, gana la de número más bajo. Cada cambio de regla se anota con fuente y página.
+
+## Revisión y pruebas (Etapa 3)
+`npm install` una vez, y después `npm run revisar` corre: sintaxis, revisor de código (Biome) y pruebas (Vitest, con datos inventados). Antes de publicar tiene que decir «Todo en orden».

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "files": {
+    "includes": [
+      ".tmp/app.js",
+      "tools/*.mjs",
+      "tests/**"
+    ]
+  },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "correctness": {
+        "noUnreachable": "error",
+        "noConstAssign": "error",
+        "noInvalidConstructorSuper": "error",
+        "noSelfAssign": "error",
+        "noSwitchDeclarations": "error",
+        "noUnsafeFinally": "error"
+      },
+      "suspicious": {
+        "noDuplicateObjectKeys": "error",
+        "noDuplicateCase": "error",
+        "noDuplicateClassMembers": "error",
+        "noRedeclare": "error",
+        "noSelfCompare": "error",
+        "noCompareNegZero": "error",
+        "noDebugger": "error"
+      },
+      "preset": "none"
+    }
+  },
+  "formatter": {
+    "enabled": false
+  }
+}
