@@ -4285,7 +4285,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=17, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=18, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5038,6 +5038,16 @@ function vistaImport(){
   abrirOverlay("Importar planilla",c);
 }
 
+function mb(n){ return n>=1048576?(n/1048576).toFixed(n>=10485760?0:1)+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
+function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p");
+  (async()=>{ try{ const st=navigator.storage; if(!st||!st.estimate){ p.textContent="Este navegador no informa el espacio."; return; }
+      const e=await st.estimate(); let pers=null; try{ if(st.persisted) pers=await st.persisted(); if(pers===false&&st.persist) pers=await st.persist(); }catch(_){}
+      let datos=0; try{ datos=(localStorage.getItem(KEYV2)||"").length+(localStorage.getItem(KEYPREV)||"").length; }catch(_){}
+      const usado=e.usage||0, cupo=e.quota||0, pc=cupo?Math.round(usado*1000/cupo)/10:0;
+      p.replaceChildren(el("div",{},"Usado por la app: ",el("b",{},mb(usado)),cupo?" de "+mb(cupo)+" ("+pc+"%)":""),
+        el("div",{class:"small muted"},"Datos de pacientes (con su copia previa): "+mb(datos)),
+        el("div",{class:"small",style:pers?"":"color:var(--warn);font-weight:700"},pers?"✔ El celular protege los datos: no los borra solo si falta lugar.":"⚠ El celular puede borrar los datos de la app si se queda sin lugar. Instalá la app (Agregar a pantalla de inicio) y hacé copias seguido."),
+        ...(pc>=70?[el("div",{class:"small",style:"color:var(--warn);font-weight:700"},"Queda poco lugar. Hacé una copia y liberá espacio.")]:[])); }catch(_){ p.textContent="No pude calcular el espacio."; } })(); return c; }
 function vDatos(v){
   v.append(el("h2",{},"Registro, Excel y copias"));
   v.append(el("p",{class:"small muted",style:"margin:-6px 0 10px"},"Versión de la app: "+(window.APP_VER||"vista previa")+". Se actualiza sola cuando la abrís con internet."));
@@ -5048,6 +5058,7 @@ function vDatos(v){
     el("p",{class:"small muted"},"Abrí la app una vez con internet para que quede guardada. Después funciona sin señal.")));
   v.append(el("div",{class:"card"},el("h3",{},"Stock de vacunas"),el("p",{class:"small muted"},(S.lotes||[]).length?(S.lotes.length+" lotes cargados. "+VACUNAS.filter(x=>(S.lotes||[]).some(l=>l.vacuna===x)).map(x=>x+": "+(S.lotes||[]).filter(l=>l.vacuna===x).reduce((t,l)=>t+Math.max(0,estadoLote(l).st),0)).join(" · ")):"Cargá los lotes que recibís y el stock baja solo con cada aplicación."),
     el("div",{class:"toolbar"},el("button",{class:"btn",onclick:abrirStock},"Ver stock y lotes"))));
+  v.append(cardEspacio());
   cardRegistroDia(v);
   v.append(el("div",{class:"card"},el("h3",{},"Informe mensual"),el("p",{class:"small muted"},"Dosis aplicadas en el mes por vacuna, dosis y grupo de edad. Se puede bajar en Excel."),el("div",{class:"toolbar"},el("button",{class:"btn",onclick:abrirInforme},"Ver informe"))));
   v.append(el("h2",{style:"margin-top:8px"},"⬇ EXPORTAR (sacar datos de la app)"));
