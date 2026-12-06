@@ -1748,7 +1748,7 @@ function unSiguienteSD(extra){ let max=0; const ver=x=>{ const m=/^SD-(\d+)$/.ex
 function unOrgDe(q){ return (S.organismos||[]).find(x=>!x.deleted&&norm(x.nombre)===norm(q.nombre)&&norm(x.detalle||"")===norm(q.detalle||"")); }
 // Mira la copia SIN tocar nada y arma el resumen
 function planUnion(d){
-  const plan={pac:[],visitas:[],turnos:[],frio:[],lotes:[],orgNuevos:[],orgCompleta:[],adj:[]};
+  const plan={pac:[],visitas:[],turnos:[],frio:[],casos:[],lotes:[],orgNuevos:[],orgCompleta:[],adj:[]};
   (d.pacientes||[]).forEach(q=>{ if(!q||q.ejemplo) return;
     let ex=(q.dni&&S.pacientes.find(x=>x.dni===q.dni))||S.pacientes.find(x=>x.id===q.id); let estado="nuevo", completa=[], vacNuevas=0;
     if(ex){ estado="ya"; UN_CAMPOS.forEach(k=>{ if((ex[k]==null||ex[k]==="")&&q[k]!=null&&q[k]!=="") completa.push(k); });
@@ -1756,7 +1756,7 @@ function planUnion(d){
     else { vacNuevas=(q.historial||[]).length; if(!q.dni){ const ck=unClavePac(q); if(ck!=="||"&&S.pacientes.some(x=>!x.ejemplo&&unClavePac(x)===ck)) estado="dup"; } }
     plan.pac.push({q,ex,estado,completa,vacNuevas}); });
   const nuevos=(L,K)=>(L||[]).filter(x=>x&&!x.ejemplo&&!(S[K]||[]).some(y=>y.id===x.id));
-  plan.visitas=nuevos(d.visitas,"visitas"); plan.turnos=nuevos(d.turnos,"turnos"); plan.frio=nuevos(d.frio,"frio");
+  plan.visitas=nuevos(d.visitas,"visitas"); plan.turnos=nuevos(d.turnos,"turnos"); plan.frio=nuevos(d.frio,"frio"); plan.casos=nuevos(d.casos,"casos");
   (d.lotes||[]).forEach(l=>{ const ex=(S.lotes||[]).find(x=>x.vacuna===l.vacuna&&x.lote===l.lote); if(!ex) plan.lotes.push({l,nuevo:true}); else { const m=(l.movs||[]).filter(m=>!(ex.movs||[]).some(x=>x.tipo===m.tipo&&x.cant===m.cant&&x.fecha===m.fecha&&(x.motivo||"")===(m.motivo||""))); if(m.length) plan.lotes.push({l,ex,nuevo:false,movs:m}); } });
   (d.organismos||[]).forEach(o=>{ const ex=unOrgDe(o); if(!ex) plan.orgNuevos.push(o); else { const f=["resp","tel","dir"].filter(k=>o[k]&&!String(ex[k]||"").trim()); if(f.length) plan.orgCompleta.push({o,ex,f}); } });
   plan.adj=(d.adjuntos||[]).filter(a=>!(S.adjuntos||[]).some(x=>x.id===a.id));
@@ -1788,6 +1788,7 @@ function unirCopia(d,opt){
   if(si("visitas")){ plan.visitas.forEach(v=>{ Almacen.alta("visitas",Object.assign({},v)); res.visitas++; }); }
   if(si("turnos")){ plan.turnos.forEach(t=>Almacen.alta("turnos",Object.assign({},t))); }
   if(si("frio")){ plan.frio.forEach(t=>Almacen.alta("frio",Object.assign({},t))); }
+  if(si("casos")){ plan.casos.forEach(t=>Almacen.alta("casos",Object.assign({},t))); }
   if(si("lotes")){ S.lotes=S.lotes||[]; plan.lotes.forEach(x=>{ if(x.nuevo){ Almacen.alta("lotes",JSON.parse(JSON.stringify(x.l))); res.lotes++; return; } x.movs.forEach(m=>x.ex.movs.push(Object.assign({},m))); const l=x.l,ex=x.ex; if(!ex.vence&&l.vence) ex.vence=l.vence; if(l.desde&&(!ex.desde||l.desde<ex.desde)) ex.desde=l.desde; ex.updated_at=Date.now(); }); }
   if(si("organismos")){ S.organismos=S.organismos||[];
     plan.orgNuevos.forEach(o=>{ const c=Object.assign({},o); delete c.deleted; if(S.organismos.some(x=>x.id===c.id)) c.id=uid(); Almacen.alta("organismos",c); map[o.id]=c.id; });
@@ -1804,7 +1805,7 @@ function abrirUnirCopia(d,nombre){
   const filas=plan.pac.map(it=>it.estado!=="dup");
   { const cn={}; plan.pac.forEach(it=>{ const k=it.q.centroId||""; if(k&&k!==centroActualId()) cn[k]=(cn[k]||0)+1; }); const ks=Object.keys(cn); if(ks.length) c.append(el("div",{class:"note",style:"background:var(--accent-soft);color:var(--accent)"},"⚠ Esta copia trae pacientes de otro centro: "+ks.map(k=>centroPorId(k).corto+" ("+cn[k]+")").join(", ")+". Quedan con su centro; vos estás en "+centroPorId(centroActualId()).corto+".")); }
   c.append(el("p",{class:"muted"},"Copia «"+nombre+"». Esto es lo que se va a sumar a este celular: no se borra ni se pisa nada de lo que ya tenés. Destildá lo que no quieras unir y tocá Unir."));
-  const cats=[["visitas","Visitas nuevas",plan.visitas.length],["turnos","Turnos nuevos",plan.turnos.length],["frio","Registros de cadena de frío nuevos",plan.frio.length],["lotes","Lotes y movimientos de stock nuevos",plan.lotes.length],["organismos","Organismos nuevos ("+plan.orgNuevos.length+") y para completar ("+plan.orgCompleta.length+")",plan.orgNuevos.length+plan.orgCompleta.length],["adj","Planillas y archivos nuevos",plan.adj.length]];
+  const cats=[["visitas","Visitas nuevas",plan.visitas.length],["turnos","Turnos nuevos",plan.turnos.length],["frio","Registros de cadena de frío nuevos",plan.frio.length],["casos","Casos de vigilancia nuevos",plan.casos.length],["lotes","Lotes y movimientos de stock nuevos",plan.lotes.length],["organismos","Organismos nuevos ("+plan.orgNuevos.length+") y para completar ("+plan.orgCompleta.length+")",plan.orgNuevos.length+plan.orgCompleta.length],["adj","Planillas y archivos nuevos",plan.adj.length]];
   const cks={}; const act=()=>{ const n=filas.filter(Boolean).length+cats.filter(([k])=>cks[k].checked).length; btn.disabled=!n; };
   const btn=el("button",{class:"btn",type:"button",onclick:()=>{ try{ const on={}; cats.forEach(([k])=>{ on[k]=cks[k].checked; }); const antes=S.pacientes.length; const r=unirCopia(d,{plan,filas,on}); const nNuevos=Math.max(r.nuevos,S.pacientes.length-antes); cerrarOverlay(); render();
         const pl=(n,u,m)=>n+" "+(n===1?u:m); const partes=[pl(nNuevos,"paciente nuevo","pacientes nuevos"),pl(r.actualizados,"completado","completados"),pl(r.vacunas,"vacuna","vacunas"),pl(r.visitas,"visita","visitas"),pl(r.lotes,"lote","lotes")+(r.orgCompletados?", "+pl(r.orgCompletados,"organismo completado","organismos completados"):"")];
@@ -1819,7 +1820,7 @@ function abrirUnirCopia(d,nombre){
   abrirOverlay("Unir copia de otro celular",c); }
 async function guardarArchivosDeCopia(d){ const ar=d.archivos||{}; for(const [id,data] of Object.entries(ar)){ try{ if(!(await ADJ.get(id))) await ADJ.put(id,data); }catch(e){} } }
 async function armarCopia(){ const archivos={}; for(const a of [...(S.adjuntos||[]),...(S.adjOrg||[])]){ try{ const x=await ADJ.get(a.id); if(x) archivos[a.id]=x; }catch(e){} }
-  return JSON.stringify({version:3,fecha:iso(hoy),pacientes:S.pacientes,visitas:S.visitas||[],lotes:S.lotes||[],adjuntos:S.adjuntos||[],organismos:S.organismos||[],adjOrg:S.adjOrg||[],logo:S.ajustes.logo||null,archivos}); }
+  return JSON.stringify({version:3,fecha:iso(hoy),pacientes:S.pacientes,visitas:S.visitas||[],lotes:S.lotes||[],adjuntos:S.adjuntos||[],organismos:S.organismos||[],casos:S.casos||[],adjOrg:S.adjOrg||[],logo:S.ajustes.logo||null,archivos}); }
 
 
 /* ===================== FLUJO RÁPIDO: REGISTRAR APLICACIÓN ===================== */
@@ -4169,6 +4170,7 @@ function avisosApp(){
   try{ const n=paraPasar().length; if(n) L.push({n:"warn",t:n+" aplicaciones por cargar en SISA / Acuario",s:"Lo registrado acá hay que cargarlo también en NomiVac",f:abrirParaPasar}); }catch(e){}
   (S.turnos||[]).filter(t=>t.fecha===hoyS).length&&L.push({n:"",t:(S.turnos||[]).filter(t=>t.fecha===hoyS).length+" turnos para hoy",s:"Abrí Turnos",f:abrirTurnos});
   const sinMarcar=(S.turnos||[]).filter(t=>t.fecha<hoyS&&!t.estado).length; if(sinMarcar) L.push({n:"warn",t:sinMarcar+" turnos pasados sin marcar",s:"Marcá si asistieron o no",f:abrirTurnos});
+  try{ vigAlertas().forEach(a=>L.push({n:a.n,t:a.t,s:a.s,f:abrirVigilancia})); }catch(e){}
   const fr=S.frio||[]; const frF=fr.filter(x=>x.fecha===hoyS&&(x.temp<2||x.temp>8)); if(frF.length) L.push({n:"bad",t:"Heladera fuera de 2–8 °C hoy: "+[...new Set(frF.map(x=>nombreHeladera(x.heladeraId)))].join(", "),s:"Cadena de frío",f:abrirFrio}); else { const sinH=heladerasLista().filter(h=>!fr.some(x=>x.fecha===hoyS&&x.heladeraId===h.id)); if(sinH.length) L.push({n:"warn",t:"Falta registrar la temperatura de hoy: "+sinH.map(h=>h.nombre).join(", "),s:"Cadena de frío",f:abrirFrio}); }
   try{ tareasHark().filter(x=>!x.hecho).forEach(x=>L.push({n:"",t:"Tarea: "+x.t,s:"Pendiente",f:()=>abrirAsistente()})); }catch(e){}
   const reales=S.pacientes.filter(p=>!p.ejemplo).length; const dias=S.ultimaCopia?Math.floor((new Date()-parseISO(S.ultimaCopia))/86400000):null;
@@ -4489,6 +4491,82 @@ function abrirOrganismo(id){
   pintarAdj(); abrirOverlay(nuevo?"Nuevo organismo":o.nombre,cuerpo,[el("button",{class:"btn ghost sm",type:"button",onclick:abrirOrganismos},"Lista")]); }
 
 /* ===================== PANTALLA DE PADRONES (A3): grupos por etiqueta, con quién tiene vacunas faltantes ===================== */
+/* ===================== VIGILANCIA EPIDEMIOLÓGICA =====================
+   Registro LOCAL de casos (cifrado en el celular). NO reemplaza la notificación al SNVS 2.0: el caso solo está notificado cuando se cargó allá.
+   Definiciones tomadas de las guías y circulares del Ministerio (ver ficha_vigilancia.md); lo marcado «provisorio» no está confirmado con el texto oficial. */
+const VIG_ESTADOS=[["sospechoso","Sospechoso"],["probable","Probable"],["confirmado","Confirmado"],["descartado","Descartado"]];
+const VIG_PAT=[
+ {id:"dengue",n:"Dengue",plazo:"Notificación inmediata y nominal (24 h) por SNVS 2.0. Todo sospechoso se notifica.",def:"Vive o viajó en los últimos 14 días a zona con transmisión, fiebre aguda y 2 o más de: náuseas/vómitos, exantema, cefalea o dolor retroocular, mialgia/artralgia, petequias o prueba del lazo, leucopenia.",extra:[["sitio","Sitio de adquisición",["Autóctono","Importado","En investigación"]],["gravedad","Gravedad",["Sin signos de alarma","Con signos de alarma","Grave"]],["viaje","Viajes en los últimos 14 días (lugar)"],["vacDengue","Vacuna contra dengue o fiebre amarilla y fecha"]]},
+ {id:"coqueluche",n:"Coqueluche",plazo:"Notificación inmediata ante la sospecha, nominal.",def:"Menor de 6 meses con infección respiratoria aguda y apnea, cianosis, estridor o vómitos post-tos o tos paroxística; de 6 meses a 11 años con tos de 14 o más días más tos paroxística, estridor o vómitos post-tos; mayor de 11 con tos persistente de 14 o más días sin otra causa.",extra:[["dosis","Dosis de pentavalente / DTP / dTpa y fechas"],["dtpaMadre","dTpa de la madre en el embarazo (desde semana 20)",["Sí","No","No sabe"]],["contactos","Contactos estrechos (cantidad y si hay de alto riesgo)"],["profilaxis","Quimioprofilaxis a contactos",["Sí","No","En curso"]],["tratamiento","Tratamiento con macrólido",["Sí","No"]]]},
+ {id:"tbc",n:"Tuberculosis",prov:true,plazo:"Notificación individual por SNVS 2.0. Plazo exacto sin confirmar. Meningitis tuberculosa en menores de 5: inmediata.",def:"Provisorio: definiciones del Programa de TB sin leer. Se registra la forma, los estudios y el tratamiento.",extra:[["ingreso","Clasificación al ingreso",["Nuevo","Recaída","Fracaso","Reingreso tras pérdida de seguimiento","Otro tratamiento previo","Historia desconocida"]],["forma","Localización",["Pulmonar","Extrapulmonar","Sin especificar"]],["bact","Confirmación bacteriológica (baciloscopía, cultivo, Xpert) y fechas"],["sens","Prueba de sensibilidad",["Sensible","Resistente a rifampicina","MDR","XDR","Sin resultado"]],["vih","Prueba de VIH",["No realizada","Negativa","Positiva"]],["bcg","BCG",["Sí","No","No sabe"]],["contactos","Estudio de contactos (cantidad estudiada)"],["trat","Inicio y esquema de tratamiento"],["resultadoTrat","Resultado del tratamiento (texto libre, provisorio)"]]},
+ {id:"sarampion",n:"Sarampión / rubéola (EFE)",plazo:"Notificación inmediata y nominal (SNVS 2.0, grupo Enfermedad Febril Exantemática) ante la sola sospecha, sin esperar laboratorio.",def:"Persona de cualquier edad con fiebre (axilar mayor de 38 °C) y exantema, sin importar el antecedente de vacuna, o sospecha del profesional. Fuente: alerta del 6/12/2025, verificar si hay norma posterior.",extra:[["exantema","Fecha de inicio del exantema"],["triple","Dosis de triple viral y fechas"],["viajes","Viajes y lugares de exposición (7 a 21 días antes del exantema)"],["contactos","Contactos (nombre y celular del responsable)"],["aislamiento","Aislamiento hasta 7 días desde el exantema",["Sí","No"]],["bloqueo","Bloqueo vacunal hecho (dentro de las 48 h)",["Sí","No","En curso"]]]},
+ {id:"hepa",n:"Hepatitis A",plazo:"Notificación inmediata ante caso positivo con identificación del agente.",def:"Ictericia o transaminasas mayores de 2,5 veces lo normal, sin otra causa, más malestar, dolores, astenia, náuseas, vómitos o fiebre. Confirmado: IgM anti-VHA positiva. Fuente: comunicación del 19/2/2025.",extra:[["igm","IgM anti-VHA y fecha"],["manipulador","Manipulador de alimentos",["Sí","No"]],["jardin","Jardín o escuela (cuál)"],["contactos","Contactos y profilaxis post-exposición"],["vacHepA","Vacuna de hepatitis A",["Sí","No","No sabe"]]]},
+ {id:"meningitis",n:"Meningitis",prov:true,plazo:"Provisorio: sin definición oficial leída.",def:"Provisorio: definiciones sin leer. Se registran los datos comunes.",extra:[["agente","Agente o tipo (si se sabe)"],["contactos","Contactos y quimioprofilaxis"]]},
+ {id:"varicela",n:"Varicela",prov:true,plazo:"Provisorio: sin definición oficial leída.",def:"Provisorio: definiciones sin leer. Se registran los datos comunes.",extra:[["dosis","Dosis de vacuna contra varicela y fechas"],["contactos","Contactos susceptibles"]]},
+ {id:"salmonelosis",n:"Salmonelosis",plazo:"Individual si hay aislamiento; el brote es inmediato.",def:"Diarrea con aislamiento de Salmonella, o brote asociado a un alimento.",extra:[["agente","Agente aislado"],["alimento","Alimento sospechoso y lugar"],["afectados","Otros afectados (brote)"]]},
+ {id:"diarrea",n:"Diarrea aguda / sanguinolenta / ETA",plazo:"Diarrea aguda: conteo semanal. Sanguinolenta y ETA: individual e inmediata.",def:"Diarrea aguda; la sanguinolenta y la toxiinfección alimentaria se notifican de forma individual.",extra:[["agente","Agente aislado"],["alimento","Alimento sospechoso y lugar"],["afectados","Otros afectados (brote)"]]},
+ {id:"otra",n:"Otra patología",plazo:"Según corresponda.",def:"",extra:[["cual","¿Cuál?"]]}];
+const VIG_DONDE=[["","—"],["Ambulatorio","Ambulatorio"],["Internado","Internado"],["Derivado","Derivado a hospital"],["Falleció","Falleció"],["Recuperado","Recuperado"]];
+function vigPat(id){ return VIG_PAT.find(x=>x.id===id)||VIG_PAT[VIG_PAT.length-1]; }
+function vigNombrePat(c){ const p=vigPat(c.patologia); return c.patologia==="otra"&&c.extra&&c.extra.cual?"Otra: "+c.extra.cual:p.n; }
+// Semana epidemiológica (domingo a sábado; la SE 1 es la semana que contiene el 4 de enero)
+function semanaEpi(iso8){ if(!iso8) return null; const d=new Date(iso8+"T00:00:00Z"); if(isNaN(d)) return null; const ini=y=>{ const e=new Date(Date.UTC(y,0,4)); return new Date(e.getTime()-e.getUTCDay()*86400000); };
+  let y=d.getUTCFullYear(); if(d<ini(y)) y--; else if(d>=ini(y+1)) y++; return {anio:y,se:Math.floor((d-ini(y))/604800000)+1}; }
+function vigFechaBase(c){ return c.inicio||c.consulta||c.fechaCarga||""; }
+function vigSE(c){ const s=semanaEpi(vigFechaBase(c)); return s?s.anio+"-"+String(s.se).padStart(2,"0"):""; }
+function vigSEtxt(k){ return k?"SE "+(+k.split("-")[1])+"/"+k.split("-")[0]:"Sin fecha"; }
+function vigCasos(){ return (S.casos||[]).filter(c=>c&&c.deleted!==true); }
+function vigAlertas(){ const out=[]; const act=vigCasos().filter(c=>c.estado!=="descartado");
+  const sin=act.filter(c=>!c.notificado); if(sin.length) out.push({n:"warn",t:sin.length+(sin.length===1?" caso sin notificar":" casos sin notificar")+" al SNVS",s:"Vigilancia: cargalo en el SNVS 2.0 y tildá «Notificado»"});
+  const g={}; act.forEach(c=>{ const b=norm(c.barrio||""); if(!b) return; const k=c.patologia+"|"+b+"|"+vigSE(c); (g[k]=g[k]||[]).push(c); });
+  Object.values(g).forEach(L=>{ if(L.length>=2&&vigSE(L[0])) out.push({n:"bad",t:L.length+" casos de "+vigNombrePat(L[0])+" en B° "+L[0].barrio+" en la "+vigSEtxt(vigSE(L[0])),s:"Posible agrupamiento: avisá a Epidemiología"}); });
+  return out; }
+function vigResumen(L){ const cnt=f=>{ const o={}; L.forEach(c=>{ const k=f(c)||"Sin dato"; o[k]=(o[k]||0)+1; }); return Object.entries(o).sort((a,b)=>b[1]-a[1]); }; return {total:L.length,estado:cnt(c=>(VIG_ESTADOS.find(e=>e[0]===c.estado)||[0,""])[1]),pat:cnt(vigNombrePat),barrio:cnt(c=>c.barrio),se:cnt(c=>vigSEtxt(vigSE(c)))}; }
+const VIGF={pat:"todas",est:"todos",se:"todas",q:""};
+function abrirVigilancia(){
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"}); const alertas=el("div"); const resum=el("div",{class:"card"}); const lista=el("div",{class:"list"});
+  const selPat=el("select",{"aria-label":"Patología",onchange:e=>{ VIGF.pat=e.target.value; pintar(); }},el("option",{value:"todas"},"Todas las patologías"),VIG_PAT.map(p=>el("option",{value:p.id},p.n)));
+  const selEst=el("select",{"aria-label":"Estado",onchange:e=>{ VIGF.est=e.target.value; pintar(); }},el("option",{value:"todos"},"Todos los estados"),VIG_ESTADOS.map(e=>el("option",{value:e[0]},e[1])),el("option",{value:"sinnot"},"Sin notificar al SNVS"));
+  const selSE=el("select",{"aria-label":"Semana epidemiológica",onchange:e=>{ VIGF.se=e.target.value; pintar(); }});
+  const q=el("input",{type:"search",placeholder:"Buscar por nombre, DNI o barrio",value:VIGF.q,oninput:e=>{ VIGF.q=e.target.value; pintar(); }});
+  function pintar(){ const todos=vigCasos(); const ses=[...new Set(todos.map(vigSE))].sort().reverse(); const prev=VIGF.se; selSE.replaceChildren(el("option",{value:"todas"},"Todas las semanas"),...ses.map(k=>el("option",{value:k},vigSEtxt(k)))); selSE.value=ses.includes(prev)||prev==="todas"?prev:"todas"; VIGF.se=selSE.value; selPat.value=VIGF.pat; selEst.value=VIGF.est;
+    const f=norm(VIGF.q||""); const L=todos.filter(x=>(VIGF.pat==="todas"||x.patologia===VIGF.pat)&&(VIGF.est==="todos"||(VIGF.est==="sinnot"?(!x.notificado&&x.estado!=="descartado"):x.estado===VIGF.est))&&(VIGF.se==="todas"||vigSE(x)===VIGF.se)&&(!f||norm([x.nombre,x.dni,x.barrio,x.domicilio].join(" ")).includes(f))).sort((a,b)=>vigFechaBase(b).localeCompare(vigFechaBase(a)));
+    alertas.replaceChildren(...vigAlertas().map(a=>el("div",{class:"note",style:"background:"+(a.n==="bad"?"#fde8e8":"#fff4d6")+";color:#222"},el("b",{},a.t),el("div",{class:"small"},a.s))));
+    const R=vigResumen(L); const fila=(t,l)=>l.length?el("div",{class:"small"},el("b",{},t+": "),l.slice(0,6).map(([k,n])=>k+" "+n).join(" · ")):null;
+    resum.replaceChildren(el("b",{},L.length+(L.length===1?" caso":" casos")+(L.length!==todos.length?" (de "+todos.length+")":"")),fila("Por estado",R.estado),fila("Por patología",R.pat),fila("Por barrio",R.barrio),fila("Por semana",R.se));
+    lista.replaceChildren(...(L.length?L.map(x=>el("button",{class:"row",type:"button",onclick:()=>abrirCaso(x.id,pintar)},el("div",{class:"main"},el("div",{class:"name"},(x.nombre||"Sin nombre")+" · "+vigNombrePat(x)),el("div",{class:"small muted"},[(VIG_ESTADOS.find(e=>e[0]===x.estado)||[0,""])[1],vigSEtxt(vigSE(x)),x.barrio&&"B° "+x.barrio,x.dni&&"DNI "+x.dni].filter(Boolean).join(" · ")),x.estado!=="descartado"&&!x.notificado?el("div",{class:"small",style:"color:#b42318"},"● Sin notificar al SNVS"):null),el("span",{class:"muted","aria-hidden":"true"},"›"))):[el("div",{class:"card"},todos.length?"Ningún caso con esos filtros.":"Todavía no hay casos. Tocá «Nuevo caso».")])); }
+  c.append(el("p",{class:"small muted"},"Registro del vacunatorio, guardado cifrado en el celular. NO reemplaza la notificación al SNVS 2.0: un caso se considera notificado solo cuando ya lo cargaste allá."),alertas,
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>abrirCaso(null,pintar)},"➕ Nuevo caso"),el("button",{class:"btn ghost",type:"button",onclick:()=>{ const L=vigCasos(); exportarFilas(L.map(x=>Object.assign({Patología:vigNombrePat(x),Estado:(VIG_ESTADOS.find(e=>e[0]===x.estado)||[0,""])[1],Semana:vigSEtxt(vigSE(x)),Nombre:x.nombre||"",DNI:x.dni||"",Edad:x.edad||"",Sexo:x.sexo||"",Domicilio:x.domicilio||"",Barrio:x.barrio||"",Teléfono:x.telefono||"","Inicio de síntomas":x.inicio?fmt(x.inicio):"","Fecha de consulta":x.consulta?fmt(x.consulta):"","Muestra":x.muestra||"","Fecha de muestra":x.fmuestra?fmt(x.fmuestra):"",Resultado:x.resultado||"",Evolución:x.evolucion||"","Notificado al SNVS":x.notificado?"Sí":"No","Fecha de notificación":x.fnotif?fmt(x.fnotif):"",Observaciones:x.obs||""},Object.fromEntries(vigPat(x.patologia).extra.map(([k,t])=>[t,(x.extra||{})[k]||""])))),"vigilancia_"+iso(hoy)); }},"⬇ Excel")),
+    el("div",{class:"form"},el("label",{},"Patología",selPat),el("label",{},"Estado",selEst),el("label",{},"Semana",selSE),el("label",{},"Buscar",q)),resum,lista);
+  pintar(); abrirOverlay("Vigilancia epidemiológica",c); }
+function abrirCaso(id,alVolver){
+  const x=id?(S.casos||[]).find(y=>y.id===id):null; const cs=x?JSON.parse(JSON.stringify(x)):{id:uid(),patologia:"dengue",estado:"sospechoso",estados:[],extra:{},notificado:false,fechaCarga:iso(hoy),centroId:centroActualId()}; cs.extra=cs.extra||{};
+  const estadoAntes=x?x.estado:null; const volver=()=>{ cerrarOverlay(); abrirVigilancia(); };
+  const inp=(k,t,at={})=>el("label",{class:at.full?"full":""},t,el("input",Object.assign({id:"c-"+k,value:cs[k]||""},at.attrs||{})));
+  const pacIn=el("input",{id:"c-pac",list:"c-pacs",placeholder:"Buscá por apellido o DNI",autocomplete:"off",onchange:e=>{ const p=S.pacientes.find(y=>nombreCompleto(y)+(y.dni?" · DNI "+y.dni:"")===e.target.value); if(!p) return; cs.pacienteId=p.id; const set=(k,v)=>{ const i=form.querySelector("#c-"+k); if(i&&v&&!i.value) i.value=v; }; set("nombre",nombreCompleto(p)); set("dni",p.dni||""); set("edad",p.nac?edadTexto(edadMeses(p.nac)):""); set("sexo",p.sexo||""); set("domicilio",p.domicilio||""); set("barrio",p.barrio||""); set("telefono",p.telefono||""); }});
+  const barrios=[...new Set([...(S.pacientes||[]).map(p=>p.barrio),...vigCasos().map(c=>c.barrio)].filter(Boolean))].sort();
+  const selPat=el("select",{id:"c-patologia",onchange:e=>{ cs.patologia=e.target.value; pintarPat(); }},VIG_PAT.map(p=>el("option",{value:p.id,selected:cs.patologia===p.id},p.n+(p.prov?" (provisorio)":""))));
+  const selEst=el("select",{id:"c-estado"},VIG_ESTADOS.map(e=>el("option",{value:e[0],selected:cs.estado===e[0]},e[1])));
+  const pat=el("div",{class:"full",style:"display:flex;flex-direction:column;gap:8px"});
+  function pintarPat(){ const p=vigPat(cs.patologia); pat.replaceChildren(el("div",{class:"note"},el("b",{},p.n+(p.prov?" · PROVISORIO":"")),el("div",{class:"small"},p.plazo),p.def?el("div",{class:"small",style:"margin-top:4px"},p.def):null),
+    ...p.extra.map(([k,t,ops])=>el("label",{},t,ops?el("select",{"data-x":k},el("option",{value:""},"—"),ops.map(o=>el("option",{value:o,selected:cs.extra[k]===o},o))):el("input",{"data-x":k,value:cs.extra[k]||""})))); }
+  function leer(){ ["nombre","dni","edad","sexo","domicilio","barrio","telefono","inicio","consulta","muestra","fmuestra","resultado","evolucion","fnotif","obs"].forEach(k=>{ const i=form.querySelector("#c-"+k); if(i) cs[k]=i.value.trim(); }); cs.patologia=selPat.value; cs.estado=selEst.value; cs.notificado=form.querySelector("#c-notificado").checked; cs.extra={}; pat.querySelectorAll("[data-x]").forEach(i=>{ if(i.value.trim()) cs.extra[i.dataset.x]=i.value.trim(); }); }
+  const form=el("form",{class:"form card"},
+    el("label",{class:"full"},"Persona del padrón (opcional)",pacIn,el("datalist",{id:"c-pacs"},(S.pacientes||[]).map(p=>el("option",{value:nombreCompleto(p)+(p.dni?" · DNI "+p.dni:"")})))),
+    el("label",{class:"full"},"Patología",selPat),el("label",{class:"full"},"Estado del caso",selEst),pat,
+    inp("nombre","Apellido y nombre",{full:true}),inp("dni","DNI",{attrs:{inputmode:"numeric"}}),inp("edad","Edad"),
+    el("label",{},"Sexo",el("select",{id:"c-sexo"},["","F","M","X"].map(v=>el("option",{value:v,selected:(cs.sexo||"")===v},v||"—")))),
+    inp("domicilio","Domicilio",{full:true}),el("label",{},"Barrio",el("input",{id:"c-barrio",list:"c-barrios",value:cs.barrio||""}),el("datalist",{id:"c-barrios"},barrios.map(b=>el("option",{value:b})))),inp("telefono","Teléfono",{attrs:{inputmode:"tel"}}),
+    inp("inicio","Inicio de síntomas",{attrs:{type:"date",max:iso(hoy)}}),inp("consulta","Fecha de consulta",{attrs:{type:"date",max:iso(hoy)}}),
+    inp("muestra","Muestra tomada (tipo)"),inp("fmuestra","Fecha de la muestra",{attrs:{type:"date",max:iso(hoy)}}),inp("resultado","Resultado del estudio",{full:true}),
+    el("label",{class:"full"},"Evolución",el("select",{id:"c-evolucion"},VIG_DONDE.map(([v,t])=>el("option",{value:v,selected:(cs.evolucion||"")===v},t)))),
+    el("label",{class:"check full"},el("input",{id:"c-notificado",type:"checkbox",checked:!!cs.notificado})," Ya lo notifiqué en el SNVS 2.0"),inp("fnotif","Fecha de notificación",{attrs:{type:"date",max:iso(hoy)}}),
+    el("label",{class:"full"},"Observaciones",el("textarea",{id:"c-obs",rows:2},cs.obs||"")),
+    cs.estados&&cs.estados.length?el("div",{class:"full small muted"},"Cambios de estado: "+cs.estados.map(e=>(VIG_ESTADOS.find(v=>v[0]===e.estado)||[0,e.estado])[1]+" ("+fmt(e.fecha)+")").join(" → ")):null,
+    el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},"Guardar caso"),x?el("button",{class:"btn danger",type:"button",onclick:()=>{ Almacen.delete("casos",x.id); cerrarOverlay(); toast("Caso borrado (va a la papelera)"); abrirVigilancia(); }},"Borrar"):null,el("button",{class:"btn ghost",type:"button",onclick:volver},"Volver")));
+  form.addEventListener("submit",e=>{ e.preventDefault(); leer(); if(!cs.nombre&&!cs.dni){ toast("Escribí al menos el nombre o el DNI"); return; } if(cs.estado!==estadoAntes){ cs.estados=[...(cs.estados||[]),{estado:cs.estado,fecha:iso(hoy)}]; } if(cs.notificado&&!cs.fnotif) cs.fnotif=iso(hoy);
+    Almacen.save("casos",cs); toast("Caso guardado"); volver(); });
+  pintarPat(); abrirOverlay(x?"Caso":"Nuevo caso",form); }
 /* Control de padrones (solo el estado, nunca la historia clínica): fecha del último control, dónde y si necesita visita */
 const CONTROL_DONDE=[["aca","Se controló acá"],["visita","En una visita domiciliaria"],["otro","Se controló en otro servicio"],["sindato","Sin dato"]];
 function controlMeses(){ const m=+((S.ajustes||{}).controlMeses); return m>0?m:6; }
@@ -4527,6 +4605,7 @@ function vMas(v){
     tileMas("org",centroPorId(centroActualId()).corto,()=>abrirCentro(false)),
     tileMas("org","Organismos",abrirOrganismos),
     tileMas("vac","Padrones",abrirPadrones),
+    tileMas("avi","Vigilancia",abrirVigilancia),
     tileMas("esc","Escuelas",()=>setTab("escuelas")),
     tileMas("cal","Esquema",()=>setTab("calendario")),
     tileMas("calc","Calculadora",calculadoraEsquema),
@@ -4671,7 +4750,7 @@ function driveAyuda(){ const pre=el("pre",{style:"white-space:pre-wrap;font-size
     el("ol",{class:"small",style:"padding-left:1.2em;display:flex;flex-direction:column;gap:6px"},
       el("li",{},"Tocá «Copiar código»."),el("li",{},"Abrí tu script de Google (script.google.com, el de la Biblioteca)."),el("li",{},"Andá al final del código, pegá lo copiado y guardá (💾). No borres lo que ya está."),el("li",{},"Arriba a la derecha: Implementar → Administrar implementaciones → ✏ editar → Versión: «Nueva versión» → Implementar. La dirección sigue siendo la misma."),el("li",{},"Si Google pide permisos, aceptalos. Volvé acá y tocá «Copia cifrada a Drive».")),
     el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:async()=>{ try{ await navigator.clipboard.writeText(DR_SCRIPT); toast("Código copiado"); }catch(e){ toast("No se pudo copiar: seleccionalo con el dedo"); } }},"Copiar código"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarOverlay()},"Cerrar")),pre)); }
-function driveCargaUtil(){ return JSON.stringify({version:3,fecha:iso(new Date()),pacientes:S.pacientes||[],visitas:S.visitas||[],lotes:S.lotes||[],turnos:S.turnos||[],frio:S.frio||[],organismos:S.organismos||[],papelera:S.papelera||[],logo:null,archivos:{},soloDatos:true}); }
+function driveCargaUtil(){ return JSON.stringify({version:3,fecha:iso(new Date()),pacientes:S.pacientes||[],visitas:S.visitas||[],lotes:S.lotes||[],turnos:S.turnos||[],frio:S.frio||[],organismos:S.organismos||[],casos:S.casos||[],papelera:S.papelera||[],logo:null,archivos:{},soloDatos:true}); }
 async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entrá con el PIN de administrador.");
   S.ajustes=S.ajustes||{}; let pw=S.ajustes.driveCopiaPw;
   if(!pw){ pw=await pedirTexto("Contraseña de las copias en Drive","Elegí una contraseña (mínimo 8 caracteres) para cifrar las copias que van a tu Drive. Sin ella NO se pueden abrir. Anotala en un lugar seguro aparte; la app la recuerda en este celular.",{repetir:true,min:8}); cerrarOverlay(); if(pw==null) return null; S.ajustes.driveCopiaPw=pw; save(); }
@@ -4679,10 +4758,10 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=25, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=26, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
-  const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
+  const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos",casos:"casos"};
   const vivo=x=>x&&x.deleted!==true;
   const lista=e=>{ const k=LISTAS[e]; if(!k) throw new Error("Entidad desconocida: "+e); return Array.isArray(S[k])?S[k]:[]; };
   return {
@@ -4695,7 +4774,7 @@ const Almacen=(function(){
     // Paso 2: sellado. Cada registro lleva id, updated_at (ms) y deleted. Los ids viejos se conservan; UUID solo en los nuevos.
     _h:new Map(),
     sellar(){ try{ if(window.__invBase||ROL!=="admin"||!S) return 0; let n=0; const ahora=Date.now();
-      for(const e of ["pacientes","visitas","lotes","turnos","frio","organismos"]){ if(!Array.isArray(S[e])) continue;
+      for(const e of ["pacientes","visitas","lotes","turnos","frio","organismos","casos"]){ if(!Array.isArray(S[e])) continue;
         for(const x of S[e]){ if(!x||typeof x!=="object") continue; if(e==="pacientes"&&!x.centroId) x.centroId=centroActualId(); if(!x.id) x.id=uid(); if(typeof x.deleted!=="boolean") x.deleted=false;
           const ua=x.updated_at; delete x.updated_at; const h=JSON.stringify(x); const k=e+":"+x.id; const antes=this._h.get(k);
           if(typeof ua==="number"&&(antes===undefined||antes===h)) x.updated_at=ua; else { x.updated_at=ahora; n++; }
@@ -5644,7 +5723,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="bb600abc8a";
+window.APP_VER="38c60aa7f4";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
