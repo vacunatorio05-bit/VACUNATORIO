@@ -1081,6 +1081,7 @@ function abrirPaciente(id){
     el("div",{},el("b",{},edadTexto(edadMeses(p.nac)))," · nació el "+fmt(p.nac)),
     el("div",{class:"small muted"},[docTxt(p),p.domicilio,p.barrio&&"B° "+p.barrio,p.telefono&&"Tel. "+p.telefono,p.tutor&&"Tutor: "+p.tutor,p.escuela&&(p.escuela+" "+(p.curso||"")),p.docente&&"Docente",p.verif].filter(Boolean).join(" · ")),
     etiquetasCond(p).length?el("div",{class:"chips"},etiquetasCond(p).map(t=>el("span",{class:"chip ex"},t))):el("div",{class:"small muted"},"Sin factores de riesgo cargados"),
+    padronesDe(p).length?el("div",{class:"small",style:"margin-top:6px"},el("b",{},"Padrones: "),padronesDe(p).join(" · ")):null,
     el("div",{class:"chips"},
       el("span",{class:"chip bad"},r.atrasada.length+" atrasadas"),
       el("span",{class:"chip warn"},r.pendiente.length+" le tocan ahora"),
@@ -1156,6 +1157,21 @@ function confirmarBorrar(p){
 }
 function fechaTexto(inp){ // escribe 15032019 y queda 15/03/2019
   const d=inp.value.replace(/\D/g,"").slice(0,8); let t=d; if(d.length>4) t=d.slice(0,2)+"/"+d.slice(2,4)+"/"+d.slice(4); else if(d.length>2) t=d.slice(0,2)+"/"+d.slice(2); inp.value=t; }
+/* ===================== PADRONES (A1): etiquetas por persona. Lista editable en Ajustes (S.ajustes.padronEtiquetas); en cada paciente: p.padrones (ids) y p.padronOtro ===================== */
+const PADRON_BASE=[{id:"hipertension",n:"Hipertensión"},{id:"diabetes",n:"Diabetes"},{id:"asma",n:"Asma"},{id:"epoc",n:"EPOC"},{id:"obesidad",n:"Obesidad"},{id:"embarazo",n:"Embarazo"},{id:"inmunosuprimido",n:"Inmunosuprimido"},{id:"otra",n:"Otra (especificar)"}];
+function padronCatalogo(){ const a=S.ajustes=S.ajustes||{}; if(!Array.isArray(a.padronEtiquetas)||!a.padronEtiquetas.length) a.padronEtiquetas=PADRON_BASE.map(x=>Object.assign({},x)); return a.padronEtiquetas; }
+function padronNombre(id){ const t=padronCatalogo().find(x=>x.id===id); return t?t.n:id; }
+function padronesAuto(p){ const out=[]; if(p.tipoPac==="alumno"||(!p.tipoPac&&p.escuela&&!p.docente)) out.push("Alumno"+(p.escuela?" · "+p.escuela:"")); if(p.tipoPac==="docente"||p.tipoPac==="personal") out.push((p.tipoPac==="docente"?"Docente":"Personal de escuela")+(p.escuela?" · "+p.escuela:"")); if(p.tipoPac==="adulto") out.push("Adulto mayor"+(p.geriatrico?" · "+p.geriatrico:"")); return out; }
+function padronesDe(p){ const out=padronesAuto(p); (p.padrones||[]).forEach(id=>{ out.push(id==="otra"&&p.padronOtro?"Otra: "+p.padronOtro:padronNombre(id)); }); return out; }
+function padronUI(sel,p){
+  const caja=el("div",{class:"chips",style:"gap:6px"}); const otroIn=el("input",{id:"p-padronOtro",placeholder:"Especificar cuál",value:p.padronOtro||"",autocomplete:"off"}); const otroLab=el("label",{class:"full",hidden:true},"Especificar",otroIn,el("span",{class:"small muted"},"Escribí cuál es el padrón. Ej.: celíaco, trasplantado, hemodiálisis."));
+  function pintar(){ caja.replaceChildren(...padronCatalogo().map(t=>{ const on=sel.has(t.id); return el("button",{type:"button",class:"chip"+(on?" ex":""),style:"min-height:36px;cursor:pointer;border:1px solid var(--line,#8884)","aria-pressed":on?"true":"false",onclick:()=>{ if(sel.has(t.id)) sel.delete(t.id); else sel.add(t.id); pintar(); }},(on?"✔ ":"")+t.n); })); otroLab.hidden=!sel.has("otra"); }
+  function editar(){ const L=padronCatalogo(); const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:8px"}); const nuevo=el("input",{placeholder:"Nueva etiqueta (ej.: Celíaco)",autocomplete:"off"});
+    const lista=el("div",{style:"display:flex;flex-direction:column;gap:6px"});
+    function rep(){ lista.replaceChildren(...L.map(t=>el("div",{class:"row",style:"align-items:center"},el("div",{class:"main"},t.n),t.id==="otra"?el("span",{class:"small muted"},"fija"):el("button",{type:"button",class:"btn ghost sm",onclick:()=>{ const i=L.findIndex(x=>x.id===t.id); if(i>=0) L.splice(i,1); sel.delete(t.id); save(); rep(); pintar(); }},"Sacar")))); }
+    rep(); cuerpo.append(el("p",{class:"small muted"},"Agregá o sacá etiquetas. Sacar una de la lista no se la quita a quien ya la tiene cargada."),lista,el("div",{class:"toolbar"},nuevo,el("button",{type:"button",class:"btn",onclick:()=>{ const n=nuevo.value.trim(); if(!n) return; if(L.some(x=>x.n.toLowerCase()===n.toLowerCase())){ toast("Esa etiqueta ya está"); return; } let id="e"+Date.now().toString(36); L.splice(Math.max(0,L.findIndex(x=>x.id==="otra")),0,{id,n}); save(); nuevo.value=""; rep(); pintar(); }},"Agregar"))); abrirSheet("Etiquetas de padrón",cuerpo); }
+  pintar(); const auto=padronesAuto(p);
+  return {nodo:el("details",{class:"full",open:sel.size>0},el("summary",{},"📋 Padrones (etiquetas)"),el("div",{class:"form",style:"margin-top:10px"},auto.length?el("div",{class:"full small muted"},"Según el tipo de paciente: "+auto.join(", ")+"."):null,el("div",{class:"full small muted"},"Tocá las que correspondan."),caja,otroLab,el("button",{type:"button",class:"btn ghost sm",style:"align-self:flex-start",onclick:editar},"✎ Editar la lista de etiquetas"))),otroIn:()=>otroIn.value.trim()}; }
 /* Condición del paciente en listas desplegables (reemplaza las casillas): tipo → detalle → «Agregar». Guarda en p.embarazada / p.grupos / p.riesgos / p.calendario */
 function condPacienteUI(ce,p,alCambiar){
   const TIPOS=[["calendario","Calendario"],["riesgo","Factor de riesgo"],["embarazada","Embarazada"],["puerpera","Puérpera"],["personal","Personal"],["otros","Otros"]];
@@ -1216,6 +1232,7 @@ function editarPaciente(id, base){
     grid=gridVacunas(t,{fecha:()=>fap.value});
     vacBox.replaceChildren(el("label",{class:"small",style:"display:flex;flex-direction:column;max-width:14em;margin-bottom:8px"},"Fecha de aplicación",fap),grid.node); grid.revisar(); }
   fap.addEventListener("change",()=>grid&&grid.revisar());
+  const padSel=new Set(p.padrones||[]); const padUI=padronUI(padSel,p);
   const form=el("form",{class:"form card"},
     el("label",{class:"full"},"Tipo de paciente *",tipoSel), el("label",{class:"full"},"Centro de salud",el("select",{id:"p-centro"},centros().map(ce=>el("option",{value:ce.id,selected:(p.centroId||centroActualId())===ce.id},ce.corto+(ce.lugar?" · "+ce.lugar:""))))), escLab, geriLab, espLab,
     el("label",{},"DNI (si no tiene, dejalo vacío)",dniIn), aviso,
@@ -1224,6 +1241,7 @@ function editarPaciente(id, base){
     campo("nombre","Nombre",{required:true,autocapitalize:"words",autocomplete:"off"}),
     el("label",{},"Fecha de nacimiento",fechaIn,edadInfo),
     condPacienteUI(ce,p,()=>{ if(grid&&!grid.seleccion().length) pintarVac(); }),
+    padUI.nodo,
     mas,
     el("details",{class:"full",id:"p-vacdet"},el("summary",{},"💉 Registrar vacunas aplicadas ahora (opcional)"),vacBox),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit",onclick:()=>{otro=false;}},"Guardar"),
@@ -1237,6 +1255,7 @@ function editarPaciente(id, base){
     p.grupos=[...ce.grupos];
     p.riesgos=[...ce.riesgos];
     p.riesgoOtro=form.querySelector("#p-riesgoOtro").value.trim();
+    p.padrones=[...padSel]; p.padronOtro=padSel.has("otra")?padUI.otroIn():"";
     if(!id){ const dup=p.dni&&S.pacientes.find(x=>x.dni===p.dni); if(dup){ toast("Ya hay un paciente con ese DNI"); return; } Almacen.alta("pacientes",p); }
     let nv=0; if(grid){ const f=fap.value||iso(hoy); p.historial=p.historial||[]; p.aplicadas=p.aplicadas||{};
       grid.seleccion().forEach(x=>{ if(p.historial.some(h=>h.dosis===x.rule.id&&h.fecha===f)) return; p.historial.push(registroDe(p,x,f,{})); recalcular(p,x.rule.id); nv++; }); }
@@ -4542,7 +4561,7 @@ async function driveCopiar(){ if(ROL!=="admin"||!VAULT.dk) throw new Error("Entr
   S.ajustes.driveCopiaFecha=iso(new Date()); save(); return {nombre:j.nombre||nombre,bytes:txt.length}; }
 function driveLinea(){ const f=(S.ajustes||{}).driveCopiaFecha; return f?"Última copia en Drive: "+f+".":"Todavía no hiciste copia en Drive."; }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=21, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=22, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5500,7 +5519,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="d9bd363de8";
+window.APP_VER="5e9474b0c4";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
