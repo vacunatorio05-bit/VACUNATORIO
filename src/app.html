@@ -2120,7 +2120,7 @@ function prepararOCR(c){ const x=c.getContext("2d",{willReadFrequently:true}); c
   const oscuro=suma/g.length<110; if(oscuro) for(let j=0;j<g.length;j++) g[j]=255-g[j];
   const hist=new Uint32Array(256); for(let j=0;j<g.length;j++) hist[g[j]|0]++; let acum=0, fondo=255; for(let v=0;v<256;v++){ acum+=hist[v]; if(acum>=g.length*0.8){ fondo=v; break; } } const corte=Math.max(90,fondo*0.74); // fondos de color o filas alternadas: todo lo claro pasa a blanco y queda solo el texto
   for(let i=0,j=0;i<d.length;i+=4,j++){ const v=g[j]>=corte?255:g[j]*0.7; d[i]=d[i+1]=d[i+2]=v; d[i+3]=255; } x.putImageData(im,0,0); return c; }
-async function ocrDe(canvas){ const w=await ocrWorker(); const r=await w.recognize(prepararOCR(canvas)); window._ocrUltimo=r.data; return r.data.text||""; }
+async function ocrDe(canvas){ const w=await ocrWorker(); const r=await w.recognize(prepararOCR(enderezarCanvas(canvas))); window._ocrUltimo=r.data; return r.data.text||""; }
 // Capturas de tablas (SISA, Acuario): cada fila ocupa varias líneas y la fecha queda en el medio. Se arma una fila por cada fecha con todas las palabras que están a su altura.
 function filasPorFecha(d){ const W=((d&&d.words)||[]).filter(w=>w.text&&w.text.trim()&&w.bbox); if(W.length<8) return ""; const cy=w=>(w.bbox.y0+w.bbox.y1)/2, hh=w=>w.bbox.y1-w.bbox.y0;
   const anchors=W.filter(w=>/^\(?\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{2,4}/.test(w.text)).sort((a,b)=>cy(a)-cy(b)); if(anchors.length<2) return "";
@@ -2442,6 +2442,53 @@ function cargarXLSX(){ if(window.XLSX) return Promise.resolve(); if(_xlsxP) retu
   _xlsxP=cargar("lib/xlsx.full.min.js").then(()=>{ if(!window.XLSX) throw new Error("no cargó"); }).catch(e=>{ _xlsxP=null; throw new Error("No pude abrir el lector de Excel. Abrí la app una vez con internet y probá de nuevo."); }); return _xlsxP; }
 const ACEPTA_FOTO="image/*", ACEPTA_DOC=".xlsx,.xls,.csv,.docx,.pdf,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain";
 function botonCarga(opts,txt){ return el("button",{type:"button",class:"btn ghost full",onclick:()=>dialogoCargaArchivo(opts||{})},txt||"📥 Cargar desde foto, captura, Excel, Word o PDF"); }
+/* ===================== CÁMARA CON GUÍA (paso B1): marco, aviso de calidad, enderezado. Todo en el celular. ===================== */
+// Calidad de una imagen en grises (g: Uint8ClampedArray w×h): brillo medio, nitidez (varianza del laplaciano) y % de píxeles quemados (reflejo)
+function calidadFoto(g,w,h){ let s=0,quem=0; for(let i=0;i<g.length;i++){ s+=g[i]; if(g[i]>=250) quem++; } const brillo=s/g.length, reflejo=quem/g.length;
+  let n=0,m=0,m2=0; for(let y=1;y<h-1;y++){ for(let x=1;x<w-1;x++){ const i=y*w+x, l=4*g[i]-g[i-1]-g[i+1]-g[i-w]-g[i+w]; n++; m+=l; m2+=l*l; } }
+  const nitidez=n?(m2/n-(m/n)*(m/n)):0; return {brillo,nitidez,reflejo}; }
+function mensajeCalidad(q){ if(q.brillo<70) return {ok:false,t:"Muy oscura: buscá más luz"}; if(q.brillo>248&&q.nitidez<150) return {ok:false,t:"Demasiado brillo o reflejo: inclinala un poco"}; if(q.nitidez<150) return {ok:false,t:"Movida o desenfocada: acercate despacio y esperá a que enfoque"}; return {ok:true,t:"Lista ✔ tocá el botón"}; }
+function aGrises(im){ const d=im.data, g=new Uint8ClampedArray(d.length/4); for(let i=0,j=0;i<d.length;i+=4,j++) g[j]=d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114; return g; }
+// Ángulo de inclinación del texto (grados, entre -8 y 8) buscando el giro que deja las líneas de texto más «rayadas»
+function anguloTexto(g,w,h){ const lado=Math.max(w,h); const k=lado>420?420/lado:1; const W=Math.round(w*k), H=Math.round(h*k); const px=[]; let suma=0;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ suma+=g[Math.floor(y/k)*w+Math.floor(x/k)]; } const corte=(suma/(W*H))*0.8;
+  for(let y=0;y<H;y++) for(let x=0;x<W;x++){ if(g[Math.floor(y/k)*w+Math.floor(x/k)]<corte) px.push(x-W/2,y-H/2); }
+  if(px.length<200) return 0; let mejor=0, mejorV=-1, v0=0;
+  for(let a=-8;a<=8.01;a+=0.5){ const r=a*Math.PI/180, sn=Math.sin(r), cs=Math.cos(r); const filas=new Float64Array(H*2+4); for(let i=0;i<px.length;i+=2){ const yy=Math.round(-px[i]*sn+px[i+1]*cs+H); if(yy>=0&&yy<filas.length) filas[yy]++; }
+    let mm=0; for(let i=0;i<filas.length;i++) mm+=filas[i]; mm/=filas.length; let vv=0; for(let i=0;i<filas.length;i++) vv+=(filas[i]-mm)*(filas[i]-mm); if(Math.abs(a)<0.01) v0=vv; if(vv>mejorV){ mejorV=vv; mejor=a; } }
+  if(Math.abs(mejor)<1||mejorV<v0*1.08) return 0; return mejor; }
+function enderezarCanvas(c){ try{ const x=c.getContext("2d",{willReadFrequently:true}); const im=x.getImageData(0,0,c.width,c.height); const a=anguloTexto(aGrises(im),c.width,c.height); if(!a) return c;
+    const o=document.createElement("canvas"); o.width=c.width; o.height=c.height; const y=o.getContext("2d"); y.fillStyle="#fff"; y.fillRect(0,0,o.width,o.height); y.translate(o.width/2,o.height/2); y.rotate(-a*Math.PI/180); y.drawImage(c,-c.width/2,-c.height/2); return o; }catch(e){ return c; } }
+function abrirCamaraGuia(alFoto,alFallar){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ alFallar&&alFallar("Este celular no deja abrir la cámara desde la app."); return; }
+  const cont=el("div",{style:"position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;color:#fff"});
+  const video=el("video",{autoplay:true,playsinline:true,muted:true,style:"flex:1;min-height:0;width:100%;object-fit:cover;background:#000"}); video.muted=true;
+  const marco=el("div",{style:"position:absolute;left:6%;right:6%;top:10%;bottom:26%;border:3px solid #fff;border-radius:12px;box-shadow:0 0 0 9999px rgba(0,0,0,.45);pointer-events:none"});
+  const aviso=el("div",{style:"position:absolute;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 8px);text-align:center;font-weight:700;padding:8px 12px;font-size:1rem"},"Abriendo cámara…");
+  const ayuda=el("div",{style:"position:absolute;left:0;right:0;bottom:calc(26% + 6px);text-align:center;font-size:.85rem;opacity:.9"},"Poné el documento o la pantalla dentro del marco");
+  const visor=el("div",{style:"position:relative;flex:1;min-height:0;display:flex"},video,marco,aviso,ayuda);
+  let stream=null, timer=null; const cerrar=()=>{ clearInterval(timer); try{ stream&&stream.getTracks().forEach(t=>t.stop()); }catch(e){} cont.remove(); };
+  const btnFoto=el("button",{type:"button",style:"width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#e33;color:#fff;font-size:0","aria-label":"Sacar foto"},"Sacar foto");
+  const btnLuz=el("button",{type:"button",class:"btn ghost sm",hidden:true,style:"color:#fff;border-color:#fff"},"🔦 Luz");
+  const btnCerrar=el("button",{type:"button",class:"btn ghost sm",style:"color:#fff;border-color:#fff",onclick:cerrar},"✕ Cancelar");
+  const barra=el("div",{style:"display:flex;align-items:center;justify-content:space-around;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));background:#000"},btnCerrar,btnFoto,btnLuz);
+  cont.append(visor,barra); document.body.append(cont);
+  const mini=document.createElement("canvas"); const mx=mini.getContext("2d",{willReadFrequently:true}); let ultimo={ok:false};
+  function medir(){ if(!video.videoWidth||!marco.isConnected) return; const W=video.videoWidth,H=video.videoHeight; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
+    const sx=Math.max(0,(mr.left-r.left+offx)/esc), sy=Math.max(0,(mr.top-r.top+offy)/esc), sw=Math.min(W-sx,mr.width/esc), sh=Math.min(H-sy,mr.height/esc); if(sw<8||sh<8) return; const k=Math.min(1,360/sw); mini.width=Math.max(8,Math.round(sw*k)); mini.height=Math.max(8,Math.round(sh*k)); mx.drawImage(video,sx,sy,sw,sh,0,0,mini.width,mini.height);
+    const im=mx.getImageData(0,0,mini.width,mini.height); ultimo=mensajeCalidad(calidadFoto(aGrises(im),mini.width,mini.height)); aviso.textContent=ultimo.t; aviso.style.background=ultimo.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)"; marco.style.borderColor=ultimo.ok?"#4f4":"#fff"; }
+  function sacar(){ if(!video.videoWidth) return; const W=video.videoWidth,H=video.videoHeight; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
+    const m=0.03; let sx=(mr.left-r.left+offx)/esc, sy=(mr.top-r.top+offy)/esc, sw=mr.width/esc, sh=mr.height/esc; sx=Math.max(0,sx-sw*m); sy=Math.max(0,sy-sh*m); sw=Math.min(W-sx,sw*(1+2*m)); sh=Math.min(H-sy,sh*(1+2*m));
+    const c=document.createElement("canvas"); c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); const calidad=ultimo;
+    const prev=el("img",{style:"flex:1;min-height:0;width:100%;object-fit:contain;background:#000"}); const dataUrl=c.toDataURL("image/jpeg",0.9); prev.src=dataUrl;
+    const msg=el("div",{style:"text-align:center;padding:8px;font-weight:700;background:"+(calidad.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)")},calidad.ok?"Se ve bien":"Ojo: "+calidad.t+". Si no se lee, repetila.");
+    const usar=el("button",{type:"button",class:"btn",onclick:()=>{ c.toBlob(b=>{ cerrar(); alFoto(new File([b],"foto_camara_"+Date.now()+".jpg",{type:"image/jpeg"})); },"image/jpeg",0.92); }},"✔ Usar esta foto");
+    const otra=el("button",{type:"button",class:"btn ghost",style:"color:#fff;border-color:#fff",onclick:()=>{ cont.replaceChildren(visor,barra); }},"↺ Repetir");
+    cont.replaceChildren(msg,prev,el("div",{style:"display:flex;gap:12px;justify-content:center;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));background:#000"},otra,usar)); }
+  btnFoto.onclick=sacar;
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:4096},height:{ideal:2160}},audio:false}).then(s=>{ stream=s; video.srcObject=s; video.play&&video.play().catch(()=>{});
+    const tr=s.getVideoTracks()[0]; try{ const cap=tr.getCapabilities&&tr.getCapabilities(); if(cap&&cap.focusMode&&cap.focusMode.includes("continuous")) tr.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{}); if(cap&&cap.torch){ let on=false; btnLuz.hidden=false; btnLuz.onclick=()=>{ on=!on; tr.applyConstraints({advanced:[{torch:on}]}).catch(()=>{}); }; } }catch(e){}
+    timer=setInterval(medir,500); }).catch(e=>{ cerrar(); alFallar&&alFallar(/denied|permission|NotAllowed/i.test((e&&e.name)+" "+(e&&e.message))?"No diste permiso para usar la cámara. Podés darlo en los ajustes del navegador, o usar «Elegir archivos».":"No se pudo abrir la cámara."); }); }
 function dialogoCargaArchivo(opts){ opts=opts||{};
   const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"}); const avisos=el("div");
   const alElegir=async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; await procesar(fs); };
@@ -2455,7 +2502,7 @@ function dialogoCargaArchivo(opts){ opts=opts||{};
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
     el("div",{class:"card"},el("h3",{},"📥 Cargar desde foto o archivo"),el("p",{},"Elegí la captura de la historia clínica, la foto del DNI (frente y dorso), el carnet, o una planilla de Excel, Word o PDF con pacientes y vacunas (columnas: apellido, nombre, DNI, nacimiento, vacuna, dosis, fecha, lote, vacunador). Podés elegir varios juntos."),
       el("p",{class:"small"},el("b",{},"Todo se lee en este celular."),", no se envía ninguna foto ni dato a internet. Antes de guardar vas a ver todo lo leído para corregirlo."),
-      el("button",{class:"btn big",onclick:()=>inp.click()},"📎 Elegir archivos (foto, captura, Excel, Word, PDF)"),el("p",{class:"small muted",style:"margin:6px 0 0"},"Podés elegir varios a la vez, por ejemplo la captura de la historia clínica y el Excel. La app los lee juntos y los une por DNI o nombre.")),
+      el("button",{class:"btn big",onclick:()=>abrirCamaraGuia(f=>procesar([f]),m=>{ toast(m); })},"📷 Sacar foto con guía (recomendado)"),el("button",{class:"btn ghost big",onclick:()=>inp.click()},"📎 Elegir archivos (foto, captura, Excel, Word, PDF)"),el("p",{class:"small muted",style:"margin:6px 0 0"},"Podés elegir varios a la vez, por ejemplo la captura de la historia clínica y el Excel. La app los lee juntos y los une por DNI o nombre.")),
     el("div",{class:"card small"},el("b",{},"Qué lee bien: "),"capturas de pantalla, texto impreso, PDF con texto, Excel, CSV, Word (.docx) y el código de barras del dorso del DNI.",el("br"),el("b",{},"Qué lee mal: "),"letra a mano, fotos borrosas, torcidas, con sombras o reflejos, y carnets con sellos encima del texto. Si algo no se lee, queda en blanco para que lo completes."),
     estado,barra,btnCancel,avisos,inp);
   abrirOverlay("Cargar desde archivo",c); }
