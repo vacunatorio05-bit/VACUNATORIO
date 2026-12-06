@@ -4478,7 +4478,7 @@ function genClaveRec(){ const b=rnd(25); const s=[...b].map(x=>ALFA_REC[x&31]).j
 const normRec=t=>String(t||"").toUpperCase().replace(/[^A-Z0-9]/g,"");
 function bovedaEstado(){ try{ if(localStorage.getItem(KEYV2)) return "v2"; if(localStorage.getItem(KEY)) return "v1"; }catch(e){} return "nuevo"; }
 function bovedaEnv(){ try{ return JSON.parse(localStorage.getItem(KEYV2)); }catch(e){ return null; } }
-async function bovedaCargar(env,raw){ const dk=await dkImportar(raw); const txt=await descifrarTxt(env.data,dk); const d=JSON.parse(txt); Object.assign(S,d); VAULT.dk=dk; VAULT.raw=raw; VAULT.env=env; }
+async function bovedaCargar(env,raw){ const dk=await dkImportar(raw); const txt=await descifrarTxt(env.data,dk); const d=JSON.parse(txt); Object.assign(S,d); VAULT.dk=dk; VAULT.raw=raw; VAULT.env=env; try{ await dbSiMasNueva(dk); }catch(e){} }
 async function bovedaAbrir(pin){ const env=bovedaEnv(); if(!env) return null; for(const [n,rol] of [["admin","admin"],["guest","invitado"]]){ const w=env.w&&env.w[n]; if(!w) continue; const raw=await desenvolver(pin,w); if(raw){ await bovedaCargar(env,raw); return rol; } } return null; }
 async function bovedaCrear(pin){ const raw=rnd(32); const rec=genClaveRec(); const dk=await dkImportar(raw); S.pinHash=await hashPin(pin); delete S.ajustes.pinInvitado;
   const env={v:2,w:{admin:await envolver(pin,raw),rec:await envolver(normRec(rec),raw)},h:{}}; const txt=JSON.stringify(S); env.data=await cifrarTxt(txt,dk);
@@ -4486,14 +4486,16 @@ async function bovedaCrear(pin){ const raw=rnd(32); const rec=genClaveRec(); con
   const back=bovedaEnv(); const r2=await desenvolver(pin,back.w.admin); if(!r2||(await descifrarTxt(back.data,await dkImportar(r2)))!==txt){ localStorage.removeItem(KEYV2); throw new Error("No se pudo verificar el cifrado"); }
   VAULT.dk=dk; VAULT.raw=raw; VAULT.env=env; return rec; }
 async function adjuntosACifrar(){ for(const a of (S.adjuntos||[])){ try{ const x=await ADJ.op("readonly",st=>st.get(a.id)); if(typeof x==="string") await ADJ.put(a.id,x); }catch(e){} } }
-function bovedaFlush(){ if(!VAULT.dk) return VAULT.cola; clearTimeout(VAULT.t); if(!VAULT.sucio) return VAULT.cola; VAULT.sucio=false; try{ Almacen.sellar(); }catch(e){} const txt=JSON.stringify(S);
-  VAULT.cola=VAULT.cola.then(async()=>{ try{ VAULT.env.data=await cifrarTxt(txt); localStorage.setItem(KEYV2,JSON.stringify(VAULT.env)); }catch(e){ toast("No se pudo guardar en este celular. Hacé una copia de seguridad."); } }); return VAULT.cola; }
+function bovedaFlush(){ if(!VAULT.dk) return VAULT.cola; clearTimeout(VAULT.t); if(!VAULT.sucio) return VAULT.cola; VAULT.sucio=false; try{ Almacen.sellar(); }catch(e){} S.guardadoEn=Date.now(); const txt=JSON.stringify(S);
+  VAULT.cola=VAULT.cola.then(async()=>{ let okL=true; try{ VAULT.env.data=await cifrarTxt(txt); localStorage.setItem(KEYV2,JSON.stringify(VAULT.env)); }catch(e){ okL=false; }
+    let okD=false; try{ okD=await dbEspejo(txt); }catch(e){}
+    if(!okL&&!okD) toast("No se pudo guardar en este celular. Hacé una copia de seguridad."); }); return VAULT.cola; }
 function bovedaPersistir(){ VAULT.sucio=true; return bovedaFlush(); }
 function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v){ toast("Solo el administrador puede "+v+". No se guardó ese cambio."); setTimeout(()=>bloquear(),1800); return; } }
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=20, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=21, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -4632,7 +4634,7 @@ async function entrarApp(nuevo,aviso){ document.body.classList.remove("bloqueado
   if(!nuevo) almacenPrevia(); else if(ROL==='admin'){ S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); }
   if(ROL==='admin'){ centroMigrar(); orgSembrar(); }
   save(true); await bovedaFlush(); window.__invBase=ROL==="invitado"?snapInvitado():null; pintarLogo(); pintarCentro(); render(); aplicarRol(); ULT_TOQUE=Date.now();
-  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); setTimeout(()=>{ dbCopiar().catch(()=>{}); },4000); if(ROL==="admin"&&!(S.ajustes||{}).centroElegido) setTimeout(()=>abrirCentro(true),2200); }
+  if(aviso) toast(aviso); else if(ROL==="invitado") toast("Entraste como Invitado: podés agregar, no borrar ni modificar"); setTimeout(avisoDiario,1500); if(window.__desdeBaseNueva&&ROL==="admin"){ window.__desdeBaseNueva=false; setTimeout(()=>toast("Se recuperaron datos más nuevos de la base nueva del celular."),2500); } setTimeout(()=>{ dbCopiar().catch(()=>{}); },4000); if(ROL==="admin"&&!(S.ajustes||{}).centroElegido) setTimeout(()=>abrirCentro(true),2200); }
 // Cierra solo (vuelve a pedir PIN) si no se toca nada durante 5 minutos o si la app queda 1 minuto en segundo plano
 let ULT_TOQUE=Date.now(), OCULTO_DESDE=0;
 ["pointerdown","keydown","touchstart","scroll"].forEach(ev=>addEventListener(ev,()=>{ ULT_TOQUE=Date.now(); },{passive:true,capture:true}));
@@ -5253,6 +5255,28 @@ function cargarDexie(){ if(window.Dexie) return Promise.resolve(); if(_dexieP) r
 async function dbNueva(){ if(_db) return _db; await cargarDexie(); const d=new Dexie(DB_NOMBRE); const esq={}; DB_TABLAS.forEach(t=>{ esq[t]="id,updated_at"; }); esq.ajustes="id"; esq.meta="clave"; d.version(1).stores(esq); await d.open(); _db=d; return d; }
 async function dbEstado(){ try{ const d=await dbNueva(); const n={}; for(const t of DB_TABLAS) n[t]=await d.table(t).count(); return {ok:true,n,total:Object.values(n).reduce((a,b)=>a+b,0)}; }catch(e){ return {ok:false,error:(e&&e.message)||String(e)}; } }
 /* Etapa 2.3: copia CIFRADA (misma llave de la bóveda) de todos los registros a la base nueva, verificada de a uno. NO borra ni cambia el guardado original. */
+/* Etapa 2.4: cada guardado también se escribe (cifrado, solo lo que cambió) en la base nueva. Al abrir, si la base nueva tiene datos MÁS NUEVOS que el bloque viejo, se usan esos. El bloque viejo sigue guardándose como respaldo. */
+const _cache={}; let _espejando=Promise.resolve();
+function dbEspejo(txt){ const t=_espejando.then(()=>dbEspejoHacer(txt)); _espejando=t.catch(()=>{}); return t; }
+async function dbEspejoHacer(txt){ try{ const d=await dbNueva(); const o=JSON.parse(txt); const dk=VAULT.dk; if(!dk) return false;
+    for(const t of DB_TABLAS){ const lista=(Array.isArray(o[t])?o[t]:[]).filter(x=>x&&x.id!=null); const c=_cache[t]=_cache[t]||{}; const vistos=new Set(); const filas=[];
+      for(const r of lista){ const id=String(r.id); vistos.add(id); const s=JSON.stringify(r); if(c[id]!==s){ filas.push({id:id,updated_at:r.updated_at||"",c:await cifrarTxt(s,dk),_s:s}); } }
+      const sobran=Object.keys(c).filter(k=>!vistos.has(k));
+      if(!Object.keys(c).length){ const ex=(await d.table(t).toCollection().primaryKeys()).filter(k=>!vistos.has(k)); sobran.push(...ex); }
+      if(sobran.length) await d.table(t).bulkDelete(sobran);
+      if(filas.length) await d.table(t).bulkPut(filas.map(f=>({id:f.id,updated_at:f.updated_at,c:f.c})));
+      sobran.forEach(k=>{ delete c[k]; }); filas.forEach(f=>{ c[f.id]=f._s; }); }
+    const resto={}; Object.keys(o).forEach(k=>{ if(DB_TABLAS.indexOf(k)<0&&k!=="ajustes"&&k!=="guardadoEn") resto[k]=o[k]; });
+    const tA=JSON.stringify(o.ajustes||{}), tR=JSON.stringify(resto);
+    if(_cache.__a!==tA){ await d.table("ajustes").put({id:"ajustes",updated_at:"",c:await cifrarTxt(tA,dk)}); _cache.__a=tA; }
+    if(_cache.__r!==tR){ await d.table("meta").put({clave:"resto",c:await cifrarTxt(tR,dk)}); _cache.__r=tR; }
+    await d.table("meta").put({clave:"stamp",v:o.guardadoEn||0}); return true;
+  }catch(e){ Object.keys(_cache).forEach(k=>{ delete _cache[k]; }); return false; } }
+async function dbSiMasNueva(dk){ const d=await dbNueva(); const m=await d.table("meta").get("stamp"); if(!m||!(m.v>(S.guardadoEn||0))) return false;
+  const nuevo={}; for(const t of DB_TABLAS){ const f=await d.table(t).toArray(); nuevo[t]=[]; for(const x of f) nuevo[t].push(JSON.parse(await descifrarTxt(x.c,dk))); }
+  const a=await d.table("ajustes").get("ajustes"), r=await d.table("meta").get("resto"); if(!a||!r) return false;
+  const aj=JSON.parse(await descifrarTxt(a.c,dk)), resto=JSON.parse(await descifrarTxt(r.c,dk));
+  Object.assign(S,resto); DB_TABLAS.forEach(t=>{ S[t]=nuevo[t]; }); S.ajustes=aj; S.guardadoEn=m.v; window.__desdeBaseNueva=true; return true; }
 let _copiando=false;
 async function dbCopiar(){ if(_copiando||ROL!=="admin"||!VAULT.dk) return null; _copiando=true;
   try{ const d=await dbNueva(); const fuente={}; let total=0;
@@ -5275,7 +5299,7 @@ async function dbCopiar(){ if(_copiando||ROL!=="admin"||!VAULT.dk) return null; 
   }catch(e){ const r={ok:false,error:(e&&e.message)||String(e)}; try{ const d=await dbNueva(); await d.table("meta").put({clave:"copia",res:r}); }catch(_){} return r; } finally{ _copiando=false; } }
 async function dbUltimaCopia(){ try{ const d=await dbNueva(); const m=await d.table("meta").get("copia"); return m?m.res:null; }catch(e){ return null; } }
 function mb(n){ return n>=1048576?(n/1048576).toFixed(n>=10485760?0:1)+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
-function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p"); const dbLinea=el("div",{class:"small muted"},"Base nueva: revisando…"); const cpLinea=el("div",{class:"small muted"},"Copia de seguridad en la base nueva: revisando…"); const pintaCp=r=>{ cpLinea.textContent=!r?"Copia en la base nueva: todavía no se hizo.":(r.ok?"✔ Copia cifrada en la base nueva: "+r.total+" registros verificados uno por uno ("+r.fecha+").":"⚠ Copia en la base nueva con diferencias ("+(r.mal||r.error)+"). Tus datos originales están bien."); }; dbUltimaCopia().then(pintaCp); const cpBtn=el("button",{class:"btn sec",type:"button",onclick:async()=>{ if(ROL!=="admin"||!VAULT.dk){ toast("Entrá con el PIN de administrador."); return; } cpLinea.textContent="Copiando y verificando…"; const r=await dbCopiar(); if(!r) toast("Ya hay una copia en curso. Probá en unos segundos."); else { pintaCp(r); dbEstado().then(e=>{ if(e.ok) dbLinea.textContent="Base nueva (en preparación, todavía no se usa): lista, "+e.total+" registros."; }); } }},"Copiar y verificar ahora"); dbEstado().then(e=>{ dbLinea.textContent=e.ok?"Base nueva (en preparación, todavía no se usa): lista, "+e.total+" registros.":"Base nueva: no pudo abrirse en este celular ("+e.error+"). No afecta tus datos."; });
+function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p"); const dbLinea=el("div",{class:"small muted"},"Base nueva: revisando…"); const cpLinea=el("div",{class:"small muted"},"Copia de seguridad en la base nueva: revisando…"); const pintaCp=r=>{ cpLinea.textContent=!r?"Copia en la base nueva: todavía no se hizo.":(r.ok?"✔ Copia cifrada en la base nueva: "+r.total+" registros verificados uno por uno ("+r.fecha+").":"⚠ Copia en la base nueva con diferencias ("+(r.mal||r.error)+"). Tus datos originales están bien."); }; dbUltimaCopia().then(pintaCp); const cpBtn=el("button",{class:"btn sec",type:"button",onclick:async()=>{ if(ROL!=="admin"||!VAULT.dk){ toast("Entrá con el PIN de administrador."); return; } cpLinea.textContent="Copiando y verificando…"; const r=await dbCopiar(); if(!r) toast("Ya hay una copia en curso. Probá en unos segundos."); else { pintaCp(r); dbEstado().then(e=>{ if(e.ok) dbLinea.textContent="Base nueva del celular: lista, "+e.total+" registros."; }); } }},"Copiar y verificar ahora"); dbEstado().then(e=>{ dbLinea.textContent=e.ok?"Base nueva del celular: lista, "+e.total+" registros.":"Base nueva: no pudo abrirse en este celular ("+e.error+"). No afecta tus datos."; });
   (async()=>{ try{ const st=navigator.storage; if(!st||!st.estimate){ p.textContent="Este navegador no informa el espacio."; return; }
       const e=await st.estimate(); let pers=null; try{ if(st.persisted) pers=await st.persisted(); if(pers===false&&st.persist) pers=await st.persist(); }catch(_){}
       let datos=0; try{ datos=(localStorage.getItem(KEYV2)||"").length+(localStorage.getItem(KEYPREV)||"").length; }catch(_){}
@@ -5428,7 +5452,7 @@ iniciar();
 </script>
 
 <script>
-window.APP_VER="878f2f84c6";
+window.APP_VER="6d56ea34bc";
 // Actualización automática: busca versión nueva al abrir y al volver a la app; si hay, se recarga sola (si no estás cargando algo).
 if("serviceWorker" in navigator){
   let habiaControl=!!navigator.serviceWorker.controller, pendiente=false;
