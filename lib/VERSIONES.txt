@@ -3,3 +3,4 @@ Librerías servidas desde el propio sitio (sin CDN):
 - jsPDF 4.2.1 (jspdf.umd.min.js)
 - pdf.js 5.4.149 build "legacy" (pdf.min.mjs + pdf.worker.min.mjs). Corrige CVE-2024-4367. Se usa con isEvalSupported:false.
 - Leaflet 1.9.4 (leaflet.js, leaflet.css, images/)
+- Dexie 4.4.7 (dexie.min.js): base IndexedDB (Etapa 2)

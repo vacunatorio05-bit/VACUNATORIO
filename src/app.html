@@ -4285,7 +4285,7 @@ function save(silencio){ if(window.__invBase){ const v=violacionInvitado(); if(v
   try{ normalizarIds(); }catch(e){}
   if(!VAULT.dk) return; VAULT.sucio=true; clearTimeout(VAULT.t); VAULT.t=setTimeout(bovedaFlush,120); if(!silencio) avisoGuardado(); }
 /* ===== ALMACÉN (pasos 0 y 1): marca de versión + copia previa + lectura ordenada de los datos. Todavía NADIE lo usa para guardar. ===== */
-const ESQUEMA=18, KEYPREV=KEYV2+"_prev";
+const ESQUEMA=19, KEYPREV=KEYV2+"_prev";
 function almacenPrevia(){ try{ if(ROL!=="admin"||!S||(S.esquema||0)>=ESQUEMA) return; const raw=localStorage.getItem(KEYV2); if(raw) localStorage.setItem(KEYPREV,raw); S.esquema=ESQUEMA; S.esquemaFecha=iso(new Date()); S.esquemaPrevia=!!raw; }catch(e){ /* sin lugar: no se marca y se reintenta la próxima vez */ } }
 const Almacen=(function(){
   const LISTAS={pacientes:"pacientes",visitas:"visitas",lotes:"lotes",turnos:"turnos",frio:"frio",organismos:"organismos"};
@@ -5038,14 +5038,20 @@ function vistaImport(){
   abrirOverlay("Importar planilla",c);
 }
 
+/* ===================== BASE NUEVA (IndexedDB con Dexie) — Etapa 2.2: se crea en paralelo, todavía no se usa ===================== */
+const DB_NOMBRE="vacunatorio_v3", DB_TABLAS=["pacientes","visitas","lotes","turnos","frio","organismos"];
+let _dexieP=null, _db=null;
+function cargarDexie(){ if(window.Dexie) return Promise.resolve(); if(_dexieP) return _dexieP; _dexieP=new Promise((ok,mal)=>{ const sc=document.createElement("script"); sc.src="lib/dexie.min.js"; sc.onload=()=>window.Dexie?ok():mal(new Error("x")); sc.onerror=()=>mal(new Error("x")); document.head.append(sc); }).catch(e=>{ _dexieP=null; throw e; }); return _dexieP; }
+async function dbNueva(){ if(_db) return _db; await cargarDexie(); const d=new Dexie(DB_NOMBRE); const esq={}; DB_TABLAS.forEach(t=>{ esq[t]="id,updated_at"; }); esq.ajustes="id"; esq.meta="clave"; d.version(1).stores(esq); await d.open(); _db=d; return d; }
+async function dbEstado(){ try{ const d=await dbNueva(); const n={}; for(const t of DB_TABLAS) n[t]=await d.table(t).count(); return {ok:true,n,total:Object.values(n).reduce((a,b)=>a+b,0)}; }catch(e){ return {ok:false,error:(e&&e.message)||String(e)}; } }
 function mb(n){ return n>=1048576?(n/1048576).toFixed(n>=10485760?0:1)+" MB":Math.max(1,Math.round(n/1024))+" KB"; }
-function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p");
+function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del celular"),el("p",{class:"small muted"},"Calculando…")); const p=c.querySelector("p"); const dbLinea=el("div",{class:"small muted"},"Base nueva: revisando…"); dbEstado().then(e=>{ dbLinea.textContent=e.ok?"Base nueva (en preparación, todavía no se usa): lista, "+e.total+" registros.":"Base nueva: no pudo abrirse en este celular ("+e.error+"). No afecta tus datos."; });
   (async()=>{ try{ const st=navigator.storage; if(!st||!st.estimate){ p.textContent="Este navegador no informa el espacio."; return; }
       const e=await st.estimate(); let pers=null; try{ if(st.persisted) pers=await st.persisted(); if(pers===false&&st.persist) pers=await st.persist(); }catch(_){}
       let datos=0; try{ datos=(localStorage.getItem(KEYV2)||"").length+(localStorage.getItem(KEYPREV)||"").length; }catch(_){}
       const usado=e.usage||0, cupo=e.quota||0, pc=cupo?Math.round(usado*1000/cupo)/10:0;
       p.replaceChildren(el("div",{},"Usado por la app: ",el("b",{},mb(usado)),cupo?" de "+mb(cupo)+" ("+pc+"%)":""),
-        el("div",{class:"small muted"},"Datos de pacientes (con su copia previa): "+mb(datos)),
+        el("div",{class:"small muted"},"Datos de pacientes (con su copia previa): "+mb(datos)),dbLinea,
         el("div",{class:"small",style:pers?"":"color:var(--warn);font-weight:700"},pers?"✔ El celular protege los datos: no los borra solo si falta lugar.":"⚠ El celular puede borrar los datos de la app si se queda sin lugar. Instalá la app (Agregar a pantalla de inicio) y hacé copias seguido."),
         ...(pc>=70?[el("div",{class:"small",style:"color:var(--warn);font-weight:700"},"Queda poco lugar. Hacé una copia y liberá espacio.")]:[])); }catch(_){ p.textContent="No pude calcular el espacio."; } })(); return c; }
 function vDatos(v){
