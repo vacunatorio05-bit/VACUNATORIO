@@ -11,7 +11,7 @@ let MAPA=null, CAPA=null, filtroVis="30";
 function mapaDisponible(){ return !!(window.L && navigator.onLine!==undefined); }
 function vVisitas(v){
   S.visitas=S.visitas||[];
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Visitas"),el("button",{class:"btn",onclick:()=>nuevaVisita(null)},"+ Nueva visita")));
+  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Visitas"),el("button",{class:"btn",onclick:()=>nuevaVisita(null)},"+ Nueva visita"),el("button",{class:"btn ghost sm",onclick:()=>visitasDeFoto()},"📷 Desde foto")));
   v.append(el("div",{class:"toolbar"},el("label",{class:"btn ghost sm"},"⬆ Subir visitas (Excel)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.kml,.kmz,application/vnd.google-earth.kml+xml",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) leerArchivo(f); }})),botonImportarMapa(),el("button",{class:"btn ghost sm",onclick:()=>exportarMapa(S.visitas.filter(x=>!x.ejemplo))},"🗺 Bajar mapas para Google My Maps")));
   v.append(barraRapida({visita:{adjuntar:f=>{ const x=nuevaVisita(null); setTimeout(()=>x&&x.adjuntar(f),50); }}}));
   v.append(el("input",{id:"vis-q",type:"search",placeholder:"Buscar por dirección, persona, detalle o resultado",value:FILTRO_VIS_Q,"aria-label":"Buscar visitas",oninput:e=>{ FILTRO_VIS_Q=e.target.value; clearTimeout(FILTRO_VIS_T); FILTRO_VIS_T=setTimeout(()=>{ render(); const x=$("#vis-q"); if(x){ x.focus(); x.setSelectionRange(x.value.length,x.value.length); } },250); }}));

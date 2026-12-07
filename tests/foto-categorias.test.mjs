@@ -26,3 +26,13 @@ describe("organismos leídos de una foto", () => {
     expect(t).toMatch(/387-4001122$/);
   });
 });
+
+describe("visitas leídas de una foto", () => {
+  it("dirección y personas; ignora títulos", () => {
+    const r = w.visitasParse("RECORRIDA DEL SECTOR\nCalle Mitre 120, Perez Ana\nBelgrano 45 - Gomez Luis\nmanzana 7 lote 3");
+    expect(r.length).toBe(3);
+    expect(r[0].direccion).toMatch(/Mitre 120/);
+    expect(r[0].personas).toMatch(/Perez/);
+    expect(r[1].direccion).toMatch(/Belgrano 45/);
+  });
+});
