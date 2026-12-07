@@ -2087,23 +2087,29 @@ function abrirCamaraGuia(alFoto,alFallar){
   const btnFoto=el("button",{type:"button",style:"width:76px;height:76px;border-radius:50%;border:5px solid #fff;background:#e33;color:#fff;font-size:0","aria-label":"Sacar foto"},"Sacar foto");
   const btnLuz=el("button",{type:"button",class:"btn ghost sm",hidden:true,style:"color:#fff;border-color:#fff"},"🔦 Luz");
   const btnCerrar=el("button",{type:"button",class:"btn ghost sm",style:"color:#fff;border-color:#fff",onclick:cerrar},"✕ Cancelar");
-  const barra=el("div",{style:"display:flex;align-items:center;justify-content:space-around;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));background:#000"},btnCerrar,btnFoto,btnLuz);
+  const nat=el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f){ cerrar(); alFoto(f); } }});
+  const btnNat=el("button",{type:"button",class:"btn ghost sm",style:"color:#fff;border-color:#fff",onclick:()=>nat.click()},"📱 Cámara del celular");
+  const barra=el("div",{style:"display:flex;align-items:center;justify-content:space-around;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));background:#000"},btnCerrar,btnFoto,btnLuz,btnNat,nat);
   cont.append(visor,barra); document.body.append(cont);
   const mini=document.createElement("canvas"); const mx=mini.getContext("2d",{willReadFrequently:true}); let ultimo={ok:false};
   function medir(){ if(!video.videoWidth||!marco.isConnected) return; const W=video.videoWidth,H=video.videoHeight; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
     const sx=Math.max(0,(mr.left-r.left+offx)/esc), sy=Math.max(0,(mr.top-r.top+offy)/esc), sw=Math.min(W-sx,mr.width/esc), sh=Math.min(H-sy,mr.height/esc); if(sw<8||sh<8) return; const k=Math.min(1,360/sw); mini.width=Math.max(8,Math.round(sw*k)); mini.height=Math.max(8,Math.round(sh*k)); mx.drawImage(video,sx,sy,sw,sh,0,0,mini.width,mini.height);
     const im=mx.getImageData(0,0,mini.width,mini.height); ultimo=mensajeCalidad(calidadFoto(aGrises(im),mini.width,mini.height)); aviso.textContent=ultimo.t; aviso.style.background=ultimo.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)"; marco.style.borderColor=ultimo.ok?"#4f4":"#fff"; }
-  function sacar(){ if(!video.videoWidth) return; const W=video.videoWidth,H=video.videoHeight; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
+  let ic=null; async function fotoCompleta(){ try{ if(!ic||!window.ImageCapture) return null; const bl=await ic.takePhoto(); return await createImageBitmap(bl); }catch(e){ return null; } }
+  async function sacar(){ if(!video.videoWidth) return; const W=video.videoWidth,H=video.videoHeight; btnFoto.disabled=true; const full=await fotoCompleta(); btnFoto.disabled=false; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
     const m=0.03; let sx=(mr.left-r.left+offx)/esc, sy=(mr.top-r.top+offy)/esc, sw=mr.width/esc, sh=mr.height/esc; sx=Math.max(0,sx-sw*m); sy=Math.max(0,sy-sh*m); sw=Math.min(W-sx,sw*(1+2*m)); sh=Math.min(H-sy,sh*(1+2*m));
-    const c=document.createElement("canvas"); c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); const calidad=ultimo;
-    const prev=el("img",{style:"flex:1;min-height:0;width:100%;object-fit:contain;background:#000"}); const dataUrl=c.toDataURL("image/jpeg",0.9); prev.src=dataUrl;
+    const c=document.createElement("canvas"); const fm=full&&Math.abs(full.width/full.height-W/H)<0.03*(W/H);
+    if(fm){ const q=full.width/W; c.width=Math.round(sw*q); c.height=Math.round(sh*q); c.getContext("2d").drawImage(full,sx*q,sy*q,sw*q,sh*q,0,0,c.width,c.height); }
+    else if(full&&full.width>W){ c.width=full.width; c.height=full.height; c.getContext("2d").drawImage(full,0,0); }
+    else { c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); } const calidad=ultimo;
+    const prev=el("img",{style:"flex:1;min-height:0;width:100%;object-fit:contain;background:#000"}); prev.src=URL.createObjectURL(await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.95)));
     const msg=el("div",{style:"text-align:center;padding:8px;font-weight:700;background:"+(calidad.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)")},calidad.ok?"Se ve bien":"Ojo: "+calidad.t+". Si no se lee, repetila.");
-    const usar=el("button",{type:"button",class:"btn",onclick:()=>{ c.toBlob(b=>{ cerrar(); alFoto(new File([b],"foto_camara_"+Date.now()+".jpg",{type:"image/jpeg"})); },"image/jpeg",0.92); }},"✔ Usar esta foto");
+    const usar=el("button",{type:"button",class:"btn",onclick:()=>{ c.toBlob(b=>{ cerrar(); alFoto(new File([b],"foto_camara_"+Date.now()+".jpg",{type:"image/jpeg"})); },"image/jpeg",0.95); }},"✔ Usar esta foto");
     const otra=el("button",{type:"button",class:"btn ghost",style:"color:#fff;border-color:#fff",onclick:()=>{ cont.replaceChildren(visor,barra); }},"↺ Repetir");
     cont.replaceChildren(msg,prev,el("div",{style:"display:flex;gap:12px;justify-content:center;padding:14px 12px calc(14px + env(safe-area-inset-bottom,0px));background:#000"},otra,usar)); }
   btnFoto.onclick=sacar;
-  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:4096},height:{ideal:2160}},audio:false}).then(s=>{ stream=s; video.srcObject=s; video.play&&video.play().catch(()=>{});
-    const tr=s.getVideoTracks()[0]; try{ const cap=tr.getCapabilities&&tr.getCapabilities(); if(cap&&cap.focusMode&&cap.focusMode.includes("continuous")) tr.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{}); if(cap&&cap.torch){ let on=false; btnLuz.hidden=false; btnLuz.onclick=()=>{ on=!on; tr.applyConstraints({advanced:[{torch:on}]}).catch(()=>{}); }; } }catch(e){}
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"},width:{ideal:4096,min:1920},height:{ideal:3072,min:1080}},audio:false}).then(s=>{ stream=s; video.srcObject=s; video.play&&video.play().catch(()=>{});
+    const tr=s.getVideoTracks()[0]; try{ if(window.ImageCapture) ic=new ImageCapture(tr); }catch(e){} try{ const cap=tr.getCapabilities&&tr.getCapabilities(); if(cap&&cap.focusMode&&cap.focusMode.includes("continuous")) tr.applyConstraints({advanced:[{focusMode:"continuous"}]}).catch(()=>{}); if(cap&&cap.torch){ let on=false; btnLuz.hidden=false; btnLuz.onclick=()=>{ on=!on; tr.applyConstraints({advanced:[{torch:on}]}).catch(()=>{}); }; } }catch(e){}
     timer=setInterval(medir,500); }).catch(e=>{ cerrar(); alFallar&&alFallar(/denied|permission|NotAllowed/i.test((e&&e.name)+" "+(e&&e.message))?"No diste permiso para usar la cámara. Podés darlo en los ajustes del navegador, o usar «Elegir archivos».":"No se pudo abrir la cámara."); }); }
 function dialogoCargaArchivo(opts){ opts=opts||{};
   const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"}); const avisos=el("div");
