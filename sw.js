@@ -1,6 +1,6 @@
 // Funciona sin internet: guarda la app, las librerías y los pedazos de mapa ya vistos.
-const APP="vacunatorio-82eb2ae5be", TILES="mapa-tiles-v1", MAX_TILES=3000;
-const ARCHIVOS=["./","index.html","manifest.json","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","app.js?v=82eb2ae5be","baseNormativas.js?v=82eb2ae5be","assets/index-BtnwJlcC.css","carnet/ninos-1.jpg","carnet/ninos-2.jpg","carnet/adultos-1.jpg","carnet/adultos-2.jpg",
+const APP="vacunatorio-fc4ebfacf3", TILES="mapa-tiles-v1", MAX_TILES=3000;
+const ARCHIVOS=["./","index.html","manifest.json","icon-192.png","icon-512.png","icon-maskable-512.png","apple-touch-icon.png","app.js?v=fc4ebfacf3","baseNormativas.js?v=fc4ebfacf3","assets/index-BtnwJlcC.css","carnet/ninos-1.jpg","carnet/ninos-2.jpg","carnet/adultos-1.jpg","carnet/adultos-2.jpg",
  "lib/xlsx.full.min.js","lib/jspdf.umd.min.js","lib/leaflet.js","lib/leaflet.css","lib/dexie.min.js","lib/pdf.min.mjs","lib/pdf.worker.min.mjs","lib/images/marker-icon.png","lib/images/marker-icon-2x.png","lib/images/marker-shadow.png","lib/images/layers.png","lib/images/layers-2x.png"];
 self.addEventListener("install",e=>{ e.waitUntil(caches.open(APP).then(c=>Promise.all(ARCHIVOS.map(u=>c.add(u).catch(()=>{}))))); self.skipWaiting(); });
 self.addEventListener("activate",e=>{ e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==APP&&k!==TILES&&k!=="ocr-v1").map(k=>caches.delete(k))))); self.clients.claim(); });
