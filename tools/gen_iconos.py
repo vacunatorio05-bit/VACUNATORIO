@@ -1,4 +1,4 @@
-# Genera los SVG sueltos de "Más" (carpeta iconos-mas/) y el bloque MASICO dentro de public/app.js.
+# Genera los SVG sueltos de "Más" (carpeta iconos-mas/) y el bloque MASICO dentro de src/js/10-gemini-revision.js.
 import re, json, os, math
 ROOT=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 def defs(p):
@@ -204,7 +204,7 @@ p='z'
 logo=(defs(p)+f'<rect width="64" height="64" rx="16" fill="url(#zb)"/><path d="M0 46L16 24 30 46z" fill="#5aa6df"/><path d="M14 46L34 16 56 46z" fill="#a9dcf5"/><path d="M34 16L56 46H42z" fill="#6fb8e6"/><path d="M0 50Q22 40 42 50T64 48V64H0z" fill="#0b3f86"/><circle cx="48" cy="16" r="5" fill="#ffd45e"/><path d="M32 53v-7m-3.500 3.500h7" stroke="#fff" stroke-width="2.600" stroke-linecap="round"/>')
 open(ROOT+'/iconos-mas/logo-vacunatorio.svg','w').write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256">{logo}</svg>\n')
 blk='/*MASICO*/const MASICO='+json.dumps(js,ensure_ascii=False)+';/*FINMASICO*/'
-path=ROOT+'/public/app.js'; s=open(path).read()
+path=ROOT+'/src/js/10-gemini-revision.js'; s=open(path).read()
 if '/*MASICO*/' in s: s=re.sub(r'/\*MASICO\*/.*?/\*FINMASICO\*/',lambda m:blk,s,flags=re.S)
 else: s=s.replace('function tilePaisImg(',blk+'\nfunction tilePaisImg(',1)
 open(path,'w').write(s)

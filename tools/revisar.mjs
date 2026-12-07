@@ -2,6 +2,9 @@
 import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { extraer } from "./extraer-script.mjs";
+import { unir } from "./unir.mjs";
+
+unir();
 
 const paso = (titulo, cmd) => {
   process.stdout.write(`• ${titulo}... `);

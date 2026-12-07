@@ -7,7 +7,7 @@
     "revisar": "node tools/revisar.mjs",
     "test": "vitest run",
     "lint": "node tools/extraer-script.mjs && biome lint .tmp/app.js tools tests",
-    "armar": "vite build && node tools/publicar.mjs"
+    "armar": "node tools/unir.mjs && vite build && node tools/publicar.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
