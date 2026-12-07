@@ -245,7 +245,6 @@ let ROL="admin"; const esAdmin=()=>ROL==="admin";
 function aplicarRol(){ if(ROL!=="invitado") return; document.querySelectorAll(".btn.danger").forEach(b=>b.remove()); }
 new MutationObserver(()=>aplicarRol()).observe(document.documentElement,{childList:true,subtree:true});
 function render(){
-  { const ab=document.getElementById("accion-bar"); if(ab&&TAB!=="pendientes"){ ab.hidden=true; document.body.classList.remove("con-barra"); } else if(ab){ ab.hidden=false; document.body.classList.add("con-barra"); } }
   const v=$("#view"); v.replaceChildren(); v.classList.remove("entra"); void v.offsetWidth; v.classList.add("entra");
   if(TAB==="escuelas"||TAB==="calendario") v.append(el("button",{class:"btn ghost sm",type:"button",style:"align-self:flex-start",onclick:()=>setTab("mas")},"← Más"));
   ({pendientes:vPendientes,pacientes:vPacientes,escuelas:vEscuelas,datos:vDatos,visitas:vVisitas,calendario:vCalendario,mas:vMas})[TAB](v);
@@ -319,44 +318,20 @@ function vPendientes(v){
   const A=anioCampania(); const campF=S.pacientes.filter(p=>p.escuela&&!p.docente&&edadCampania(p)&&faltanCampania(p,edadCampania(p)).length).length;
   const mes=iso(hoy).slice(0,7); let dosisMes=0; S.pacientes.forEach(p=>(p.historial||[]).forEach(h=>{ if(h.fecha&&h.fecha.slice(0,7)===mes) dosisMes++; }));
   const hl=el("div",{class:"hlogo"}); if(L) hl.append(el("img",{src:L,alt:"Logo del Centro de Salud N° 41"})); else hl.innerHTML=APP_LOGO;
-  v.append(el("section",{class:"hero","aria-label":"Resumen"},
-    el("div",{class:"hrow"},hl,el("div",{},el("h2",{},saludo+(S.ajustes.vacunador?", "+S.ajustes.vacunador.split(" ")[0]:"")),el("p",{},fechaLarga.charAt(0).toUpperCase()+fechaLarga.slice(1)+" · Vacunatorio del CS N° 41"))),
-    el("p",{class:"small",style:"position:relative;z-index:1;margin-top:10px;opacity:.95"},dosisHoy+" dosis aplicadas hoy ("+dosisMes+" en el mes) · "+S.pacientes.filter(p=>!p.ejemplo).length+" pacientes en el padrón")));
   { const av=avisosApp(); const nb=av.filter(a=>a.n==="bad").length, nw=av.filter(a=>a.n==="warn").length+(campF?1:0);
-    const blq=(cls,num,tit,sub,nivel)=>el("button",{class:"sem "+cls,type:"button",onclick:()=>abrirSemaforo(nivel,{atr,pen,al,campF,A})},el("b",{class:"num"},num),el("span",{class:"tit"},tit),el("span",{class:"sub"},sub),el("i",{class:"go","aria-hidden":"true"},"›"));
-    v.append(el("section",{class:"semaforo","aria-label":"Semáforo del día"},
-      blq("rojo",atr,"Urgente · con vacunas atrasadas",nb?"y "+nb+(nb===1?" alerta urgente":" alertas urgentes"):"sin alertas urgentes","bad"),
-      blq("ambar",pen,"Para revisar · les toca ahora",nw?"y "+nw+(nw===1?" cosa para revisar":" cosas para revisar"):"nada más para revisar","warn"),
-      blq("verde",al,"Al día",dosisHoy+" dosis aplicadas hoy","ok"))); }
-  v.append(el("form",{class:"card",onsubmit:buscar},el("h3",{style:"margin:0 0 4px"},"🔎 Buscar paciente"),el("p",{class:"small muted",style:"margin:0 0 8px"},"Escribí el DNI, el apellido o el nombre. Paciente encontrado → 💉 vacuna, 📍 visita o su ficha."),el("div",{class:"toolbar",style:"flex-wrap:nowrap"},dniIn,el("button",{class:"btn",type:"submit","aria-label":"Buscar"},"Buscar"),el("button",{class:"btn ghost",type:"button",onclick:()=>editarPaciente(null),"aria-label":"Nuevo paciente"},"+ Nuevo")),sugs));
+    v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},hl),el("div",{class:"n4-hd"},el("b",{},saludo+(S.ajustes.vacunador?", "+S.ajustes.vacunador.split(" ")[0]:"")),el("small",{},fechaLarga.charAt(0).toUpperCase()+fechaLarga.slice(1)+" · "+dosisHoy+" dosis hoy ("+dosisMes+" en el mes)"))));
+    const blq=(cls,ic,num,tit,nivel,n2)=>el("button",{class:"n4-e "+cls,type:"button","aria-label":tit+": "+num+(n2?", y "+n2+(n2===1?" alerta":" alertas"):""),onclick:()=>abrirSemaforo(nivel,{atr,pen,al,campF,A})},luc(ic),el("b",{},num),el("span",{},tit),n2?el("em",{},"+"+n2+(n2===1?" alerta":" alertas")):null);
+    v.append(el("section",{class:"n4-est","aria-label":"Estado de hoy"},
+      blq("r","triangle-alert",atr,"Urgente","bad",nb),
+      blq("a","clock",pen,"Para revisar","warn",nw),
+      blq("v","circle-check",al,"Al día","ok",0))); }
+  v.append(el("form",{class:"n4-bus",onsubmit:buscar},el("label",{class:"n4-in"},luc("search"),dniIn),el("button",{class:"n4-pri",type:"button",onclick:()=>flujoRegistro()},luc("plus"),el("span",{},"Registrar"))),sugs);
   if(!L) v.append(el("button",{class:"logo-cta",style:"font:inherit;color:var(--ink);text-align:left;cursor:pointer",onclick:pedirLogo},el("div",{},el("b",{},"Subí el logo del centro de salud"),el("div",{class:"small muted"},"Tocá acá y elegí la imagen del logo del CS N° 41. Aparece arriba, al abrir la app y en el carnet."))));
-  const IC={vac:'<path d="M14 4l6 6M17 7l-9 9-3 1 1-3 9-9M10 10l4 4M4 20l2-2"/>',per:'<circle cx="10" cy="8" r="3.5"/><path d="M3 20c.8-3.6 3.6-5.5 7-5.5"/><path d="M18 14v6M15 17h6"/>',esc:'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/>',map:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',xls:'<path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/>',ext:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',pas:'<path d="M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 1 0 1 6"/>'};
-  const ico=(k,bg)=>{ const sp=el("span",{class:"ti",style:"background:"+bg}); sp.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+IC[k]+'</svg>'; return sp; };
-  const tile=(k,bg,t,fn)=>el("button",{class:"tile",onclick:fn},ico(k,bg),t);
-  const tileA=(k,bg,t,u)=>el("a",{class:"tile",href:u,target:"_blank",rel:"noopener noreferrer"},ico(k,bg),t);
   const camIn=el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; const a=await guardarAdjunto(f,"","","Foto desde el inicio"); if(a){ ESC.vista="planillas"; setTab("escuelas"); toast("Foto guardada en Planillas"); } }});
-  v.append(el("div",{class:"pais mas"},
-    tileMas("vac","Aplicar vacuna",()=>flujoRegistro()),
-    tileMas("tur","Turnos",abrirTurnos),
-    tileMas("pac","Pacientes",()=>setTab("pacientes")),
-    tileMas("reg","Registros",()=>{ setTab("datos"); setTimeout(()=>document.querySelector("#reg-dia")?.scrollIntoView(),50); }),
-    tileMas("stk","Stock",abrirStock),
-    tileMas("fri","Cadena de frío",abrirFrio),
-    tileMas("inf","Informes",abrirInforme),
-    tileMas("rep","Reportes",exportarTodo),
-    tileMas("cfg","Configuración",()=>setTab("datos")),
-    tileMas("seg","Seguridad",()=>irADatos("Seguridad y usuarios")),
-    tileMas("avi","Avisos",abrirAvisos),
-    tileMas("con","Contacto",abrirContacto)));
-  v.append(el("div",{class:"tiles"},
-    tile("per","linear-gradient(135deg,#7a3fd1,#5b2bb0)","Nuevo paciente",()=>editarPaciente(null)),
-    tile("xls","linear-gradient(135deg,#7a3fd1,#4b2a9c)","Cargar desde foto",()=>dialogoCargaArchivo()),
-    tile("esc","linear-gradient(135deg,#0e9f8f,#0b7a6e)","Alumno",()=>formAlumno(null)),
-    tile("map","linear-gradient(135deg,#e0532c,#bf3b18)","Visita",()=>nuevaVisita(null)),
-    tile("cam","linear-gradient(135deg,#2a7bd6,#1a5fae)","Cámara",()=>camIn.click()),
-    tile("vac","linear-gradient(135deg,#5b4bb5,#43368f)","Consultas",()=>abrirAsistente()),
-    tileA("ext","linear-gradient(135deg,#334a66,#1d2f45)","SISA NomiVac",ENLACES_FIJOS[0][1]),
-    tileA("ext","linear-gradient(135deg,#0b8fb0,#086f8a)","Acuario",ENLACES_FIJOS[1][1]),camIn));
+  v.append(n4Grupo("Atención",el("div",{class:"n4-tg"},n4Tile("syringe","Vacuna",()=>flujoRegistro()),n4Tile("users","Pacientes",()=>setTab("pacientes")),n4Tile("calendar-clock","Turnos",abrirTurnos),n4Tile("map-pin","Visita",()=>nuevaVisita(null)))));
+  v.append(n4Grupo("Control",el("div",{class:"n4-tg"},n4Tile("package","Stock",abrirStock),n4Tile("thermometer-snowflake","Frío",abrirFrio),n4Tile("activity","Vigilancia",abrirVigilancia),n4Tile("bell","Avisos",abrirAvisos))));
+  v.append(n4Grupo("Cargar",el("div",{class:"n4-tg"},n4Tile("user-plus","Paciente",()=>editarPaciente(null)),n4Tile("scan-text","Desde foto",()=>dialogoCargaArchivo()),n4Tile("school","Alumno",()=>formAlumno(null)),n4Tile("camera","Cámara",()=>camIn.click())),camIn));
+  v.append(n4Row("refresh-cw","Pendientes SISA / Acuario",nPasar?nPasar+" aplicaciones con carga pendiente":"Todo cargado",abrirParaPasar,nPasar?{t:nPasar+" por cargar",c:"a"}:null));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
   v.append(panelCohortes(),panelCampanias());
   { const qi=el("input",{type:"search",placeholder:"¿Qué le toca a un nene de 5 años?",enterkeyhint:"search",style:"flex:1;min-height:46px"});
@@ -364,11 +339,7 @@ function vPendientes(v){
     fq.addEventListener("submit",e=>{ e.preventDefault(); abrirAsistente(qi.value.trim()); });
     v.append(el("div",{class:"card ask"},el("div",{class:"toolbar",style:"justify-content:space-between"},el("h3",{style:"margin:0"},"💬 Consultas sobre vacunas"),el("button",{class:"btn ghost sm",onclick:()=>abrirGuia()},"📖 Guía")),
       el("p",{class:"small muted",style:"margin:4px 0 8px"},"Esquemas, intervalos, contraindicaciones, cadena de frío, ESAVI o qué le falta a un paciente. Sin internet."),fq)); }
-  const accion=(ic,col,tit,sub,fn)=>el("button",{class:"row",onclick:fn},el("span",{class:"qa-ic",style:"background:"+col},ic),el("div",{class:"main"},el("div",{class:"name"},tit),el("div",{class:"small muted"},sub)),el("span",{class:"muted",style:"font-size:1.3rem"},"›"));
-  v.append(el("div",{class:"list"},
-    accion("+","linear-gradient(135deg,var(--hdr1),var(--hdr2))","Registrar aplicación","Buscar por DNI → vacuna → confirmar",()=>flujoRegistro()),
-    accion("↻",nPasar?"#f29a1f":"#1fa356","Pendientes SISA / Acuario",nPasar?nPasar+" aplicaciones con carga pendiente":"Todo cargado",abrirParaPasar),
-    accion("▤","#0e8f86","Catálogo de vacunas","Buscar vacunas, dosis y esquemas",abrirCatalogo)));
+  v.append(n4Row("book-open","Catálogo de vacunas","Buscar vacunas, dosis y esquemas",abrirCatalogo),n4Row("message-circle-question","Consultas","Preguntale a Gerónimo",()=>abrirAsistente()));
   v.append(el("div",{class:"chips"},el("span",{class:"chip ex"},"Hoy: "+dosisHoy+" dosis aplicadas"),el("span",{class:"chip ex"},visHoy+" visitas"),volver?el("button",{class:"chip warn",style:"border:0;cursor:pointer",onclick:()=>setTab("visitas")},volver+" domicilios para volver"):null));
   const reales=S.pacientes.filter(p=>!p.ejemplo).length; const dias=S.ultimaCopia?Math.floor((hoy-parseISO(S.ultimaCopia))/86400000):null;
   if(reales && (dias==null||dias>=7)) v.append(el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},(dias==null?"Todavía no hiciste ninguna copia de seguridad. ":"Tu última copia de seguridad es de hace "+dias+" días. "),el("button",{class:"btn sm",onclick:()=>setTab("datos")},"Hacer copia ahora")));
@@ -377,10 +348,6 @@ function vPendientes(v){
     "Stock: "+[as.vencidos&&as.vencidos+" lotes vencidos con dosis",as.porvencer&&as.porvencer+" lotes vencen en 30 días",as.poco&&as.poco+" lotes con poco stock"].filter(Boolean).join(" · ")+". Tocá para ver."));
   v.append(el("h2",{},"Pacientes que necesitan atención hoy"));
   avisoEjemplos(v);
-  v.append(el("div",{class:"stats"},
-    el("div",{class:"stat bad"},el("b",{},atr),el("span",{},"con vacunas atrasadas")),
-    el("div",{class:"stat warn"},el("b",{},pen),el("span",{},"les toca ahora")),
-    el("div",{class:"stat ok"},el("b",{},al),el("span",{},"al día"))));
   const sel=el("select",{id:"f-pend","aria-label":"Filtrar por edad",onchange:e=>{filtroPend=e.target.value;render();}},
     ...[["todos","Todas las edades"],["ninos","Niños (0 a 10 años)"],["adol","Adolescentes (11 a 17)"],["adultos","Adultos (18 a 64)"],["mayores","65 años y más"],["emb","Embarazadas"],["puerp","Puérperas"],["riesgo","Con factores de riesgo"],["sinriesgo","Sin factores de riesgo"],["ps","Personal de salud"],["estr","Personal esencial / estratégico"],["pronto","Les toca en los próximos 30 días"]].map(([k,t])=>el("option",{value:k,selected:filtroPend===k},t)));
   v.append(sel);

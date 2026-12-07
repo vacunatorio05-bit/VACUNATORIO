@@ -200,25 +200,38 @@ function detallePadron(g){
   const xl=el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(vistos.map(p=>{ let f=""; try{ const r=resumen(p); f=[...r.atrasada,...r.pendiente].map(corto).join("; "); }catch(e){} return {Apellido:(p.apellido||"").toUpperCase(),Nombre:p.nombre||"",DNI:p.dni||"",Edad:edadTexto(edadMeses(p.nac)),Teléfono:p.telefono||"",Domicilio:p.domicilio||"",Escuela:p.escuela||"","Vacunas atrasadas o por aplicar":f,"Último control":controlInfo(p).hay?fmt(controlInfo(p).fecha):"","Dónde se controló":controlInfo(p).hay?(CONTROL_DONDE.find(x=>x[0]===controlInfo(p).donde)||[0,""])[1]:"","Necesita visita":controlInfo(p).visita?"Sí":""}; }),"padron_"+g.k.replace(/\W+/g,"_")+"_"+iso(hoy))},"⬇ Bajar esta lista en Excel");
   c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",type:"button",onclick:abrirPadrones},"← Padrones")),el("h3",{},g.n),el("label",{},"Mostrar",sel),cont,lista,xl); pintar(); abrirOverlay(g.n,c); }
 function vMas(v){
-  v.append(el("h2",{},"Más"));
-  const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
-  v.append(el("div",{class:"pais mas"},
-    tileMas("org",centroPorId(centroActualId()).corto,()=>abrirCentro(false)),
-    tileMas("org","Organismos",abrirOrganismos),
-    tileMas("vac","Padrones",abrirPadrones),
-    tileMas("avi","Vigilancia",abrirVigilancia),
-    tileMas("inf","Sala de situación",abrirSala),
-    tileMas("esc","Escuelas",()=>setTab("escuelas")),
-    tileMas("cal","Esquema",()=>setTab("calendario")),
-    tileMas("calc","Calculadora",calculadoraEsquema),
-    tileMas("res","Respaldos",()=>irADatos("Copia de seguridad")),
-    tileMas("seg","Seguridad",()=>irADatos("Seguridad y usuarios")),
-    tileMas("nor","Normativas",()=>abrirNormas()),
-    tileMas("nube","Biblioteca (Drive)",abrirBiblioteca),
-    tileMas("gui","Guía de vacunas",()=>abrirGuia()),
-    tileMas("marco","Marco (WhatsApp)",abrirMarcoWA),
-    tileMas("blq","Bloquear ahora",()=>bloquear())));
-  v.append(el("div",{class:"list"},it("◐","Aspecto: claro / oscuro / alto contraste","Tocá para cambiar (automático → claro → oscuro → alto contraste)",alternarTema),it("🎤","Micrófonos de dictado: "+(S.ajustes.micros?"encendidos":"apagados"),S.ajustes.micros?"Tocá para apagarlos":"Tocá para mostrar un micrófono chico al costado de cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); })));
+  const hd=el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("syringe")),el("div",{class:"n4-hd"},el("b",{},"Más"),el("small",{},"Todo lo demás, en orden")));
+  const L=logoActual(); if(L){ const im=el("img",{src:L,alt:"Logo"}); hd.firstChild.replaceChildren(im); }
+  v.append(hd);
+  const camp=S.pacientes.filter(p=>p.escuela&&!p.docente&&edadCampania(p)&&faltanCampania(p,edadCampania(p)).length).length;
+  let nal=0; try{ nal=vigAlertas().length; }catch(e){}
+  v.append(n4Grupo("Trabajo del día",el("div",{class:"n4-grp"},
+    n4Row("chart-column","Informes","Mensual y por vacuna",abrirInforme),
+    n4Row("file-spreadsheet","Reportes","Excel y PDF",exportarTodo),
+    n4Row("school","Escuelas","Campaña escolar",()=>setTab("escuelas"),camp?{t:camp+" faltan",c:"a"}:null),
+    n4Row("list-checks","Padrones","Crónicos, escuelas y visitados",abrirPadrones),
+    n4Row("building-2","Organismos","Instituciones y contactos",abrirOrganismos),
+    n4Row("phone","Contacto","Datos del Centro",abrirContacto),
+    n4Row("calculator","Calculadora de esquema","Qué le toca a una edad",calculadoraEsquema))));
+  v.append(n4Grupo("Vigilancia y Centro",el("div",{class:"n4-grp"},
+    n4Row("activity","Vigilancia","Casos y notificación",abrirVigilancia,nal?{t:nal+(nal===1?" alerta":" alertas"),c:"r"}:null),
+    n4Row("layout-dashboard","Sala de situación","Resumen del Centro",abrirSala),
+    n4Row("hospital",centroPorId(centroActualId()).corto,"Cambiar de Centro",()=>abrirCentro(false)),
+    n4Row("calendar-range","Esquema","Calendario de vacunación",()=>setTab("calendario")))));
+  v.append(n4Grupo("Consulta",el("div",{class:"n4-grp"},
+    n4Row("scroll-text","Normativas","Circulares y normas",()=>abrirNormas()),
+    n4Row("book-marked","Guía de vacunas","Esquemas e intervalos",()=>abrirGuia()),
+    n4Row("book-open","Biblioteca (Drive)","Documentos y manuales",abrirBiblioteca),
+    n4Row("messages-square","Marco (WhatsApp)","No escribas datos de pacientes",abrirMarcoWA),
+    n4RowA("external-link","SISA NomiVac","Registro oficial",ENLACES_FIJOS[0][1]),
+    n4RowA("external-link","Acuario SAFESA","Registro oficial",ENLACES_FIJOS[1][1]))));
+  v.append(n4Grupo("Aplicación",el("div",{class:"n4-grp"},
+    n4Row("database-backup","Respaldos","Copias de seguridad",()=>irADatos("Copia de seguridad")),
+    n4Row("shield-check","Seguridad","PIN, huella y usuarios",()=>irADatos("Seguridad y usuarios")),
+    n4Row("settings","Configuración","Datos y ajustes",()=>setTab("datos")),
+    n4Row("sun-moon","Aspecto","Tocá para cambiar",alternarTema,{t:({auto:"Automático",light:"Claro",dark:"Oscuro",alto:"Alto contraste"})[S.ajustes.tema||"auto"]}),
+    n4Row("mic","Micrófonos de dictado",S.ajustes.micros?"Tocá para apagarlos":"Un micrófono en cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); },{t:S.ajustes.micros?"Encendidos":"Apagados"}),
+    n4Row("lock","Bloquear ahora","Pide el PIN de nuevo",()=>bloquear()))));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }

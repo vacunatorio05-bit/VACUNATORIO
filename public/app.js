@@ -245,7 +245,6 @@ let ROL="admin"; const esAdmin=()=>ROL==="admin";
 function aplicarRol(){ if(ROL!=="invitado") return; document.querySelectorAll(".btn.danger").forEach(b=>b.remove()); }
 new MutationObserver(()=>aplicarRol()).observe(document.documentElement,{childList:true,subtree:true});
 function render(){
-  { const ab=document.getElementById("accion-bar"); if(ab&&TAB!=="pendientes"){ ab.hidden=true; document.body.classList.remove("con-barra"); } else if(ab){ ab.hidden=false; document.body.classList.add("con-barra"); } }
   const v=$("#view"); v.replaceChildren(); v.classList.remove("entra"); void v.offsetWidth; v.classList.add("entra");
   if(TAB==="escuelas"||TAB==="calendario") v.append(el("button",{class:"btn ghost sm",type:"button",style:"align-self:flex-start",onclick:()=>setTab("mas")},"← Más"));
   ({pendientes:vPendientes,pacientes:vPacientes,escuelas:vEscuelas,datos:vDatos,visitas:vVisitas,calendario:vCalendario,mas:vMas})[TAB](v);
@@ -319,44 +318,20 @@ function vPendientes(v){
   const A=anioCampania(); const campF=S.pacientes.filter(p=>p.escuela&&!p.docente&&edadCampania(p)&&faltanCampania(p,edadCampania(p)).length).length;
   const mes=iso(hoy).slice(0,7); let dosisMes=0; S.pacientes.forEach(p=>(p.historial||[]).forEach(h=>{ if(h.fecha&&h.fecha.slice(0,7)===mes) dosisMes++; }));
   const hl=el("div",{class:"hlogo"}); if(L) hl.append(el("img",{src:L,alt:"Logo del Centro de Salud N° 41"})); else hl.innerHTML=APP_LOGO;
-  v.append(el("section",{class:"hero","aria-label":"Resumen"},
-    el("div",{class:"hrow"},hl,el("div",{},el("h2",{},saludo+(S.ajustes.vacunador?", "+S.ajustes.vacunador.split(" ")[0]:"")),el("p",{},fechaLarga.charAt(0).toUpperCase()+fechaLarga.slice(1)+" · Vacunatorio del CS N° 41"))),
-    el("p",{class:"small",style:"position:relative;z-index:1;margin-top:10px;opacity:.95"},dosisHoy+" dosis aplicadas hoy ("+dosisMes+" en el mes) · "+S.pacientes.filter(p=>!p.ejemplo).length+" pacientes en el padrón")));
   { const av=avisosApp(); const nb=av.filter(a=>a.n==="bad").length, nw=av.filter(a=>a.n==="warn").length+(campF?1:0);
-    const blq=(cls,num,tit,sub,nivel)=>el("button",{class:"sem "+cls,type:"button",onclick:()=>abrirSemaforo(nivel,{atr,pen,al,campF,A})},el("b",{class:"num"},num),el("span",{class:"tit"},tit),el("span",{class:"sub"},sub),el("i",{class:"go","aria-hidden":"true"},"›"));
-    v.append(el("section",{class:"semaforo","aria-label":"Semáforo del día"},
-      blq("rojo",atr,"Urgente · con vacunas atrasadas",nb?"y "+nb+(nb===1?" alerta urgente":" alertas urgentes"):"sin alertas urgentes","bad"),
-      blq("ambar",pen,"Para revisar · les toca ahora",nw?"y "+nw+(nw===1?" cosa para revisar":" cosas para revisar"):"nada más para revisar","warn"),
-      blq("verde",al,"Al día",dosisHoy+" dosis aplicadas hoy","ok"))); }
-  v.append(el("form",{class:"card",onsubmit:buscar},el("h3",{style:"margin:0 0 4px"},"🔎 Buscar paciente"),el("p",{class:"small muted",style:"margin:0 0 8px"},"Escribí el DNI, el apellido o el nombre. Paciente encontrado → 💉 vacuna, 📍 visita o su ficha."),el("div",{class:"toolbar",style:"flex-wrap:nowrap"},dniIn,el("button",{class:"btn",type:"submit","aria-label":"Buscar"},"Buscar"),el("button",{class:"btn ghost",type:"button",onclick:()=>editarPaciente(null),"aria-label":"Nuevo paciente"},"+ Nuevo")),sugs));
+    v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},hl),el("div",{class:"n4-hd"},el("b",{},saludo+(S.ajustes.vacunador?", "+S.ajustes.vacunador.split(" ")[0]:"")),el("small",{},fechaLarga.charAt(0).toUpperCase()+fechaLarga.slice(1)+" · "+dosisHoy+" dosis hoy ("+dosisMes+" en el mes)"))));
+    const blq=(cls,ic,num,tit,nivel,n2)=>el("button",{class:"n4-e "+cls,type:"button","aria-label":tit+": "+num+(n2?", y "+n2+(n2===1?" alerta":" alertas"):""),onclick:()=>abrirSemaforo(nivel,{atr,pen,al,campF,A})},luc(ic),el("b",{},num),el("span",{},tit),n2?el("em",{},"+"+n2+(n2===1?" alerta":" alertas")):null);
+    v.append(el("section",{class:"n4-est","aria-label":"Estado de hoy"},
+      blq("r","triangle-alert",atr,"Urgente","bad",nb),
+      blq("a","clock",pen,"Para revisar","warn",nw),
+      blq("v","circle-check",al,"Al día","ok",0))); }
+  v.append(el("form",{class:"n4-bus",onsubmit:buscar},el("label",{class:"n4-in"},luc("search"),dniIn),el("button",{class:"n4-pri",type:"button",onclick:()=>flujoRegistro()},luc("plus"),el("span",{},"Registrar"))),sugs);
   if(!L) v.append(el("button",{class:"logo-cta",style:"font:inherit;color:var(--ink);text-align:left;cursor:pointer",onclick:pedirLogo},el("div",{},el("b",{},"Subí el logo del centro de salud"),el("div",{class:"small muted"},"Tocá acá y elegí la imagen del logo del CS N° 41. Aparece arriba, al abrir la app y en el carnet."))));
-  const IC={vac:'<path d="M14 4l6 6M17 7l-9 9-3 1 1-3 9-9M10 10l4 4M4 20l2-2"/>',per:'<circle cx="10" cy="8" r="3.5"/><path d="M3 20c.8-3.6 3.6-5.5 7-5.5"/><path d="M18 14v6M15 17h6"/>',esc:'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/>',map:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',xls:'<path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/>',ext:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',pas:'<path d="M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 1 0 1 6"/>'};
-  const ico=(k,bg)=>{ const sp=el("span",{class:"ti",style:"background:"+bg}); sp.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+IC[k]+'</svg>'; return sp; };
-  const tile=(k,bg,t,fn)=>el("button",{class:"tile",onclick:fn},ico(k,bg),t);
-  const tileA=(k,bg,t,u)=>el("a",{class:"tile",href:u,target:"_blank",rel:"noopener noreferrer"},ico(k,bg),t);
   const camIn=el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; const a=await guardarAdjunto(f,"","","Foto desde el inicio"); if(a){ ESC.vista="planillas"; setTab("escuelas"); toast("Foto guardada en Planillas"); } }});
-  v.append(el("div",{class:"pais mas"},
-    tileMas("vac","Aplicar vacuna",()=>flujoRegistro()),
-    tileMas("tur","Turnos",abrirTurnos),
-    tileMas("pac","Pacientes",()=>setTab("pacientes")),
-    tileMas("reg","Registros",()=>{ setTab("datos"); setTimeout(()=>document.querySelector("#reg-dia")?.scrollIntoView(),50); }),
-    tileMas("stk","Stock",abrirStock),
-    tileMas("fri","Cadena de frío",abrirFrio),
-    tileMas("inf","Informes",abrirInforme),
-    tileMas("rep","Reportes",exportarTodo),
-    tileMas("cfg","Configuración",()=>setTab("datos")),
-    tileMas("seg","Seguridad",()=>irADatos("Seguridad y usuarios")),
-    tileMas("avi","Avisos",abrirAvisos),
-    tileMas("con","Contacto",abrirContacto)));
-  v.append(el("div",{class:"tiles"},
-    tile("per","linear-gradient(135deg,#7a3fd1,#5b2bb0)","Nuevo paciente",()=>editarPaciente(null)),
-    tile("xls","linear-gradient(135deg,#7a3fd1,#4b2a9c)","Cargar desde foto",()=>dialogoCargaArchivo()),
-    tile("esc","linear-gradient(135deg,#0e9f8f,#0b7a6e)","Alumno",()=>formAlumno(null)),
-    tile("map","linear-gradient(135deg,#e0532c,#bf3b18)","Visita",()=>nuevaVisita(null)),
-    tile("cam","linear-gradient(135deg,#2a7bd6,#1a5fae)","Cámara",()=>camIn.click()),
-    tile("vac","linear-gradient(135deg,#5b4bb5,#43368f)","Consultas",()=>abrirAsistente()),
-    tileA("ext","linear-gradient(135deg,#334a66,#1d2f45)","SISA NomiVac",ENLACES_FIJOS[0][1]),
-    tileA("ext","linear-gradient(135deg,#0b8fb0,#086f8a)","Acuario",ENLACES_FIJOS[1][1]),camIn));
+  v.append(n4Grupo("Atención",el("div",{class:"n4-tg"},n4Tile("syringe","Vacuna",()=>flujoRegistro()),n4Tile("users","Pacientes",()=>setTab("pacientes")),n4Tile("calendar-clock","Turnos",abrirTurnos),n4Tile("map-pin","Visita",()=>nuevaVisita(null)))));
+  v.append(n4Grupo("Control",el("div",{class:"n4-tg"},n4Tile("package","Stock",abrirStock),n4Tile("thermometer-snowflake","Frío",abrirFrio),n4Tile("activity","Vigilancia",abrirVigilancia),n4Tile("bell","Avisos",abrirAvisos))));
+  v.append(n4Grupo("Cargar",el("div",{class:"n4-tg"},n4Tile("user-plus","Paciente",()=>editarPaciente(null)),n4Tile("scan-text","Desde foto",()=>dialogoCargaArchivo()),n4Tile("school","Alumno",()=>formAlumno(null)),n4Tile("camera","Cámara",()=>camIn.click())),camIn));
+  v.append(n4Row("refresh-cw","Pendientes SISA / Acuario",nPasar?nPasar+" aplicaciones con carga pendiente":"Todo cargado",abrirParaPasar,nPasar?{t:nPasar+" por cargar",c:"a"}:null));
   { const pc=panelCompletar(); if(pc) v.append(pc); }
   v.append(panelCohortes(),panelCampanias());
   { const qi=el("input",{type:"search",placeholder:"¿Qué le toca a un nene de 5 años?",enterkeyhint:"search",style:"flex:1;min-height:46px"});
@@ -364,11 +339,7 @@ function vPendientes(v){
     fq.addEventListener("submit",e=>{ e.preventDefault(); abrirAsistente(qi.value.trim()); });
     v.append(el("div",{class:"card ask"},el("div",{class:"toolbar",style:"justify-content:space-between"},el("h3",{style:"margin:0"},"💬 Consultas sobre vacunas"),el("button",{class:"btn ghost sm",onclick:()=>abrirGuia()},"📖 Guía")),
       el("p",{class:"small muted",style:"margin:4px 0 8px"},"Esquemas, intervalos, contraindicaciones, cadena de frío, ESAVI o qué le falta a un paciente. Sin internet."),fq)); }
-  const accion=(ic,col,tit,sub,fn)=>el("button",{class:"row",onclick:fn},el("span",{class:"qa-ic",style:"background:"+col},ic),el("div",{class:"main"},el("div",{class:"name"},tit),el("div",{class:"small muted"},sub)),el("span",{class:"muted",style:"font-size:1.3rem"},"›"));
-  v.append(el("div",{class:"list"},
-    accion("+","linear-gradient(135deg,var(--hdr1),var(--hdr2))","Registrar aplicación","Buscar por DNI → vacuna → confirmar",()=>flujoRegistro()),
-    accion("↻",nPasar?"#f29a1f":"#1fa356","Pendientes SISA / Acuario",nPasar?nPasar+" aplicaciones con carga pendiente":"Todo cargado",abrirParaPasar),
-    accion("▤","#0e8f86","Catálogo de vacunas","Buscar vacunas, dosis y esquemas",abrirCatalogo)));
+  v.append(n4Row("book-open","Catálogo de vacunas","Buscar vacunas, dosis y esquemas",abrirCatalogo),n4Row("message-circle-question","Consultas","Preguntale a Gerónimo",()=>abrirAsistente()));
   v.append(el("div",{class:"chips"},el("span",{class:"chip ex"},"Hoy: "+dosisHoy+" dosis aplicadas"),el("span",{class:"chip ex"},visHoy+" visitas"),volver?el("button",{class:"chip warn",style:"border:0;cursor:pointer",onclick:()=>setTab("visitas")},volver+" domicilios para volver"):null));
   const reales=S.pacientes.filter(p=>!p.ejemplo).length; const dias=S.ultimaCopia?Math.floor((hoy-parseISO(S.ultimaCopia))/86400000):null;
   if(reales && (dias==null||dias>=7)) v.append(el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},(dias==null?"Todavía no hiciste ninguna copia de seguridad. ":"Tu última copia de seguridad es de hace "+dias+" días. "),el("button",{class:"btn sm",onclick:()=>setTab("datos")},"Hacer copia ahora")));
@@ -377,10 +348,6 @@ function vPendientes(v){
     "Stock: "+[as.vencidos&&as.vencidos+" lotes vencidos con dosis",as.porvencer&&as.porvencer+" lotes vencen en 30 días",as.poco&&as.poco+" lotes con poco stock"].filter(Boolean).join(" · ")+". Tocá para ver."));
   v.append(el("h2",{},"Pacientes que necesitan atención hoy"));
   avisoEjemplos(v);
-  v.append(el("div",{class:"stats"},
-    el("div",{class:"stat bad"},el("b",{},atr),el("span",{},"con vacunas atrasadas")),
-    el("div",{class:"stat warn"},el("b",{},pen),el("span",{},"les toca ahora")),
-    el("div",{class:"stat ok"},el("b",{},al),el("span",{},"al día"))));
   const sel=el("select",{id:"f-pend","aria-label":"Filtrar por edad",onchange:e=>{filtroPend=e.target.value;render();}},
     ...[["todos","Todas las edades"],["ninos","Niños (0 a 10 años)"],["adol","Adolescentes (11 a 17)"],["adultos","Adultos (18 a 64)"],["mayores","65 años y más"],["emb","Embarazadas"],["puerp","Puérperas"],["riesgo","Con factores de riesgo"],["sinriesgo","Sin factores de riesgo"],["ps","Personal de salud"],["estr","Personal esencial / estratégico"],["pronto","Les toca en los próximos 30 días"]].map(([k,t])=>el("option",{value:k,selected:filtroPend===k},t)));
   v.append(sel);
@@ -4160,25 +4127,38 @@ function detallePadron(g){
   const xl=el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(vistos.map(p=>{ let f=""; try{ const r=resumen(p); f=[...r.atrasada,...r.pendiente].map(corto).join("; "); }catch(e){} return {Apellido:(p.apellido||"").toUpperCase(),Nombre:p.nombre||"",DNI:p.dni||"",Edad:edadTexto(edadMeses(p.nac)),Teléfono:p.telefono||"",Domicilio:p.domicilio||"",Escuela:p.escuela||"","Vacunas atrasadas o por aplicar":f,"Último control":controlInfo(p).hay?fmt(controlInfo(p).fecha):"","Dónde se controló":controlInfo(p).hay?(CONTROL_DONDE.find(x=>x[0]===controlInfo(p).donde)||[0,""])[1]:"","Necesita visita":controlInfo(p).visita?"Sí":""}; }),"padron_"+g.k.replace(/\W+/g,"_")+"_"+iso(hoy))},"⬇ Bajar esta lista en Excel");
   c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",type:"button",onclick:abrirPadrones},"← Padrones")),el("h3",{},g.n),el("label",{},"Mostrar",sel),cont,lista,xl); pintar(); abrirOverlay(g.n,c); }
 function vMas(v){
-  v.append(el("h2",{},"Más"));
-  const it=(ico,t,sub,f)=>el("button",{class:"row mas-it",type:"button",onclick:f},el("span",{class:"mas-ico","aria-hidden":"true"},ico),el("div",{class:"main"},el("div",{class:"name"},t),el("div",{class:"small muted"},sub)),el("span",{class:"muted","aria-hidden":"true"},"›"));
-  v.append(el("div",{class:"pais mas"},
-    tileMas("org",centroPorId(centroActualId()).corto,()=>abrirCentro(false)),
-    tileMas("org","Organismos",abrirOrganismos),
-    tileMas("vac","Padrones",abrirPadrones),
-    tileMas("avi","Vigilancia",abrirVigilancia),
-    tileMas("inf","Sala de situación",abrirSala),
-    tileMas("esc","Escuelas",()=>setTab("escuelas")),
-    tileMas("cal","Esquema",()=>setTab("calendario")),
-    tileMas("calc","Calculadora",calculadoraEsquema),
-    tileMas("res","Respaldos",()=>irADatos("Copia de seguridad")),
-    tileMas("seg","Seguridad",()=>irADatos("Seguridad y usuarios")),
-    tileMas("nor","Normativas",()=>abrirNormas()),
-    tileMas("nube","Biblioteca (Drive)",abrirBiblioteca),
-    tileMas("gui","Guía de vacunas",()=>abrirGuia()),
-    tileMas("marco","Marco (WhatsApp)",abrirMarcoWA),
-    tileMas("blq","Bloquear ahora",()=>bloquear())));
-  v.append(el("div",{class:"list"},it("◐","Aspecto: claro / oscuro / alto contraste","Tocá para cambiar (automático → claro → oscuro → alto contraste)",alternarTema),it("🎤","Micrófonos de dictado: "+(S.ajustes.micros?"encendidos":"apagados"),S.ajustes.micros?"Tocá para apagarlos":"Tocá para mostrar un micrófono chico al costado de cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); })));
+  const hd=el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("syringe")),el("div",{class:"n4-hd"},el("b",{},"Más"),el("small",{},"Todo lo demás, en orden")));
+  const L=logoActual(); if(L){ const im=el("img",{src:L,alt:"Logo"}); hd.firstChild.replaceChildren(im); }
+  v.append(hd);
+  const camp=S.pacientes.filter(p=>p.escuela&&!p.docente&&edadCampania(p)&&faltanCampania(p,edadCampania(p)).length).length;
+  let nal=0; try{ nal=vigAlertas().length; }catch(e){}
+  v.append(n4Grupo("Trabajo del día",el("div",{class:"n4-grp"},
+    n4Row("chart-column","Informes","Mensual y por vacuna",abrirInforme),
+    n4Row("file-spreadsheet","Reportes","Excel y PDF",exportarTodo),
+    n4Row("school","Escuelas","Campaña escolar",()=>setTab("escuelas"),camp?{t:camp+" faltan",c:"a"}:null),
+    n4Row("list-checks","Padrones","Crónicos, escuelas y visitados",abrirPadrones),
+    n4Row("building-2","Organismos","Instituciones y contactos",abrirOrganismos),
+    n4Row("phone","Contacto","Datos del Centro",abrirContacto),
+    n4Row("calculator","Calculadora de esquema","Qué le toca a una edad",calculadoraEsquema))));
+  v.append(n4Grupo("Vigilancia y Centro",el("div",{class:"n4-grp"},
+    n4Row("activity","Vigilancia","Casos y notificación",abrirVigilancia,nal?{t:nal+(nal===1?" alerta":" alertas"),c:"r"}:null),
+    n4Row("layout-dashboard","Sala de situación","Resumen del Centro",abrirSala),
+    n4Row("hospital",centroPorId(centroActualId()).corto,"Cambiar de Centro",()=>abrirCentro(false)),
+    n4Row("calendar-range","Esquema","Calendario de vacunación",()=>setTab("calendario")))));
+  v.append(n4Grupo("Consulta",el("div",{class:"n4-grp"},
+    n4Row("scroll-text","Normativas","Circulares y normas",()=>abrirNormas()),
+    n4Row("book-marked","Guía de vacunas","Esquemas e intervalos",()=>abrirGuia()),
+    n4Row("book-open","Biblioteca (Drive)","Documentos y manuales",abrirBiblioteca),
+    n4Row("messages-square","Marco (WhatsApp)","No escribas datos de pacientes",abrirMarcoWA),
+    n4RowA("external-link","SISA NomiVac","Registro oficial",ENLACES_FIJOS[0][1]),
+    n4RowA("external-link","Acuario SAFESA","Registro oficial",ENLACES_FIJOS[1][1]))));
+  v.append(n4Grupo("Aplicación",el("div",{class:"n4-grp"},
+    n4Row("database-backup","Respaldos","Copias de seguridad",()=>irADatos("Copia de seguridad")),
+    n4Row("shield-check","Seguridad","PIN, huella y usuarios",()=>irADatos("Seguridad y usuarios")),
+    n4Row("settings","Configuración","Datos y ajustes",()=>setTab("datos")),
+    n4Row("sun-moon","Aspecto","Tocá para cambiar",alternarTema,{t:({auto:"Automático",light:"Claro",dark:"Oscuro",alto:"Alto contraste"})[S.ajustes.tema||"auto"]}),
+    n4Row("mic","Micrófonos de dictado",S.ajustes.micros?"Tocá para apagarlos":"Un micrófono en cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); },{t:S.ajustes.micros?"Encendidos":"Apagados"}),
+    n4Row("lock","Bloquear ahora","Pide el PIN de nuevo",()=>bloquear()))));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
@@ -5269,7 +5249,6 @@ function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.
 async function iniciar(){
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   { const mf=document.getElementById("marco-fab"); if(mf) mf.onclick=()=>abrirMarcoWA(); }
-  { const q=id=>document.getElementById(id); q("ab-vacuna").onclick=()=>flujoRegistro(); q("ab-visita").onclick=()=>nuevaVisita(null); q("ab-buscar").onclick=()=>{ const i=q("buscar-dni"); if(i){ i.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(()=>i.focus(),250); } else setTab("pendientes"); }; }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
   document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
@@ -5329,3 +5308,55 @@ function revisarVisitas(filas){
   const btn=el("button",{class:"btn",type:"button",onclick:()=>{ let n=0; R.forEach(x=>{ if(!x.chk.checked||!x.d.value.trim()) return; Almacen.save("visitas",{id:uid(),tipo:"vacunacion",fecha:comun.value||iso(hoy),hora:"",lat:null,lng:null,precision:null,direccion:x.d.value.trim(),resultado:res.value,personas:x.p.value.trim(),vacunas:"",vacunador:S.ajustes.vacunador||"",obs:"Cargado desde foto; revisar"}); n++; }); save(); cerrarSheet(); toast(n+" visitas guardadas (sin ubicación: ubicalas por dirección o con el GPS)"); setTab("visitas"); render(); }},"Guardar lo tildado");
   abrirSheet("Revisá lo leído",el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("div",{class:"note"},"Se leyeron "+filas.length+" domicilios. Corregí lo que esté mal y destildá lo que no sirva."),el("label",{},"Fecha de la recorrida",comun),el("label",{},"Resultado para todos",res),...R.map(fila),btn)); }
 function visitasDeFoto(){ fotoPlanilla("Cargar visitas desde foto","Sacale foto a la planilla de la recorrida: un renglón por domicilio, con la calle y número y, si está, las personas.",t=>{ const f=visitasParse(t); if(!f.length) return false; cerrarSheet(); revisarVisitas(f); return true; }); }
+/* Iconos Lucide (https://lucide.dev), licencia ISC. Incrustados para que anden sin internet. Grilla 24, trazo 2, currentColor. */
+const LUC={
+'triangle-alert':'<path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3" /> <path d="M12 9v4" /> <path d="M12 17h.01" />',
+'clock':'<circle cx="12" cy="12" r="10" /> <polyline points="12 6 12 12 16 14" />',
+'circle-check':'<circle cx="12" cy="12" r="10" /> <path d="m9 12 2 2 4-4" />',
+'search':'<circle cx="11" cy="11" r="8" /> <path d="m21 21-4.3-4.3" />',
+'plus':'<path d="M5 12h14" /> <path d="M12 5v14" />',
+'syringe':'<path d="m18 2 4 4" /> <path d="m17 7 3-3" /> <path d="M19 9 8.7 19.3c-1 1-2.5 1-3.4 0l-.6-.6c-1-1-1-2.5 0-3.4L15 5" /> <path d="m9 11 4 4" /> <path d="m5 19-3 3" /> <path d="m14 4 6 6" />',
+'users':'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <path d="M16 3.13a4 4 0 0 1 0 7.75" />',
+'calendar-clock':'<path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5" /> <path d="M16 2v4" /> <path d="M8 2v4" /> <path d="M3 10h5" /> <path d="M17.5 17.5 16 16.3V14" /> <circle cx="16" cy="16" r="6" />',
+'map-pin':'<path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0" /> <circle cx="12" cy="10" r="3" />',
+'package':'<path d="M11 21.73a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73z" /> <path d="M12 22V12" /> <path d="m3.3 7 7.703 4.734a2 2 0 0 0 1.994 0L20.7 7" /> <path d="m7.5 4.27 9 5.15" />',
+'thermometer-snowflake':'<path d="M2 12h10" /> <path d="M9 4v16" /> <path d="m3 9 3 3-3 3" /> <path d="M12 6 9 9 6 6" /> <path d="m6 18 3-3 1.5 1.5" /> <path d="M20 4v10.54a4 4 0 1 1-4 0V4a2 2 0 0 1 4 0Z" />',
+'activity':'<path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2" />',
+'bell':'<path d="M10.268 21a2 2 0 0 0 3.464 0" /> <path d="M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326" />',
+'chart-column':'<path d="M3 3v16a2 2 0 0 0 2 2h16" /> <path d="M18 17V9" /> <path d="M13 17V5" /> <path d="M8 17v-3" />',
+'file-spreadsheet':'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" />',
+'settings':'<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" /> <circle cx="12" cy="12" r="3" />',
+'shield-check':'<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" />',
+'phone':'<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />',
+'school':'<path d="M14 22v-4a2 2 0 1 0-4 0v4" /> <path d="m18 10 3.447 1.724a1 1 0 0 1 .553.894V20a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-7.382a1 1 0 0 1 .553-.894L6 10" /> <path d="M18 5v17" /> <path d="m4 6 7.106-3.553a2 2 0 0 1 1.788 0L20 6" /> <path d="M6 5v17" /> <circle cx="12" cy="9" r="2" />',
+'camera':'<path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z" /> <circle cx="12" cy="13" r="3" />',
+'layout-dashboard':'<rect width="7" height="9" x="3" y="3" rx="1" /> <rect width="7" height="5" x="14" y="3" rx="1" /> <rect width="7" height="9" x="14" y="12" rx="1" /> <rect width="7" height="5" x="3" y="16" rx="1" />',
+'book-open':'<path d="M12 7v14" /> <path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z" />',
+'message-circle-question':'<path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" /> <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /> <path d="M12 17h.01" />',
+'chevron-right':'<path d="m9 18 6-6-6-6" />',
+'user-plus':'<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <circle cx="9" cy="7" r="4" /> <line x1="19" x2="19" y1="8" y2="14" /> <line x1="22" x2="16" y1="11" y2="11" />',
+'building-2':'<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z" /> <path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2" /> <path d="M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2" /> <path d="M10 6h4" /> <path d="M10 10h4" /> <path d="M10 14h4" /> <path d="M10 18h4" />',
+'refresh-cw':'<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8" /> <path d="M21 3v5h-5" /> <path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16" /> <path d="M8 16H3v5" />',
+'sun-moon':'<path d="M12 8a2.83 2.83 0 0 0 4 4 4 4 0 1 1-4-4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.9 4.9 1.4 1.4" /> <path d="m17.7 17.7 1.4 1.4" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.3 17.7-1.4 1.4" /> <path d="m19.1 4.9-1.4 1.4" />',
+'calculator':'<rect width="16" height="20" x="4" y="2" rx="2" /> <line x1="8" x2="16" y1="6" y2="6" /> <line x1="16" x2="16" y1="14" y2="18" /> <path d="M16 10h.01" /> <path d="M12 10h.01" /> <path d="M8 10h.01" /> <path d="M12 14h.01" /> <path d="M8 14h.01" /> <path d="M12 18h.01" /> <path d="M8 18h.01" />',
+'database-backup':'<ellipse cx="12" cy="5" rx="9" ry="3" /> <path d="M3 12a9 3 0 0 0 5 2.69" /> <path d="M21 9.3V5" /> <path d="M3 5v14a9 3 0 0 0 6.47 2.88" /> <path d="M12 12v4h4" /> <path d="M13 20a5 5 0 0 0 9-3 4.5 4.5 0 0 0-4.5-4.5c-1.33 0-2.54.54-3.41 1.41L12 16" />',
+'lock':'<rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" />',
+'lock-keyhole':'<circle cx="12" cy="16" r="1" /> <rect x="3" y="10" width="18" height="12" rx="2" /> <path d="M7 10V7a5 5 0 0 1 10 0v3" />',
+'scroll-text':'<path d="M15 12h-5" /> <path d="M15 8h-5" /> <path d="M19 17V5a2 2 0 0 0-2-2H4" /> <path d="M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3" />',
+'calendar-range':'<rect width="18" height="18" x="3" y="4" rx="2" /> <path d="M16 2v4" /> <path d="M3 10h18" /> <path d="M8 2v4" /> <path d="M17 14h-6" /> <path d="M13 18H7" /> <path d="M7 14h.01" /> <path d="M17 18h.01" />',
+'mic':'<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" /> <path d="M19 10v2a7 7 0 0 1-14 0v-2" /> <line x1="12" x2="12" y1="19" y2="22" />',
+'file-text':'<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M14 2v4a2 2 0 0 0 2 2h4" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" />',
+'external-link':'<path d="M15 3h6v6" /> <path d="M10 14 21 3" /> <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />',
+'scan-text':'<path d="M3 7V5a2 2 0 0 1 2-2h2" /> <path d="M17 3h2a2 2 0 0 1 2 2v2" /> <path d="M21 17v2a2 2 0 0 1-2 2h-2" /> <path d="M7 21H5a2 2 0 0 1-2-2v-2" /> <path d="M7 8h8" /> <path d="M7 12h10" /> <path d="M7 16h6" />',
+'book-marked':'<path d="M10 2v8l3-3 3 3V2" /> <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" />',
+'clipboard-list':'<rect width="8" height="4" x="8" y="2" rx="1" ry="1" /> <path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2" /> <path d="M12 11h4" /> <path d="M12 16h4" /> <path d="M8 11h.01" /> <path d="M8 16h.01" />',
+'list-checks':'<path d="m3 17 2 2 4-4" /> <path d="m3 7 2 2 4-4" /> <path d="M13 6h8" /> <path d="M13 12h8" /> <path d="M13 18h8" />',
+'messages-square':'<path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z" /> <path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1" />',
+'hospital':'<path d="M12 6v4" /> <path d="M14 14h-4" /> <path d="M14 18h-4" /> <path d="M14 8h-4" /> <path d="M18 12h2a2 2 0 0 1 2 2v6a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2" /> <path d="M18 22V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v18" />',
+'landmark':'<line x1="3" x2="21" y1="22" y2="22" /> <line x1="6" x2="6" y1="18" y2="11" /> <line x1="10" x2="10" y1="18" y2="11" /> <line x1="14" x2="14" y1="18" y2="11" /> <line x1="18" x2="18" y1="18" y2="11" /> <polygon points="12 2 20 7 4 7" />',
+};
+function luc(n,cls){ const s=document.createElementNS("http://www.w3.org/2000/svg","svg"); s.setAttribute("viewBox","0 0 24 24"); s.setAttribute("fill","none"); s.setAttribute("stroke","currentColor"); s.setAttribute("stroke-width","2"); s.setAttribute("stroke-linecap","round"); s.setAttribute("stroke-linejoin","round"); s.setAttribute("aria-hidden","true"); s.setAttribute("class","ic"+(cls?" "+cls:"")); s.innerHTML=LUC[n]||""; return s; }
+function n4Tile(i,t,fn){ return el("button",{class:"n4-t",type:"button",onclick:fn},el("span",{class:"n4-ti"},luc(i)),el("span",{class:"n4-tl"},t)); }
+function n4Row(i,t,sub,fn,tag){ const b=el("button",{class:"n4-rw",type:"button",onclick:fn},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); if(tag) b.append(el("span",{class:"n4-tag "+(tag.c||"")},tag.t)); b.append(luc("chevron-right","n4-ch")); return b; }
+function n4RowA(i,t,sub,href){ const a=el("a",{class:"n4-rw",href,target:"_blank",rel:"noopener noreferrer"},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); a.append(luc("external-link","n4-ch")); return a; }
+function n4Grupo(titulo,...hijos){ return el("section",{class:"n4-g"},el("h3",{class:"n4-h"},titulo),...hijos); }

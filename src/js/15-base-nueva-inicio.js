@@ -187,7 +187,6 @@ function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.
 async function iniciar(){
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   { const mf=document.getElementById("marco-fab"); if(mf) mf.onclick=()=>abrirMarcoWA(); }
-  { const q=id=>document.getElementById(id); q("ab-vacuna").onclick=()=>flujoRegistro(); q("ab-visita").onclick=()=>nuevaVisita(null); q("ab-buscar").onclick=()=>{ const i=q("buscar-dni"); if(i){ i.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(()=>i.focus(),250); } else setTab("pendientes"); }; }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
   document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
