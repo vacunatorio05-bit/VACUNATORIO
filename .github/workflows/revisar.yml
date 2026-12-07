@@ -1,0 +1,21 @@
+name: Revisar
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  revisar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Sintaxis, revisor de código y pruebas
+        run: npm run revisar
+      - name: Armar y comprobar que lo publicado coincide con el código
+        run: |
+          npm run armar
+          git diff --exit-code -- index.html app.js baseNormativas.js sw.js assets
