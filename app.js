@@ -358,7 +358,6 @@ function vPendientes(v){
   else { v.append(el("div",{class:"list"},lista.slice(0,60).map(x=>filaAtencion(x.p,x.r)))); if(lista.length>60) v.append(el("p",{class:"small muted"},"Se muestran los 60 más urgentes de "+lista.length+". El Excel trae todos.")); }
   if(lista.length) v.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>exportarPendientes(lista)},"Descargar esta lista en Excel")));
   v.append(el("p",{class:"small muted"},"🟥 atrasada (pasó más de un mes de la edad indicada) · 🟨 le toca ahora · 🟩 al día."));
-  v.append(patriaPie());
 }
 
 /* ===================== PESTAÑA: PACIENTES ===================== */
@@ -4161,7 +4160,6 @@ function vMas(v){
     n4Row("mic","Micrófonos de dictado",S.ajustes.micros?"Tocá para apagarlos":"Un micrófono en cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); },{t:S.ajustes.micros?"Encendidos":"Apagados"}),
     n4Row("lock","Bloquear ahora","Pide el PIN de nuevo",()=>bloquear()))));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
-  v.append(patriaPie());
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
 addEventListener("online",actualizarRed); addEventListener("offline",actualizarRed);
@@ -5227,11 +5225,12 @@ const APP_LOGO=`<svg aria-hidden="true" viewBox="0 0 512 512"><rect width="512" 
  </g>
  <path transform="translate(8 238)" d="M386 112c-26 34-40 56-40 76a40 40 0 0 0 80 0c0-20-14-42-40-76z" fill="#fff" stroke="none"/>
 </g></svg>`;
+function verLogo(){ const L=logoActual(); abrirSheet("Logo del Centro",el("div",{style:"display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center"},el("img",{src:L,alt:"Logo del Centro",style:"width:160px;height:160px;max-width:60vw;max-height:60vw;object-fit:contain;border-radius:20px;background:#fff;padding:6px;box-shadow:0 2px 10px rgba(11,42,71,.2)"}),el("div",{class:"small muted"},(S.ajustes&&S.ajustes.establecimiento)||estDefault()),el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn ghost",type:"button",onclick:()=>{ cerrarSheet(); pedirLogo(); }},"Cambiar logo"),el("button",{class:"btn ghost",type:"button",onclick:cerrarSheet},"Cerrar")))); }
 const logoActual=()=>(S.ajustes&&S.ajustes.logo)||LOGO_DEFECTO;
 function pedirLogo(){ const i=el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{ if(e.target.files[0]) subirLogo(e.target.files[0]); i.remove(); }}); document.body.append(i); i.click(); }
 function pintarLogo(){ const L0=logoActual(); const sl=document.getElementById("splash-logo"); if(sl&&L0) sl.replaceChildren(el("img",{src:L0,alt:"Logo del centro de salud"}));
   const box=document.getElementById("logo-box"); if(!box) return; const L=L0;
-  if(L){ const img=el("img",{id:"logo-hdr",src:L,alt:"Logo"}); box.replaceWith(img); img.id="logo-box"; img.className=""; img.style.cssText="width:44px;height:44px;border-radius:12px;background:#fff;object-fit:contain;padding:3px;flex:none"; }
+  if(L){ const img=el("img",{id:"logo-hdr",src:L,alt:"Logo"}); box.replaceWith(img); img.id="logo-box"; img.className=""; img.style.cssText="width:48px;height:48px;border-radius:12px;background:#fff;object-fit:contain;padding:3px;flex:none"; }
   else if(box.tagName==="IMG"){ const ph=el("span",{id:"logo-box",class:"logo-ph"}); ph.innerHTML=EMBLEMA; box.replaceWith(ph); } }
 function subirLogo(file){ const rd=new FileReader(); rd.onload=()=>{ const im=new Image(); im.onload=()=>{ const m=256, k=Math.min(1,m/Math.max(im.width,im.height)); const cv=document.createElement("canvas"); cv.width=Math.round(im.width*k); cv.height=Math.round(im.height*k);
   const cx=cv.getContext("2d"); cx.fillStyle="#fff"; cx.fillRect(0,0,cv.width,cv.height); cx.drawImage(im,0,0,cv.width,cv.height); S.ajustes.logo=cv.toDataURL("image/png"); save(); pintarLogo(); render(); toast("Logo guardado"); }; im.onerror=()=>toast("No pude abrir esa imagen"); im.src=rd.result; }; rd.readAsDataURL(file); }
@@ -5253,7 +5252,7 @@ async function iniciar(){
   { const mf=document.getElementById("marco-fab"); if(mf) mf.onclick=()=>abrirMarcoWA(); }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
-  document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
+  document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) verLogo(); else pedirLogo(); } });
   const est=bovedaEstado();
   if(est==="v2"){ lkEntrar(); }
   else if(est==="v1"){ let v1=null; try{ v1=JSON.parse(localStorage.getItem(KEY)); }catch(e){}
@@ -5365,7 +5364,6 @@ function n4Tile(i,t,fn){ return el("button",{class:"n4-t",type:"button",onclick:
 function n4Row(i,t,sub,fn,tag){ const b=el("button",{class:"n4-rw",type:"button",onclick:fn},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); if(tag) b.append(el("span",{class:"n4-tag "+(tag.c||"")},tag.t)); b.append(luc("chevron-right","n4-ch")); return b; }
 function n4RowA(i,t,sub,href){ const a=el("a",{class:"n4-rw",href,target:"_blank",rel:"noopener noreferrer"},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); a.append(luc("external-link","n4-ch")); return a; }
 function n4Grupo(titulo,...hijos){ return el("section",{class:"n4-g"},el("h3",{class:"n4-h"},titulo),...hijos); }
-function patriaPie(){ return el("div",{class:"patria-pie","aria-hidden":"true"},el("i",{class:"ar"}),el("i",{class:"mv"})); }
 /* Botón «atrás» del celular: cierra la ventana o vuelve a la pantalla anterior en vez de salir de la app.
    Cada capa abierta (pantalla secundaria, ventana, hoja) suma un paso al historial del navegador. No toca datos, PIN ni cifrado. */
 const ATRAS={hist:0,ign:false,salida:0,listo:false};
