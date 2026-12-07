@@ -122,7 +122,7 @@ async function hash(t){ try{ const b=await crypto.subtle.digest("SHA-256",new Te
 
 /* ===================== PESTAÑA: CALENDARIO ===================== */
 function vCalendario(v){
-  v.append(el("h2",{},"Calendario que usa la app"),btnDocs("normativas"));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("calendar-range")),el("div",{class:"n4-hd"},el("b",{},"Calendario que usa la app"),el("small",{},"Manual 2025 de Salta"))),btnDocs("normativas"));
   v.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>abrirGuia()},"📖 Guía de vacunas"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"💬 Consultas")));
   v.append(el("div",{class:"note"},"Basado primero en el Manual de Vacunación 2025 de la Provincia de Salta (edades, intervalos mínimos, recupero de esquemas y grupos de riesgo); después en los calendarios y carnets unificados 2026 donde actualizan o completan; y solo si ninguno dice nada, en los manuales 2013, 2011 y 2008. Revisalo con el documento oficial y avisame si algo cambió, así lo corrijo."));
   v.append(el("div",{class:"card"},el("h3",{},"Vacunas según la zona"),

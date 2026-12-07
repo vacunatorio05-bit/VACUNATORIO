@@ -24,7 +24,7 @@ function faltaAlumno(p){ if(p.esquema==="completo") return false; if(p.esquema==
 
 function vEscuelas(v){
   const docs=S.pacientes.filter(p=>p.docente&&p.escuela!==undefined);
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Escuelas"),btnDocs("escuelas")));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("school")),el("div",{class:"n4-hd"},el("b",{},"Escuelas"),el("small",{},"Alumnos y docentes"))));v.append(el("div",{class:"toolbar"},btnDocs("escuelas")));
   v.append(el("input",{id:"esc-f-q",type:"search",value:ESC.q,placeholder:"Buscar alumno o docente: apellido, nombre o DNI","aria-label":"Buscar en escuelas",oninput:e=>{ESC.q=e.target.value;clearTimeout(ESC._t);ESC._t=setTimeout(()=>{render();const x=$("#esc-f-q");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}},300);}}));
   v.append(barraRapida({escuela:ESC.escuela}));
   v.append(el("div",{class:"toolbar"},

@@ -4554,7 +4554,7 @@ function faltaAlumno(p){ if(p.esquema==="completo") return false; if(p.esquema==
 
 function vEscuelas(v){
   const docs=S.pacientes.filter(p=>p.docente&&p.escuela!==undefined);
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Escuelas"),btnDocs("escuelas")));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("school")),el("div",{class:"n4-hd"},el("b",{},"Escuelas"),el("small",{},"Alumnos y docentes"))));v.append(el("div",{class:"toolbar"},btnDocs("escuelas")));
   v.append(el("input",{id:"esc-f-q",type:"search",value:ESC.q,placeholder:"Buscar alumno o docente: apellido, nombre o DNI","aria-label":"Buscar en escuelas",oninput:e=>{ESC.q=e.target.value;clearTimeout(ESC._t);ESC._t=setTimeout(()=>{render();const x=$("#esc-f-q");if(x){x.focus();x.setSelectionRange(x.value.length,x.value.length);}},300);}}));
   v.append(barraRapida({escuela:ESC.escuela}));
   v.append(el("div",{class:"toolbar"},
@@ -5190,7 +5190,7 @@ async function hash(t){ try{ const b=await crypto.subtle.digest("SHA-256",new Te
 
 /* ===================== PESTAÑA: CALENDARIO ===================== */
 function vCalendario(v){
-  v.append(el("h2",{},"Calendario que usa la app"),btnDocs("normativas"));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("calendar-range")),el("div",{class:"n4-hd"},el("b",{},"Calendario que usa la app"),el("small",{},"Manual 2025 de Salta"))),btnDocs("normativas"));
   v.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>abrirGuia()},"📖 Guía de vacunas"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"💬 Consultas")));
   v.append(el("div",{class:"note"},"Basado primero en el Manual de Vacunación 2025 de la Provincia de Salta (edades, intervalos mínimos, recupero de esquemas y grupos de riesgo); después en los calendarios y carnets unificados 2026 donde actualizan o completan; y solo si ninguno dice nada, en los manuales 2013, 2011 y 2008. Revisalo con el documento oficial y avisame si algo cambió, así lo corrijo."));
   v.append(el("div",{class:"card"},el("h3",{},"Vacunas según la zona"),
