@@ -433,7 +433,9 @@ header #btn-instalar{color:var(--accent)!important}
 nav.tabs button[aria-current="true"]{color:var(--accent)}
 
 /* logo del vacunatorio más chico */
-#splash .slogo{width:64px!important;height:64px!important;border-radius:16px!important}#splash .slogo img{padding:4px!important}#splash .slogo svg{width:64px!important;height:64px!important}
+#splash{background:linear-gradient(160deg,#1D6FA5,#0F4C7A)!important}
+#splash .slogo{width:120px!important;height:120px!important;border-radius:28px!important;transition:transform .5s ease,opacity .5s ease}#splash .slogo img{padding:6px!important}#splash .slogo svg{width:120px!important;height:120px!important}
+#splash.fuera .slogo{transform:translateY(-38vh) scale(.45);opacity:.2}
 
 
 /* Marca de agua: silueta de las Islas Malvinas (datos de Natural Earth, dominio público) en celeste y blanco, muy suave. Detrás de todo; se apaga en alto contraste. */
