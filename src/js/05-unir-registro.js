@@ -190,7 +190,7 @@ function exito(p,rule){
     el("div",{style:"width:64px;height:64px;border-radius:50%;background:var(--ok);color:#fff;font-size:2rem;display:flex;align-items:center;justify-content:center"},"✓"),
     el("h2",{},"Aplicación registrada"),el("p",{},rule.vac+" · "+rule.dosis+" a "+nombreCompleto(p)),
     el("p",{class:"small muted"},"Acordate de cargarla también en el sistema oficial. Queda en la lista «Para pasar a NomiVac»."),
-    el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",onclick:()=>pasoVacuna(p)},"Otra vacuna a este paciente"),el("button",{class:"btn ghost",onclick:()=>flujoRegistro()},"Otro paciente"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Terminar")));
+    el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",onclick:()=>pasoVacuna(p)},"Otra vacuna a este paciente"),el("button",{class:"btn ghost",onclick:()=>flujoRegistro()},"Otro paciente"),el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); carnetListo(p); }},"📄 Carnet"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Terminar")));
   abrirOverlay("Listo",c);
 }
 

@@ -328,6 +328,7 @@ function vPendientes(v){
   v.append(el("form",{class:"n4-bus",onsubmit:buscar},el("label",{class:"n4-in"},luc("search"),dniIn),el("button",{class:"n4-pri",type:"button",onclick:()=>flujoRegistro()},luc("plus"),el("span",{},"Registrar"))),sugs);
   if(!L) v.append(el("button",{class:"logo-cta",style:"font:inherit;color:var(--ink);text-align:left;cursor:pointer",onclick:pedirLogo},el("div",{},el("b",{},"Subí el logo del centro de salud"),el("div",{class:"small muted"},"Tocá acá y elegí la imagen del logo del CS N° 41. Aparece arriba, al abrir la app y en el carnet."))));
   const camIn=el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:async e=>{ const f=e.target.files[0]; e.target.value=""; if(!f) return; const a=await guardarAdjunto(f,"","","Foto desde el inicio"); if(a){ ESC.vista="planillas"; setTab("escuelas"); toast("Foto guardada en Planillas"); } }});
+  v.append(n4Row("scroll-text","Carnet rápido","Foto, captura, PDF, Excel o Word → carnet listo",()=>carnetRapido()));
   v.append(n4Grupo("Atención",el("div",{class:"n4-tg"},n4Tile("syringe","Vacuna",()=>flujoRegistro()),n4Tile("users","Pacientes",()=>setTab("pacientes")),n4Tile("calendar-clock","Turnos",abrirTurnos),n4Tile("map-pin","Visita",()=>nuevaVisita(null)))));
   v.append(n4Grupo("Control",el("div",{class:"n4-tg"},n4Tile("package","Stock",abrirStock),n4Tile("thermometer-snowflake","Frío",abrirFrio),n4Tile("activity","Vigilancia",abrirVigilancia),n4Tile("bell","Avisos",abrirAvisos))));
   v.append(n4Grupo("Cargar",el("div",{class:"n4-tg"},n4Tile("user-plus","Paciente",()=>editarPaciente(null)),n4Tile("scan-text","Desde foto",()=>dialogoCargaArchivo()),n4Tile("school","Alumno",()=>formAlumno(null)),n4Tile("camera","Cámara",()=>camIn.click())),camIn));
@@ -1322,7 +1323,7 @@ function exito(p,rule){
     el("div",{style:"width:64px;height:64px;border-radius:50%;background:var(--ok);color:#fff;font-size:2rem;display:flex;align-items:center;justify-content:center"},"✓"),
     el("h2",{},"Aplicación registrada"),el("p",{},rule.vac+" · "+rule.dosis+" a "+nombreCompleto(p)),
     el("p",{class:"small muted"},"Acordate de cargarla también en el sistema oficial. Queda en la lista «Para pasar a NomiVac»."),
-    el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",onclick:()=>pasoVacuna(p)},"Otra vacuna a este paciente"),el("button",{class:"btn ghost",onclick:()=>flujoRegistro()},"Otro paciente"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Terminar")));
+    el("div",{class:"toolbar",style:"justify-content:center"},el("button",{class:"btn",onclick:()=>pasoVacuna(p)},"Otra vacuna a este paciente"),el("button",{class:"btn ghost",onclick:()=>flujoRegistro()},"Otro paciente"),el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); carnetListo(p); }},"📄 Carnet"),el("button",{class:"btn ghost",onclick:cerrarOverlay},"Terminar")));
   abrirOverlay("Listo",c);
 }
 
@@ -2182,7 +2183,7 @@ async function confirmarCarga(vistas,fotos,opts){ opts=opts||{};
     sinRegla.length?el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},sinRegla.map(t=>el("div",{},t))):null,
     falt.length?el("div",{class:"note",style:"background:var(--accent-soft);color:var(--accent)"},el("b",{},"Quedan en «Completar después»: "),falt.map(x=>el("div",{},nombreCompleto(x.p)+" · falta: "+x.f.join(", ")))):null,
     el("p",{class:"small muted"},"Acordate de cargar también lo aplicado en el sistema oficial."),
-    el("div",{class:"toolbar"},guardados[0]?el("button",{class:"btn",onclick:()=>{ if(opts.alTerminar){ opts.alTerminar(guardados[0]); return; } cerrarOverlay(); abrirPaciente(guardados[0].id); }},opts.alTerminar?"Seguir con este paciente":"Abrir la ficha"):null,el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); render(); }},"Cerrar")));
+    el("div",{class:"toolbar"},guardados[0]?el("button",{class:"btn",onclick:()=>{ if(opts.alTerminar){ opts.alTerminar(guardados[0]); return; } cerrarOverlay(); abrirPaciente(guardados[0].id); }},opts.alTerminar?"Seguir con este paciente":"Abrir la ficha"):null,guardados[0]&&typeof carnetListo==="function"?el("button",{class:opts.carnet?"btn":"btn ghost",onclick:()=>{ cerrarOverlay(); carnetListo(guardados[0]); }},"📄 Hacer el carnet"):null,el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); render(); }},"Cerrar")));
   abrirOverlay("Carga lista",c); }
 function panelCompletar(){ const l=S.pacientes.filter(p=>p.cargaRapida&&faltantesPaciente(p).length); if(!l.length) return null;
   return el("div",{class:"card"},el("h3",{style:"margin:0 0 6px"},"📝 Completar después ("+l.length+")"),el("div",{class:"list"},l.slice(0,8).map(p=>el("button",{class:"row",onclick:()=>editarPaciente(p.id)},el("div",{class:"main"},el("div",{class:"name"},nombreCompleto(p).trim()||("DNI "+p.dni)),el("div",{class:"small muted"},"Falta: "+faltantesPaciente(p).join(", ")))))),l.length>8?el("p",{class:"small muted"},"y "+(l.length-8)+" más en Pacientes."):null); }
@@ -4139,6 +4140,7 @@ function vMas(v){
   const camp=S.pacientes.filter(p=>p.escuela&&!p.docente&&edadCampania(p)&&faltanCampania(p,edadCampania(p)).length).length;
   let nal=0; try{ nal=vigAlertas().length; }catch(e){}
   v.append(n4Grupo("Trabajo del día",el("div",{class:"n4-grp"},
+    n4Row("scroll-text","Carnet rápido","Foto, captura, PDF, Excel o Word",carnetRapido),
     n4Row("chart-column","Informes","Mensual y por vacuna",abrirInforme),
     n4Row("file-spreadsheet","Reportes","Excel y PDF",exportarTodo),
     n4Row("school","Escuelas","Campaña escolar",()=>setTab("escuelas"),camp?{t:camp+" faltan",c:"a"}:null),
@@ -5411,3 +5413,13 @@ window.addEventListener("popstate",e=>{
   new MutationObserver(atrasSync).observe(document.body,{childList:true});
   const lk=document.getElementById("lock"); if(lk) new MutationObserver(atrasSync).observe(lk,{attributes:true,attributeFilter:["hidden"]});
 })();
+/* Carnet rápido: elegir foto/captura/PDF/Excel/Word -> revisar -> carnet listo. Datos solo en el celular. */
+function carnetListo(p){
+  const c=el("div",{class:"card",style:"gap:12px"},el("h3",{},"Carnet de "+nombreCompleto(p)),
+    el("p",{class:"small muted"},"Se genera en el celular. Después lo mandás por WhatsApp o lo imprimís desde el menú de compartir."),
+    el("button",{class:"btn",style:"min-height:52px",onclick:()=>carnetPDF(p)},luc("scroll-text"),"Carnet de vacunación (PDF)"),
+    el("button",{class:"btn ghost",style:"min-height:52px",onclick:()=>{ cerrarOverlay(); constanciaDialogo(p); }},luc("file-text"),"Constancia de vacunación"),
+    el("button",{class:"btn ghost",onclick:()=>{ cerrarOverlay(); abrirPaciente(p.id); }},"Abrir la ficha"),
+    el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cerrar"));
+  abrirOverlay("Carnet listo",c); }
+function carnetRapido(){ dialogoCargaArchivo({carnet:true}); }

@@ -206,6 +206,7 @@ function vMas(v){
   const camp=S.pacientes.filter(p=>p.escuela&&!p.docente&&edadCampania(p)&&faltanCampania(p,edadCampania(p)).length).length;
   let nal=0; try{ nal=vigAlertas().length; }catch(e){}
   v.append(n4Grupo("Trabajo del día",el("div",{class:"n4-grp"},
+    n4Row("scroll-text","Carnet rápido","Foto, captura, PDF, Excel o Word",carnetRapido),
     n4Row("chart-column","Informes","Mensual y por vacuna",abrirInforme),
     n4Row("file-spreadsheet","Reportes","Excel y PDF",exportarTodo),
     n4Row("school","Escuelas","Campaña escolar",()=>setTab("escuelas"),camp?{t:camp+" faltan",c:"a"}:null),
