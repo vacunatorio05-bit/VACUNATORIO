@@ -183,7 +183,7 @@ async function avisoDiario(){
     if(reg) reg.showNotification("Vacunatorio Tres Cerritos",{body:txt,icon:"icon-192.png",tag:"atrasados"}); else new Notification("Vacunatorio Tres Cerritos",{body:txt});
   }catch(e){}
 }
-function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t); const b=$("#btn-tema"); if(b){ b.textContent=t==="dark"?"☾":t==="light"?"☀":t==="alto"?"◉":"◐"; b.title="Modo: "+({auto:"automático",light:"claro",dark:"oscuro",alto:"alto contraste"})[t]; } }
+function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t); const b=$("#btn-tema"); if(b){ const nom=({auto:"automático",light:"claro",dark:"oscuro",alto:"alto contraste"})[t]; b.hidden=false; b.replaceChildren(luc(({auto:"sun-moon",light:"sun",dark:"moon",alto:"contrast"})[t])); b.title="Aspecto: "+nom+". Tocá para cambiar"; b.setAttribute("aria-label","Aspecto: "+nom+". Tocá para cambiar"); } }
 async function iniciar(){
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   { const mf=document.getElementById("marco-fab"); if(mf) mf.onclick=()=>abrirMarcoWA(); }
