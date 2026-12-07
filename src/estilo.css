@@ -468,3 +468,20 @@ header .app-logo img{width:52px!important;height:52px!important;border-radius:12
 @keyframes logoIn{to{opacity:1;transform:scale(1)}}
 @keyframes aparece{to{opacity:1}}
 @media (prefers-reduced-motion:reduce){#intro .isl{animation:none;transform:none}#intro .lg,#intro h1,#intro p{animation:none;opacity:1;transform:none}}
+
+/* Menús más legibles: iconos y letras más grandes, en negrita y con más contraste */
+.n4-ti,.n4-ri{width:44px;height:44px;border-radius:12px}
+.n4-ti .ic,.n4-ri .ic{width:27px;height:27px;stroke-width:2.2}
+.n4-t{min-height:84px;padding:10px 2px 8px;gap:6px}
+.n4-tl{font-size:.84rem;font-weight:800;color:var(--ink)}
+.n4-rw{min-height:64px}
+.n4-rt b{font-size:1.04rem;font-weight:800;color:var(--ink)}
+.n4-rt small{font-size:.86rem;color:var(--muted);font-weight:500}
+.n4-h{font-size:.86rem;font-weight:800;color:var(--ink);letter-spacing:.05em}
+.n4-e span{font-size:.84rem;font-weight:800}.n4-e .ic{width:22px;height:22px}.n4-e b{font-weight:800}
+.n4-tag{font-size:.78rem;font-weight:800}
+.n4-hd b{font-size:1.08rem;font-weight:800}
+nav.tabs button{font-size:.8rem!important;font-weight:800!important;color:var(--ink)}
+nav.tabs button svg{width:27px!important;height:27px!important;stroke-width:2.2}
+nav.tabs button[aria-current="true"]{color:var(--accent)!important}
+:root[data-theme="alto"] .n4-rt small{color:var(--ink)}
