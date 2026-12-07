@@ -488,3 +488,17 @@ nav.tabs button[aria-current="true"]{color:var(--accent)!important}
 .n4-t.n4-peligro{border-color:var(--n4-r);color:var(--n4-r)}.n4-t.n4-peligro .n4-ti{background:var(--n4-rs);color:var(--n4-r)}.n4-t.n4-peligro .n4-tl{color:var(--n4-r)}
 #view .list .row .name{font-weight:800;font-size:1.04rem;color:var(--ink)}
 #view .list .row .badge{font-size:1rem;font-weight:800;min-width:34px;min-height:34px}
+
+/* ===== Letras negras y iconos con color firme (modo claro) ===== */
+:root{--ink:#000;--muted:#1B2733;--txt-acc:#0A2F52;--ico:#0A4A7C;--ico-bg:#CFE3F5}
+:root[data-theme="dark"]{--ink:#F4F9FC;--muted:#C9D8E2;--txt-acc:#BFE0F8;--ico:#BFE0F8;--ico-bg:#1B4A63}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="alto"]){--ink:#F4F9FC;--muted:#C9D8E2;--txt-acc:#BFE0F8;--ico:#BFE0F8;--ico-bg:#1B4A63}}
+:root[data-theme="alto"]{--ink:#fff;--muted:#E6ECEE;--txt-acc:#FFD23F;--ico:#FFD23F;--ico-bg:#3a3410}
+.sec-h,.btn.ghost,.group-h,.vg-info,nav.tabs button[aria-current="true"],.n4-lg,header #btn-instalar{color:var(--txt-acc)!important}
+.n4-ti,.n4-ri{background:var(--ico-bg)!important;color:var(--ico)!important}
+.n4-ti svg,.n4-ri svg{stroke-width:2.2}
+.n4-h,.n4-in,.n4-ch,.n4-rt small{color:var(--muted)!important}
+.n4-h{font-weight:800}
+.n4-in input::placeholder{color:#3A4A5A;opacity:1}
+nav.tabs button{color:var(--ink)}
+:root:not([data-theme="dark"]):not([data-theme="alto"]) .n4-t,:root:not([data-theme="dark"]):not([data-theme="alto"]) .n4-rt b{color:#000}
