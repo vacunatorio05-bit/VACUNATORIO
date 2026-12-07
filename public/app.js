@@ -245,6 +245,7 @@ let ROL="admin"; const esAdmin=()=>ROL==="admin";
 function aplicarRol(){ if(ROL!=="invitado") return; document.querySelectorAll(".btn.danger").forEach(b=>b.remove()); }
 new MutationObserver(()=>aplicarRol()).observe(document.documentElement,{childList:true,subtree:true});
 function render(){
+  { const ab=document.getElementById("accion-bar"); if(ab&&TAB!=="pendientes"){ ab.hidden=true; document.body.classList.remove("con-barra"); } else if(ab){ ab.hidden=false; document.body.classList.add("con-barra"); } }
   const v=$("#view"); v.replaceChildren(); v.classList.remove("entra"); void v.offsetWidth; v.classList.add("entra");
   if(TAB==="escuelas"||TAB==="calendario") v.append(el("button",{class:"btn ghost sm",type:"button",style:"align-self:flex-start",onclick:()=>setTab("mas")},"← Más"));
   ({pendientes:vPendientes,pacientes:vPacientes,escuelas:vEscuelas,datos:vDatos,visitas:vVisitas,calendario:vCalendario,mas:vMas})[TAB](v);
@@ -279,6 +280,19 @@ function filaPaciente(p, sub){
 }
 
 /* ===================== PESTAÑA: FALTAN ===================== */
+function abrirSemaforo(nivel,d){
+  const av=avisosApp().filter(a=>nivel==="bad"?a.n==="bad":nivel==="warn"?a.n==="warn":a.n==="");
+  const col=nivel==="bad"?"#c0392b":nivel==="warn"?"#f29a1f":"#15803d";
+  const fila=(t,s,fn,ic)=>el("button",{class:"row",type:"button",onclick:fn},el("span",{class:"qa-ic",style:"background:"+col},ic),el("div",{class:"main"},el("div",{class:"name"},t),s?el("div",{class:"small muted"},s):null),el("span",{class:"muted",style:"font-size:1.3rem"},"›"));
+  const irLista=f=>()=>{ cerrarOverlay(); filtroPend=f; if(TAB!=="pendientes") setTab("pendientes"); else render(); setTimeout(()=>document.getElementById("f-pend")?.scrollIntoView({behavior:"smooth"}),80); };
+  const filas=[];
+  if(nivel==="bad"&&d.atr) filas.push(fila(d.atr+(d.atr===1?" paciente con vacunas atrasadas":" pacientes con vacunas atrasadas"),"Ver la lista completa",irLista("todos"),"!"));
+  if(nivel==="warn"&&d.pen) filas.push(fila(d.pen+(d.pen===1?" paciente al que le toca ahora":" pacientes a los que les toca ahora"),"Ver la lista completa",irLista("todos"),"⚠"));
+  if(nivel==="warn"&&d.campF) filas.push(fila(d.campF+" alumnos sin vacunar (campaña "+d.A+")","Abrir Escuelas",()=>{ cerrarOverlay(); ESC.vista="alumnos"; ESC.estado="faltan"; setTab("escuelas"); },"⚠"));
+  if(nivel==="ok") filas.push(fila(d.al+(d.al===1?" paciente al día":" pacientes al día"),"No tienen nada atrasado ni pendiente",()=>{ cerrarOverlay(); setTab("pacientes"); },"✓"));
+  av.forEach(a=>filas.push(fila(a.t,a.s,()=>{ cerrarOverlay(); a.f(); },nivel==="bad"?"!":nivel==="warn"?"⚠":"i")));
+  abrirOverlay(nivel==="bad"?"Urgente":nivel==="warn"?"Para revisar":"Al día",el("div",{style:"display:flex;flex-direction:column;gap:12px"},filas.length?el("div",{class:"list"},...filas):el("div",{class:"card"},el("p",{},nivel==="ok"?"Todavía no hay pacientes al día.":"Nada para mostrar en este grupo. ✅"))));
+}
 function vPendientes(v){
   const res=S.pacientes.map(p=>({p,r:resumen(p)}));
   const atr=res.filter(x=>x.r.atrasada.length).length;
@@ -307,11 +321,13 @@ function vPendientes(v){
   const hl=el("div",{class:"hlogo"}); if(L) hl.append(el("img",{src:L,alt:"Logo del Centro de Salud N° 41"})); else hl.innerHTML=APP_LOGO;
   v.append(el("section",{class:"hero","aria-label":"Resumen"},
     el("div",{class:"hrow"},hl,el("div",{},el("h2",{},saludo+(S.ajustes.vacunador?", "+S.ajustes.vacunador.split(" ")[0]:"")),el("p",{},fechaLarga.charAt(0).toUpperCase()+fechaLarga.slice(1)+" · Vacunatorio del CS N° 41"))),
-    el("div",{class:"kpis"},
-      el("button",{class:"kpi"+(atr?" alerta":""),onclick:()=>{filtroPend="todos";document.getElementById("f-pend")?.scrollIntoView({behavior:"smooth"});}},el("b",{},atr),el("span",{},"con vacunas atrasadas")),
-      el("button",{class:"kpi",onclick:()=>setTab("datos")},el("b",{},dosisHoy),el("span",{},"dosis aplicadas hoy ("+dosisMes+" en el mes)")),
-      el("button",{class:"kpi"+(campF?" alerta":""),onclick:()=>{ESC.vista="alumnos";ESC.estado="faltan";setTab("escuelas");}},el("b",{},campF),el("span",{},"alumnos sin vacunar (campaña "+A+")")),
-      el("button",{class:"kpi",onclick:()=>setTab("pacientes")},el("b",{},S.pacientes.filter(p=>!p.ejemplo).length),el("span",{},"pacientes en el padrón")))));
+    el("p",{class:"small",style:"position:relative;z-index:1;margin-top:10px;opacity:.95"},dosisHoy+" dosis aplicadas hoy ("+dosisMes+" en el mes) · "+S.pacientes.filter(p=>!p.ejemplo).length+" pacientes en el padrón")));
+  { const av=avisosApp(); const nb=av.filter(a=>a.n==="bad").length, nw=av.filter(a=>a.n==="warn").length+(campF?1:0);
+    const blq=(cls,num,tit,sub,nivel)=>el("button",{class:"sem "+cls,type:"button",onclick:()=>abrirSemaforo(nivel,{atr,pen,al,campF,A})},el("b",{class:"num"},num),el("span",{class:"tit"},tit),el("span",{class:"sub"},sub),el("i",{class:"go","aria-hidden":"true"},"›"));
+    v.append(el("section",{class:"semaforo","aria-label":"Semáforo del día"},
+      blq("rojo",atr,"Urgente · con vacunas atrasadas",nb?"y "+nb+(nb===1?" alerta urgente":" alertas urgentes"):"sin alertas urgentes","bad"),
+      blq("ambar",pen,"Para revisar · les toca ahora",nw?"y "+nw+(nw===1?" cosa para revisar":" cosas para revisar"):"nada más para revisar","warn"),
+      blq("verde",al,"Al día",dosisHoy+" dosis aplicadas hoy","ok"))); }
   v.append(el("form",{class:"card",onsubmit:buscar},el("h3",{style:"margin:0 0 4px"},"🔎 Buscar paciente"),el("p",{class:"small muted",style:"margin:0 0 8px"},"Escribí el DNI, el apellido o el nombre. Paciente encontrado → 💉 vacuna, 📍 visita o su ficha."),el("div",{class:"toolbar",style:"flex-wrap:nowrap"},dniIn,el("button",{class:"btn",type:"submit","aria-label":"Buscar"},"Buscar"),el("button",{class:"btn ghost",type:"button",onclick:()=>editarPaciente(null),"aria-label":"Nuevo paciente"},"+ Nuevo")),sugs));
   if(!L) v.append(el("button",{class:"logo-cta",style:"font:inherit;color:var(--ink);text-align:left;cursor:pointer",onclick:pedirLogo},el("div",{},el("b",{},"Subí el logo del centro de salud"),el("div",{class:"small muted"},"Tocá acá y elegí la imagen del logo del CS N° 41. Aparece arriba, al abrir la app y en el carnet."))));
   const IC={vac:'<path d="M14 4l6 6M17 7l-9 9-3 1 1-3 9-9M10 10l4 4M4 20l2-2"/>',per:'<circle cx="10" cy="8" r="3.5"/><path d="M3 20c.8-3.6 3.6-5.5 7-5.5"/><path d="M18 14v6M15 17h6"/>',esc:'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/>',map:'<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',cam:'<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',xls:'<path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/>',ext:'<path d="M14 4h6v6M20 4l-9 9"/><path d="M18 14v6H4V6h6"/>',pas:'<path d="M4 12a8 8 0 0 1 14-5l2-2v6h-6l2-2a5 5 0 1 0 1 6"/>'};
@@ -3511,7 +3527,7 @@ function consultaAnonima(p){
 
 
 /* ===================== REDISEÑO: vistas "Más", estado de red, alertas de Gerónimo, bottom sheet, tablas como tarjetas ===================== */
-function alternarTema(){ if(!VAULT.dk) return; const o=["auto","light","dark"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%3]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro"})[S.ajustes.tema]); }
+function alternarTema(){ if(!VAULT.dk) return; const o=["auto","light","dark","alto"]; S.ajustes.tema=o[(o.indexOf(S.ajustes.tema||"auto")+1)%4]; save(true); aplicarTema(); toast("Modo "+({auto:"automático (como el celular)",light:"claro",dark:"oscuro",alto:"alto contraste (oscuro, letra grande)"})[S.ajustes.tema]); }
 function irADatos(titulo){ setTab("datos"); setTimeout(()=>{ const h=[...document.querySelectorAll("#view h3")].find(x=>x.textContent===titulo); if(h) h.scrollIntoView({block:"start"}); },60); }
 
 const ICP={vac:'<path d="M14 4l6 6M17 7l-9 9-3 1 1-3 9-9M10 10l4 4M4 20l2-2"/>',pac:'<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-4 3.5-6 6.5-6s5.7 2 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M17 14c2.5.2 4 2 4.5 5"/>',reg:'<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4h6v3H9zM8.5 12h7M8.5 16h7"/>',stock:'<path d="M3 8l9-5 9 5v9l-9 5-9-5z"/><path d="M3 8l9 5 9-5M12 13v9"/>',inf:'<path d="M5 20V11M12 20V4M19 20v-7"/>',rep:'<path d="M12 3v12m0 0l-4-4m4 4l4-4"/><path d="M4 17v3h16v-3"/>',cfg:'<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>',seg:'<path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',esc:'<path d="M3 9l9-5 9 5-9 5z"/><path d="M7 11.5V16c1.5 1.5 3 2 5 2s3.5-.5 5-2v-4.5"/>',cal:'<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>',calc:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M12 12h2M8 16h2M12 16h2"/>',res:'<path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 14h8v7H8z"/>',nor:'<path d="M4 5c3-1 6-1 8 1 2-2 5-2 8-1v14c-3-1-6-1-8 1-2-2-5-2-8-1z"/><path d="M12 6v14"/>',gui:'<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',luna:'<path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/>',nube:'<path d="M7 18a4.5 4.5 0 0 1-.5-9A6 6 0 0 1 18 8.5 4.8 4.8 0 0 1 17.5 18z"/><path d="M12 11v5m0 0l-2-2m2 2l2-2"/>',blq:'<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'};
@@ -4162,7 +4178,7 @@ function vMas(v){
     tileMas("gui","Guía de vacunas",()=>abrirGuia()),
     tileMas("marco","Marco (WhatsApp)",abrirMarcoWA),
     tileMas("blq","Bloquear ahora",()=>bloquear())));
-  v.append(el("div",{class:"list"},it("◐","Modo claro / oscuro","Cambia el aspecto de la app",alternarTema),it("🎤","Micrófonos de dictado: "+(S.ajustes.micros?"encendidos":"apagados"),S.ajustes.micros?"Tocá para apagarlos":"Tocá para mostrar un micrófono chico al costado de cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); })));
+  v.append(el("div",{class:"list"},it("◐","Aspecto: claro / oscuro / alto contraste","Tocá para cambiar (automático → claro → oscuro → alto contraste)",alternarTema),it("🎤","Micrófonos de dictado: "+(S.ajustes.micros?"encendidos":"apagados"),S.ajustes.micros?"Tocá para apagarlos":"Tocá para mostrar un micrófono chico al costado de cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); })));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
@@ -5249,10 +5265,11 @@ async function avisoDiario(){
     if(reg) reg.showNotification("Vacunatorio Tres Cerritos",{body:txt,icon:"icon-192.png",tag:"atrasados"}); else new Notification("Vacunatorio Tres Cerritos",{body:txt});
   }catch(e){}
 }
-function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t); const b=$("#btn-tema"); if(b){ b.textContent=t==="dark"?"☾":t==="light"?"☀":"◐"; b.title="Modo: "+({auto:"automático",light:"claro",dark:"oscuro"})[t]; } }
+function aplicarTema(){ const t=S.ajustes.tema||"auto"; if(t==="auto") document.documentElement.removeAttribute("data-theme"); else document.documentElement.setAttribute("data-theme",t); const b=$("#btn-tema"); if(b){ b.textContent=t==="dark"?"☾":t==="light"?"☀":t==="alto"?"◉":"◐"; b.title="Modo: "+({auto:"automático",light:"claro",dark:"oscuro",alto:"alto contraste"})[t]; } }
 async function iniciar(){
   { const hf=document.getElementById("hark-fab"); if(hf) hf.onclick=()=>abrirAsistente(); }
   { const mf=document.getElementById("marco-fab"); if(mf) mf.onclick=()=>abrirMarcoWA(); }
+  { const q=id=>document.getElementById(id); q("ab-vacuna").onclick=()=>flujoRegistro(); q("ab-visita").onclick=()=>nuevaVisita(null); q("ab-buscar").onclick=()=>{ const i=q("buscar-dni"); if(i){ i.scrollIntoView({block:"center",behavior:"smooth"}); setTimeout(()=>i.focus(),250); } else setTab("pendientes"); }; }
   try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persist(); }catch(e){}
   $("#btn-tema").onclick=alternarTema; $("#btn-lock").onclick=()=>{ if(VAULT.dk) bloquear(); }; actualizarRed();
   document.addEventListener("click",e=>{ if(VAULT.dk&&e.target.closest&&e.target.closest("#logo-box")){ if(logoActual()) setTab("datos"); else pedirLogo(); } });
