@@ -18,10 +18,15 @@ function abrirCentro(primera){ const c=el("div",{style:"display:flex;flex-direct
   abrirOverlay(primera?"¿En qué centro estás?":"Centro de salud",c); }
 let FILTRO_CENTRO="todos";
 function vPacientes(v){
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:abrirImportarPacientes},"📊 Importar planilla"):null,esAdmin()&&S.pacientes.some(p=>p.ejemplo)?el("button",{class:"btn danger",onclick:borrarEjemplos},"🧹 Borrar ejemplos"):null,esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("users")),el("div",{class:"n4-hd"},el("b",{},"Pacientes"),el("small",{},S.pacientes.length+" cargados"+(S.pacientes.some(p=>p.ejemplo)?" · incluye ejemplos":"")))));
+  const bq=el("input",{id:"buscar",type:"search",placeholder:"Apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
+  v.append(el("div",{class:"n4-bus"},el("label",{class:"n4-in"},luc("search"),bq),el("button",{class:"n4-pri",type:"button",onclick:()=>editarPaciente(null)},luc("user-plus"),el("span",{},"Nuevo"))));
+  { const nd=docsDeCat("pacientes").length; const hs=[n4Tile("file-text","Documentos"+(nd?" ("+nd+")":""),()=>abrirDocs("pacientes")),n4Tile("scan-text","Desde foto",()=>dialogoCargaArchivo())];
+    if(esAdmin()) hs.push(n4Tile("file-spreadsheet","Importar planilla",abrirImportarPacientes));
+    if(esAdmin()&&S.pacientes.some(p=>p.ejemplo)){ const t=n4Tile("eraser","Borrar ejemplos",borrarEjemplos); t.classList.add("n4-peligro"); hs.push(t); }
+    if(esAdmin()){ const t=n4Tile("trash-2","Borrar",borrarPacientes); t.classList.add("n4-peligro"); hs.push(t); }
+    v.append(n4Grupo("Cargar y ordenar",el("div",{class:"n4-tg"},...hs))); }
   { const pc=panelCompletar(); if(pc) v.append(pc); }
-  const q=el("input",{id:"buscar",type:"search",placeholder:"Buscar por apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
-  v.append(q);
   if(centros().length>1){ const sc=el("select",{id:"f-centro","aria-label":"Ver pacientes de",onchange:e=>{ FILTRO_CENTRO=e.target.value; pintar(); }},el("option",{value:"todos"},"Ver: todos los centros"),...centros().map(ce=>el("option",{value:ce.id,selected:FILTRO_CENTRO===ce.id},"Ver: "+ce.corto+" ("+S.pacientes.filter(x=>(x.centroId||"c41")===ce.id).length+")"))); sc.value=FILTRO_CENTRO; v.append(sc); }
   const cont=el("div"); v.append(cont);
   function pintar(){

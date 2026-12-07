@@ -485,3 +485,6 @@ nav.tabs button{font-size:.8rem!important;font-weight:800!important;color:var(--
 nav.tabs button svg{width:27px!important;height:27px!important;stroke-width:2.2}
 nav.tabs button[aria-current="true"]{color:var(--accent)!important}
 :root[data-theme="alto"] .n4-rt small{color:var(--ink)}
+.n4-t.n4-peligro{border-color:var(--n4-r);color:var(--n4-r)}.n4-t.n4-peligro .n4-ti{background:var(--n4-rs);color:var(--n4-r)}.n4-t.n4-peligro .n4-tl{color:var(--n4-r)}
+#view .list .row .name{font-weight:800;font-size:1.04rem;color:var(--ink)}
+#view .list .row .badge{font-size:1rem;font-weight:800;min-width:34px;min-height:34px}

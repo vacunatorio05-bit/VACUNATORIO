@@ -407,10 +407,15 @@ function abrirCentro(primera){ const c=el("div",{style:"display:flex;flex-direct
   abrirOverlay(primera?"¿En qué centro estás?":"Centro de salud",c); }
 let FILTRO_CENTRO="todos";
 function vPacientes(v){
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Pacientes"),btnDocs("pacientes"),el("button",{class:"btn ghost",onclick:()=>dialogoCargaArchivo()},"📥 Desde foto"),esAdmin()?el("button",{class:"btn ghost",onclick:abrirImportarPacientes},"📊 Importar planilla"):null,esAdmin()&&S.pacientes.some(p=>p.ejemplo)?el("button",{class:"btn danger",onclick:borrarEjemplos},"🧹 Borrar ejemplos"):null,esAdmin()?el("button",{class:"btn ghost",onclick:borrarPacientes},"🗑 Borrar"):null,el("button",{class:"btn",onclick:()=>editarPaciente(null)},"+ Nuevo")));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("users")),el("div",{class:"n4-hd"},el("b",{},"Pacientes"),el("small",{},S.pacientes.length+" cargados"+(S.pacientes.some(p=>p.ejemplo)?" · incluye ejemplos":"")))));
+  const bq=el("input",{id:"buscar",type:"search",placeholder:"Apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
+  v.append(el("div",{class:"n4-bus"},el("label",{class:"n4-in"},luc("search"),bq),el("button",{class:"n4-pri",type:"button",onclick:()=>editarPaciente(null)},luc("user-plus"),el("span",{},"Nuevo"))));
+  { const nd=docsDeCat("pacientes").length; const hs=[n4Tile("file-text","Documentos"+(nd?" ("+nd+")":""),()=>abrirDocs("pacientes")),n4Tile("scan-text","Desde foto",()=>dialogoCargaArchivo())];
+    if(esAdmin()) hs.push(n4Tile("file-spreadsheet","Importar planilla",abrirImportarPacientes));
+    if(esAdmin()&&S.pacientes.some(p=>p.ejemplo)){ const t=n4Tile("eraser","Borrar ejemplos",borrarEjemplos); t.classList.add("n4-peligro"); hs.push(t); }
+    if(esAdmin()){ const t=n4Tile("trash-2","Borrar",borrarPacientes); t.classList.add("n4-peligro"); hs.push(t); }
+    v.append(n4Grupo("Cargar y ordenar",el("div",{class:"n4-tg"},...hs))); }
   { const pc=panelCompletar(); if(pc) v.append(pc); }
-  const q=el("input",{id:"buscar",type:"search",placeholder:"Buscar por apellido, nombre o DNI",value:filtro,oninput:e=>{filtro=e.target.value; pintar();}});
-  v.append(q);
   if(centros().length>1){ const sc=el("select",{id:"f-centro","aria-label":"Ver pacientes de",onchange:e=>{ FILTRO_CENTRO=e.target.value; pintar(); }},el("option",{value:"todos"},"Ver: todos los centros"),...centros().map(ce=>el("option",{value:ce.id,selected:FILTRO_CENTRO===ce.id},"Ver: "+ce.corto+" ("+S.pacientes.filter(x=>(x.centroId||"c41")===ce.id).length+")"))); sc.value=FILTRO_CENTRO; v.append(sc); }
   const cont=el("div"); v.append(cont);
   function pintar(){
@@ -5359,6 +5364,8 @@ const LUC={
 'sun':'<circle cx="12" cy="12" r="4" /> <path d="M12 2v2" /> <path d="M12 20v2" /> <path d="m4.93 4.93 1.41 1.41" /> <path d="m17.66 17.66 1.41 1.41" /> <path d="M2 12h2" /> <path d="M20 12h2" /> <path d="m6.34 17.66-1.41 1.41" /> <path d="m19.07 4.93-1.41 1.41" />',
 'moon':'<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />',
 'contrast':'<circle cx="12" cy="12" r="10" /> <path d="M12 18a6 6 0 0 0 0-12v12z" />',
+'trash-2':'<path d="M3 6h18" /> <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6" /> <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2" /> <line x1="10" x2="10" y1="11" y2="17" /> <line x1="14" x2="14" y1="11" y2="17" />',
+'eraser':'<path d="m7 21-4.3-4.3c-1-1-1-2.5 0-3.4l9.6-9.6c1-1 2.5-1 3.4 0l5.6 5.6c1 1 1 2.5 0 3.4L13 21" /> <path d="M22 21H7" /> <path d="m5 11 9 9" />',
 };
 function luc(n,cls){ const s=document.createElementNS("http://www.w3.org/2000/svg","svg"); s.setAttribute("viewBox","0 0 24 24"); s.setAttribute("fill","none"); s.setAttribute("stroke","currentColor"); s.setAttribute("stroke-width","2"); s.setAttribute("stroke-linecap","round"); s.setAttribute("stroke-linejoin","round"); s.setAttribute("aria-hidden","true"); s.setAttribute("class","ic"+(cls?" "+cls:"")); s.innerHTML=LUC[n]||""; return s; }
 function n4Tile(i,t,fn){ return el("button",{class:"n4-t",type:"button",onclick:fn},el("span",{class:"n4-ti"},luc(i)),el("span",{class:"n4-tl"},t)); }
