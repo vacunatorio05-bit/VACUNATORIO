@@ -6,11 +6,13 @@
   "scripts": {
     "revisar": "node tools/revisar.mjs",
     "test": "vitest run",
-    "lint": "node tools/extraer-script.mjs && biome lint .tmp/app.js tools tests"
+    "lint": "node tools/extraer-script.mjs && biome lint .tmp/app.js tools tests",
+    "armar": "vite build && node tools/publicar.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.10",
     "jsdom": "31.0.1",
+    "vite": "^8.4.1",
     "vitest": "5.1.2"
   }
 }

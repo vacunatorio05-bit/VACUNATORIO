@@ -10,7 +10,7 @@ App para celular (se instala desde el navegador) para el vacunatorio del Centro 
 **Privacidad:** los datos de pacientes se guardan solo en el celular. Este repositorio contiene únicamente el programa. No es una app oficial del Ministerio de Salud ni reemplaza la carga en NomiVac/SISA.
 
 ## Para programadores
-El código está en `src/app.html`. `python3 build.py` genera `index.html`, `sw.js` y `manifest.json` en la raíz (GitHub Pages).
+El código está en `public/app.js` (lógica), `src/estilo.css` (estilos), `src/index.html` (página) y `public/baseNormativas.js`. `npm run armar` (Vite) genera `index.html`, `sw.js` y `manifest.json` en la raíz (GitHub Pages).
 
 
 ## Fuentes y orden de prioridad (fijado)
