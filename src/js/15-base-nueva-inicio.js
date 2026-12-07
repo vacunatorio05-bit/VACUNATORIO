@@ -59,8 +59,7 @@ function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del 
         el("div",{class:"small",style:pers?"":"color:var(--warn);font-weight:700"},pers?"✔ El celular protege los datos: no los borra solo si falta lugar.":"⚠ El celular puede borrar los datos de la app si se queda sin lugar. Instalá la app (Agregar a pantalla de inicio) y hacé copias seguido."),
         ...(pc>=70?[el("div",{class:"small",style:"color:var(--warn);font-weight:700"},"Queda poco lugar. Hacé una copia y liberá espacio.")]:[])); }catch(_){ p.textContent="No pude calcular el espacio."; } })(); return c; }
 function vDatos(v){
-  v.append(el("h2",{},"Registro, Excel y copias"));
-  v.append(el("p",{class:"small muted",style:"margin:-6px 0 10px"},"Versión de la app: "+(window.APP_VER||"vista previa")+". Se actualiza sola cuando la abrís con internet."));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("clipboard-list")),el("div",{class:"n4-hd"},el("b",{},"Registro, Excel y copias"),el("small",{},"Versión "+(window.APP_VER||"vista previa")+" · se actualiza sola con internet"))));
   if(!INSTALADA && document.querySelector('link[rel="manifest"]')) v.append(el("div",{class:"card"},el("h3",{},"Instalar la app en el celular"),
     PROMPT_INSTALAR? el("button",{class:"btn",onclick:()=>document.getElementById("btn-instalar").click()},"Instalar ahora"):null,
     el("p",{class:"small"},el("b",{},"Samsung Internet: "),"tocá el menú ☰ (abajo a la derecha) → «Agregar página a» → «Pantalla de inicio». Si aparece un ícono de descarga en la barra de direcciones, tocalo y elegí «Instalar»."),

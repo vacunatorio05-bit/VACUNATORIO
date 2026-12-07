@@ -2832,7 +2832,8 @@ let MAPA=null, CAPA=null, filtroVis="30";
 function mapaDisponible(){ return !!(window.L && navigator.onLine!==undefined); }
 function vVisitas(v){
   S.visitas=S.visitas||[];
-  v.append(el("div",{class:"toolbar"},el("h2",{style:"flex:1"},"Visitas"),el("button",{class:"btn",onclick:()=>nuevaVisita(null)},"+ Nueva visita"),el("button",{class:"btn ghost sm",onclick:()=>visitasDeFoto()},"📷 Desde foto")));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("map-pin")),el("div",{class:"n4-hd"},el("b",{},"Visitas"),el("small",{},S.visitas.length+" registradas"))));
+  v.append(el("div",{class:"n4-bus"},el("button",{class:"btn n4-pri",style:"flex:1;min-height:48px",onclick:()=>nuevaVisita(null)},luc("plus"),"Nueva visita"),el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>visitasDeFoto()},luc("camera"),"Desde foto")));
   v.append(el("div",{class:"toolbar"},el("label",{class:"btn ghost sm"},"⬆ Subir visitas (Excel)",el("input",{type:"file",accept:".xlsx,.xls,.csv,.kml,.kmz,application/vnd.google-earth.kml+xml",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) leerArchivo(f); }})),botonImportarMapa(),el("button",{class:"btn ghost sm",onclick:()=>exportarMapa(S.visitas.filter(x=>!x.ejemplo))},"🗺 Bajar mapas para Google My Maps")));
   v.append(barraRapida({visita:{adjuntar:f=>{ const x=nuevaVisita(null); setTimeout(()=>x&&x.adjuntar(f),50); }}}));
   v.append(el("input",{id:"vis-q",type:"search",placeholder:"Buscar por dirección, persona, detalle o resultado",value:FILTRO_VIS_Q,"aria-label":"Buscar visitas",oninput:e=>{ FILTRO_VIS_Q=e.target.value; clearTimeout(FILTRO_VIS_T); FILTRO_VIS_T=setTimeout(()=>{ render(); const x=$("#vis-q"); if(x){ x.focus(); x.setSelectionRange(x.value.length,x.value.length); } },250); }}));
@@ -5126,8 +5127,7 @@ function cardEspacio(){ const c=el("div",{class:"card"},el("h3",{},"Espacio del 
         el("div",{class:"small",style:pers?"":"color:var(--warn);font-weight:700"},pers?"✔ El celular protege los datos: no los borra solo si falta lugar.":"⚠ El celular puede borrar los datos de la app si se queda sin lugar. Instalá la app (Agregar a pantalla de inicio) y hacé copias seguido."),
         ...(pc>=70?[el("div",{class:"small",style:"color:var(--warn);font-weight:700"},"Queda poco lugar. Hacé una copia y liberá espacio.")]:[])); }catch(_){ p.textContent="No pude calcular el espacio."; } })(); return c; }
 function vDatos(v){
-  v.append(el("h2",{},"Registro, Excel y copias"));
-  v.append(el("p",{class:"small muted",style:"margin:-6px 0 10px"},"Versión de la app: "+(window.APP_VER||"vista previa")+". Se actualiza sola cuando la abrís con internet."));
+  v.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("clipboard-list")),el("div",{class:"n4-hd"},el("b",{},"Registro, Excel y copias"),el("small",{},"Versión "+(window.APP_VER||"vista previa")+" · se actualiza sola con internet"))));
   if(!INSTALADA && document.querySelector('link[rel="manifest"]')) v.append(el("div",{class:"card"},el("h3",{},"Instalar la app en el celular"),
     PROMPT_INSTALAR? el("button",{class:"btn",onclick:()=>document.getElementById("btn-instalar").click()},"Instalar ahora"):null,
     el("p",{class:"small"},el("b",{},"Samsung Internet: "),"tocá el menú ☰ (abajo a la derecha) → «Agregar página a» → «Pantalla de inicio». Si aparece un ícono de descarga en la barra de direcciones, tocalo y elegí «Instalar»."),
