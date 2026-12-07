@@ -301,7 +301,7 @@ function vPendientes(v){
   const visHoy=(S.visitas||[]).filter(x=>x.fecha===hoyISO).length;
   const volver=(S.visitas||[]).filter(x=>x.resultado==="volver").length;
   const sugs=el("div",{class:"sugs"});
-  const dniIn=el("input",{id:"buscar-dni",type:"search",placeholder:"DNI, apellido o nombre",autocomplete:"off",oninput:()=>{
+  const dniIn=el("input",{id:"buscar-dni",type:"search",placeholder:"DNI o apellido",autocomplete:"off",oninput:()=>{
     const q=norm(dniIn.value); sugs.replaceChildren(); if(q.length<2) return; const d=q.replace(/\D/g,"");
     const hit=S.pacientes.filter(p=>d?String(p.dni||"").startsWith(d):norm(p.apellido+" "+p.nombre+" "+p.nombre+" "+p.apellido+" "+idBusq(p)).includes(q)).slice(0,6);
     hit.forEach(p=>sugs.append(el("div",{class:"card",style:"padding:8px;display:flex;flex-direction:column;gap:6px"},filaPaciente(p),

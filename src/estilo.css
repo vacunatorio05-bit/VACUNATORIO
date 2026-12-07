@@ -406,3 +406,29 @@ button.n4-e,button.n4-t,button.n4-rw,a.n4-rw,button.n4-pri{font:inherit;cursor:p
 :root[data-theme="alto"] .n4-tag{border:1.5px solid currentColor}
 :root[data-theme="alto"] .n4-t,:root[data-theme="alto"] .n4-rw,:root[data-theme="alto"] .n4-grp{border-width:2px}
 .n4-t:active,.n4-rw:active,.n4-e:active{transform:scale(.98)}
+
+/* ===== Colores: celeste y blanco de la bandera, con detalles del poncho salteño (negro y granate solo como franja y pantalla de PIN). Los estados (rojo, naranja, verde) no cambian. ===== */
+:root{--bg:#F3F8FC;--ink:#0B2A47;--muted:#4C6178;--line:#D3E2EE;--accent:#1D6FA5;--accent-ink:#fff;--accent-soft:#E1EEF8;--accent2:#1D6FA5;--hdr1:#75AADB;--hdr2:#75AADB;--onhdr:#0B2A47;--pon-n:#16181A;--pon-g:#7A1626}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]):not([data-theme="alto"]){--accent:#8EC1EA;--accent-ink:#04202A;--accent-soft:#16404C;--accent2:#8EC1EA;--hdr1:#0F2A40;--hdr2:#0F2A40;--onhdr:#BFE0F8;--pon-n:#050708;--pon-g:#C0394B}}
+:root[data-theme="dark"]{--accent:#8EC1EA;--accent-ink:#04202A;--accent-soft:#16404C;--accent2:#8EC1EA;--hdr1:#0F2A40;--hdr2:#0F2A40;--onhdr:#BFE0F8;--pon-n:#050708;--pon-g:#C0394B}
+:root[data-theme="alto"]{--hdr1:#0B0F10;--hdr2:#0B0F10;--onhdr:#FFD23F;--pon-n:#000;--pon-g:#E0566A}
+header{background:var(--hdr1)!important;color:var(--onhdr)!important;border-radius:0!important;position:sticky;margin-bottom:8px;box-shadow:none!important}
+header::after{content:"";position:absolute;left:0;right:0;bottom:-8px;height:8px;background:repeating-linear-gradient(90deg,var(--pon-n) 0 19px,var(--pon-g) 19px 24px,var(--pon-n) 24px 43px,var(--pon-g) 43px 48px)}
+:root[data-theme="alto"] header{border-bottom:2px solid var(--accent)!important}
+header h1,header p{color:var(--onhdr)}
+header .hbtn{color:var(--onhdr);background:rgba(255,255,255,.35)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) header .hbtn{background:rgba(255,255,255,.1)}}
+:root[data-theme="dark"] header .hbtn{background:rgba(255,255,255,.1)}
+:root[data-theme="alto"] header .hbtn{background:var(--accent-soft)}
+body::before{background:var(--hdr1)}
+header #btn-instalar{color:var(--accent)!important}
+.n4-hdr{background:var(--surface);color:var(--ink);border:1px solid var(--line)}
+.n4-lg{background:var(--accent-soft);color:var(--accent)}
+:root[data-theme="alto"] .n4-hdr{background:var(--surface);color:var(--ink);border:2px solid var(--line)}
+.hero{background:var(--surface)!important;color:var(--ink)!important;box-shadow:var(--shadow)!important;border:1px solid var(--line)}
+.lock{background:linear-gradient(160deg,#1A1C1F,#0B0D0E)!important;color:#fff!important}
+.lock::before,.lock::after{content:"";position:fixed;left:0;right:0;height:14px;background:repeating-linear-gradient(90deg,#16181A 0 19px,#C0394B 19px 24px,#16181A 24px 43px,#C0394B 43px 48px)}
+.lock::before{top:0}.lock::after{bottom:0}
+.lk-ok{color:#16181A!important}
+.hark-fab{background:linear-gradient(135deg,var(--accent),var(--accent))!important;color:var(--accent-ink)!important;box-shadow:0 6px 18px rgba(11,42,71,.35)!important}
+nav.tabs button[aria-current="true"]{color:var(--accent)}
