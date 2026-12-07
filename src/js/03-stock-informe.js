@@ -113,11 +113,12 @@ function importarStock(){
   if(!soloAdmin("cambiar el stock")) return;
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const est=el("div",{class:"note",hidden:true});
-  const inp=el("input",{type:"file",multiple:true,hidden:true,accept:".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const filas=[],avisos=[]; est.hidden=false;
+  const procesarStock=async fs=>{ if(!fs.length) return; const filas=[],avisos=[]; est.hidden=false;
     for(const f of fs){ try{ const r=await leerStockArchivo(f,m=>{ est.textContent=m; }); est.textContent="Leí "+f.name; filas.push(...r.filas); avisos.push(...r.avisos); if(!r.filas.length) avisos.push("No encontré lotes en "+f.name+". Para Excel necesito columnas «Vacuna», «Lote», «Vencimiento» y «Cantidad» (o «Stock»)."); }catch(err){ avisos.push("No pude leer "+f.name+": "+(err&&err.message||err)); } }
-    est.hidden=true; revisarStock(filas,avisos); }});
+    est.hidden=true; revisarStock(filas,avisos); };
+  const inp=el("input",{type:"file",multiple:true,hidden:true,accept:".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*",onchange:e=>{ const fs=[...e.target.files]; e.target.value=""; procesarStock(fs); }});
   c.append(el("p",{},"Elegí uno o varios archivos: el remito en PDF (o Word o foto) y/o el Excel donde llevás el stock día a día. Yo leo vacuna, lote, vencimiento y cantidad, y antes de guardar vos revisás todo."),
-    el("button",{class:"btn",onclick:()=>inp.click()},"📥 Elegir archivos (PDF, Excel, Word, foto)"),inp,est,
+    el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesarStock([f]),m=>toast(m))},"📷 Sacar foto del remito con guía"),el("button",{class:"btn ghost",onclick:()=>inp.click()},"📥 Elegir archivos (PDF, Excel, Word, foto)"),inp,est,
     el("p",{class:"small muted"},"Excel con columna «Stock» o «Saldo»: el stock de ese lote queda en esa cantidad. Remito o columna «Ingreso/Cantidad»: se suman esas dosis. Los archivos se leen en el celular, no se suben a ningún lado."));
   abrirOverlay("Importar stock",c);
 }

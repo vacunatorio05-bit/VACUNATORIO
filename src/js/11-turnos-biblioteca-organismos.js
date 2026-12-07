@@ -16,7 +16,7 @@ function abrirTurnos(){
         el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este turno?")){ Almacen.delete("turnos",t); pintar(); } }},"Borrar"))));
     c.replaceChildren(btnDocs("turnos"),
       el("div",{class:"chips"},el("span",{class:"chip ex"},"Hoy: "+hoy.length+" turnos"),sin?el("span",{class:"chip warn"},sin+" pasados sin marcar"):null),
-      el("div",{class:"toolbar"},...[["hoy","Hoy"],["proximos","Próximos"],["pasados","Pasados"]].map(([k,t])=>el("button",{class:"btn sm"+(ver===k?"":" ghost"),onclick:()=>{ ver=k; pintar(); }},t)),el("button",{class:"btn sm",style:"margin-left:auto",onclick:()=>nuevo()},"+ Nuevo turno")),
+      el("div",{class:"toolbar"},...[["hoy","Hoy"],["proximos","Próximos"],["pasados","Pasados"]].map(([k,t])=>el("button",{class:"btn sm"+(ver===k?"":" ghost"),onclick:()=>{ ver=k; pintar(); }},t)),el("button",{class:"btn sm",style:"margin-left:auto",onclick:()=>nuevo()},"+ Nuevo turno"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>turnosDeFoto()},"📷 Desde foto")),
       lista.length?el("div",{class:"list"},...lista.map(fila)):el("div",{class:"note"},"No hay turnos en esta lista."));
   };
   const nuevo=()=>{
@@ -396,7 +396,7 @@ function abrirOrganismos(){
   function pintarLista(){ const f=norm(ORG.q||""); const l=S.organismos.filter(o=>o.cat===ORG.cat&&(!f||norm([o.nombre,o.detalle,o.resp,o.dir].join(" ")).includes(f))).sort((a,b)=>a.nombre.localeCompare(b.nombre));
     lista.replaceChildren(l.length?el("div",{class:"list"},l.map(o=>el("button",{class:"row",type:"button",onclick:()=>abrirOrganismo(o.id)},el("div",{class:"main"},el("div",{class:"name"},o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.nota||o.estado==="no funciona"?el("div",{class:"small"},"⚠ "+(o.nota||"No funciona")):null),el("span",{class:"small muted","aria-hidden":"true"},orgAdjuntos(o.id).length?"📎"+orgAdjuntos(o.id).length:"")))):el("p",{class:"muted"},S.organismos.length?"No hay organismos en esta categoría.":"Todavía no cargaste organismos. Tocá «Importar planilla» o «+ Nuevo organismo."+"»")); }
   function pintar(){ pintarTabs(); pintarLista(); }
-  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>orgPegarTexto()},"📋 Pegar texto"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
+  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>orgPegarTexto()},"📋 Pegar texto"),el("button",{class:"btn ghost",type:"button",onclick:()=>organismosDeFoto()},"📷 Desde foto"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
     el("p",{class:"small muted"},"Los datos quedan solo en este celular: no se mandan a Gemini ni a internet."),tabs,q,lista); pintar();
   abrirOverlay("Organismos",cuerpo); }
 function abrirOrganismo(id){

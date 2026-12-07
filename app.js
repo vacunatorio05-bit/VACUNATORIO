@@ -793,11 +793,12 @@ function importarStock(){
   if(!soloAdmin("cambiar el stock")) return;
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   const est=el("div",{class:"note",hidden:true});
-  const inp=el("input",{type:"file",multiple:true,hidden:true,accept:".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*",onchange:async e=>{ const fs=[...e.target.files]; e.target.value=""; if(!fs.length) return; const filas=[],avisos=[]; est.hidden=false;
+  const procesarStock=async fs=>{ if(!fs.length) return; const filas=[],avisos=[]; est.hidden=false;
     for(const f of fs){ try{ const r=await leerStockArchivo(f,m=>{ est.textContent=m; }); est.textContent="Leí "+f.name; filas.push(...r.filas); avisos.push(...r.avisos); if(!r.filas.length) avisos.push("No encontré lotes en "+f.name+". Para Excel necesito columnas «Vacuna», «Lote», «Vencimiento» y «Cantidad» (o «Stock»)."); }catch(err){ avisos.push("No pude leer "+f.name+": "+(err&&err.message||err)); } }
-    est.hidden=true; revisarStock(filas,avisos); }});
+    est.hidden=true; revisarStock(filas,avisos); };
+  const inp=el("input",{type:"file",multiple:true,hidden:true,accept:".xlsx,.xls,.csv,.docx,.pdf,.txt,image/*",onchange:e=>{ const fs=[...e.target.files]; e.target.value=""; procesarStock(fs); }});
   c.append(el("p",{},"Elegí uno o varios archivos: el remito en PDF (o Word o foto) y/o el Excel donde llevás el stock día a día. Yo leo vacuna, lote, vencimiento y cantidad, y antes de guardar vos revisás todo."),
-    el("button",{class:"btn",onclick:()=>inp.click()},"📥 Elegir archivos (PDF, Excel, Word, foto)"),inp,est,
+    el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesarStock([f]),m=>toast(m))},"📷 Sacar foto del remito con guía"),el("button",{class:"btn ghost",onclick:()=>inp.click()},"📥 Elegir archivos (PDF, Excel, Word, foto)"),inp,est,
     el("p",{class:"small muted"},"Excel con columna «Stock» o «Saldo»: el stock de ese lote queda en esa cantidad. Remito o columna «Ingreso/Cantidad»: se suman esas dosis. Los archivos se leen en el celular, no se suben a ningún lado."));
   abrirOverlay("Importar stock",c);
 }
@@ -3540,7 +3541,7 @@ function abrirTurnos(){
         el("button",{class:"btn ghost sm",onclick:()=>{ if(confirm("¿Borrar este turno?")){ Almacen.delete("turnos",t); pintar(); } }},"Borrar"))));
     c.replaceChildren(btnDocs("turnos"),
       el("div",{class:"chips"},el("span",{class:"chip ex"},"Hoy: "+hoy.length+" turnos"),sin?el("span",{class:"chip warn"},sin+" pasados sin marcar"):null),
-      el("div",{class:"toolbar"},...[["hoy","Hoy"],["proximos","Próximos"],["pasados","Pasados"]].map(([k,t])=>el("button",{class:"btn sm"+(ver===k?"":" ghost"),onclick:()=>{ ver=k; pintar(); }},t)),el("button",{class:"btn sm",style:"margin-left:auto",onclick:()=>nuevo()},"+ Nuevo turno")),
+      el("div",{class:"toolbar"},...[["hoy","Hoy"],["proximos","Próximos"],["pasados","Pasados"]].map(([k,t])=>el("button",{class:"btn sm"+(ver===k?"":" ghost"),onclick:()=>{ ver=k; pintar(); }},t)),el("button",{class:"btn sm",style:"margin-left:auto",onclick:()=>nuevo()},"+ Nuevo turno"),el("button",{class:"btn ghost sm",type:"button",onclick:()=>turnosDeFoto()},"📷 Desde foto")),
       lista.length?el("div",{class:"list"},...lista.map(fila)):el("div",{class:"note"},"No hay turnos en esta lista."));
   };
   const nuevo=()=>{
@@ -3920,7 +3921,7 @@ function abrirOrganismos(){
   function pintarLista(){ const f=norm(ORG.q||""); const l=S.organismos.filter(o=>o.cat===ORG.cat&&(!f||norm([o.nombre,o.detalle,o.resp,o.dir].join(" ")).includes(f))).sort((a,b)=>a.nombre.localeCompare(b.nombre));
     lista.replaceChildren(l.length?el("div",{class:"list"},l.map(o=>el("button",{class:"row",type:"button",onclick:()=>abrirOrganismo(o.id)},el("div",{class:"main"},el("div",{class:"name"},o.nombre),el("div",{class:"small muted"},[o.detalle,o.resp,o.dir].filter(Boolean).join(" · ")),o.nota||o.estado==="no funciona"?el("div",{class:"small"},"⚠ "+(o.nota||"No funciona")):null),el("span",{class:"small muted","aria-hidden":"true"},orgAdjuntos(o.id).length?"📎"+orgAdjuntos(o.id).length:"")))):el("p",{class:"muted"},S.organismos.length?"No hay organismos en esta categoría.":"Todavía no cargaste organismos. Tocá «Importar planilla» o «+ Nuevo organismo."+"»")); }
   function pintar(){ pintarTabs(); pintarLista(); }
-  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>orgPegarTexto()},"📋 Pegar texto"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
+  cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>imp.click()},"📥 Importar planilla (Excel)"),imp,el("button",{class:"btn ghost",type:"button",onclick:()=>orgPegarTexto()},"📋 Pegar texto"),el("button",{class:"btn ghost",type:"button",onclick:()=>organismosDeFoto()},"📷 Desde foto"),el("button",{class:"btn ghost",type:"button",onclick:()=>abrirOrganismo(null)},"+ Nuevo organismo")),
     el("p",{class:"small muted"},"Los datos quedan solo en este celular: no se mandan a Gemini ni a internet."),tabs,q,lista); pintar();
   abrirOverlay("Organismos",cuerpo); }
 function abrirOrganismo(id){
@@ -5265,3 +5266,36 @@ async function iniciar(){
   else lkCrearPin("Creá tu PIN nuevo",pin=>migrarYEntrar(pin,false),"Todavía no tenés PIN: inventá uno nuevo de 4 a 8 números (mejor 6) y anotalo. No hace falta ninguno anterior. Te lo pido dos veces.");
 }
 iniciar();
+
+/* ===================== LECTURA POR FOTO EN OTRAS CATEGORÍAS (Turnos, Organismos, Stock) =====================
+   Mismo motor que Pacientes y Cadena de frío: cámara con guía → lectura en el celular → pantalla de revisión → guardar. */
+function fotoPlanilla(titulo,ayuda,alTexto){
+  const estado=el("div",{class:"small muted"}); const barra=el("progress",{max:1,value:0,hidden:true,style:"width:100%"});
+  async function procesar(f){ barra.hidden=false; estado.textContent="Leyendo la foto… (puede tardar un poco)"; window._ocrProg=p=>{ barra.value=p; };
+    try{ const cv=await imagenACanvas(f); const txt=await ocrDe(cv); window._ocrProg=null; barra.hidden=true; const r=alTexto(txt); if(r===false) estado.textContent="No encontré datos en la foto. Probá con otra más derecha y con buena luz, o cargalo a mano."; }
+    catch(e){ window._ocrProg=null; barra.hidden=true; estado.textContent="No pude leer la foto: "+(e&&e.message||e); } }
+  const inp=el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) procesar(f); }});
+  abrirSheet(titulo,el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},ayuda+" Se lee en este celular y antes de guardar revisás todo."),el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesar(f),m=>toast(m))},"📷 Sacar foto con guía"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📎 Elegir una foto"),estado,barra,inp)); }
+
+/* Turnos: un renglón por persona, con hora (9:30), nombre y, si se ve, la vacuna y el DNI */
+function turnosParse(texto){ const out=[]; const vacs=VACUNAS.map(v=>[v,norm(v)]);
+  String(texto||"").split(/\r?\n/).forEach(l=>{ l=l.replace(/[|_]+/g," ").trim(); if(l.length<4) return;
+    let fecha=""; const fm=/\b(\d{1,2})[\/\-.](\d{1,2})(?:[\/\-.](\d{2,4}))?\b/.exec(l); if(fm){ const y=fm[3]?(+fm[3]<100?2000+ +fm[3]:+fm[3]):hoy.getFullYear(); const f=y+"-"+String(+fm[2]).padStart(2,"0")+"-"+String(+fm[1]).padStart(2,"0"); if(+fm[1]>=1&&+fm[1]<=31&&+fm[2]>=1&&+fm[2]<=12&&!isNaN(parseISO(f))){ fecha=f; l=l.replace(fm[0]," "); } }
+    let hora=""; const hm=/\b([01]?\d|2[0-3])\s*[:.hH]\s*([0-5]\d)\b/.exec(l); if(hm){ hora=String(+hm[1]).padStart(2,"0")+":"+hm[2]; l=l.replace(hm[0]," "); }
+    const dm=/\b\d{7,8}\b/.exec(l); const dni=dm?dm[0]:""; if(dni) l=l.replace(dni," ");
+    const n=norm(l); const vac=(vacs.find(([v,nv])=>nv.length>=4&&n.includes(nv))||[""])[0];
+    let nombre=l.replace(/[^\p{L}\s'.-]/gu," ").replace(/\s+/g," ").trim(); if(vac) nombre=nombre.replace(new RegExp(vac.split(/[\s(]/)[0],"i"),"").trim();
+    if(nombre.length<3&&!dni) return; if(!hora&&!dni&&(nombre.split(" ").length<2||(nombre.split(" ").length>=3&&nombre===nombre.toUpperCase()))) return;
+    const pac=dni?S.pacientes.find(p=>p.dni===dni):null; out.push({fecha,hora,nombre:pac?nombreCompleto(pac):nombre,vacuna:vac,pacId:pac?pac.id:"",dni}); });
+  return out; }
+function revisarTurnos(filas){
+  const hoyS=iso(hoy); const comun=el("input",{type:"date",value:hoyS,"aria-label":"Fecha de los turnos"});
+  const R=filas.map(r=>({r,chk:el("input",{type:"checkbox",checked:true}),f:el("input",{type:"date",value:r.fecha||""}),h:el("input",{type:"time",value:r.hora||"09:00"}),n:el("input",{value:r.nombre,"aria-label":"Nombre"}),v:el("select",{"aria-label":"Vacuna"},el("option",{value:""},"— vacuna —"),...VACUNAS.map(v=>el("option",{value:v,selected:r.vacuna===v},v)))}));
+  const fila=x=>el("div",{class:"card",style:"display:flex;flex-direction:column;gap:6px"},el("div",{style:"display:flex;gap:8px;align-items:center"},x.chk,x.n),el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},x.f,x.h),x.v);
+  const btn=el("button",{class:"btn",type:"button",onclick:()=>{ let n=0; R.forEach(x=>{ if(!x.chk.checked||!x.n.value.trim()) return; const fecha=x.f.value||comun.value; if(!fecha) return; Almacen.save("turnos",{id:uid(),fecha,hora:x.h.value,pacId:x.r.pacId||"",paciente:x.n.value.trim(),vacuna:x.v.value,nota:"Cargado desde foto; revisar",estado:""}); n++; }); save(); cerrarSheet(); toast(n+" turnos guardados"); cerrarOverlay(); abrirTurnos(); }},"Guardar lo tildado");
+  abrirSheet("Revisá lo leído",el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("div",{class:"note"},"Se leyeron "+filas.length+" renglones. Corregí nombre, hora y vacuna; destildá lo que no sirva."),el("label",{},"Fecha para los renglones que no la traen",comun),...R.map(fila),btn)); }
+function turnosDeFoto(){ fotoPlanilla("Cargar turnos desde foto","Sacale foto a la lista de turnos: un renglón por persona, con la hora y el nombre.",t=>{ const f=turnosParse(t); if(!f.length) return false; cerrarSheet(); revisarTurnos(f); return true; }); }
+
+/* Organismos: un renglón por organismo; el nombre primero, y si se ve, dirección y teléfono */
+function organismosFotoTexto(t){ return String(t||"").split(/\r?\n/).map(l=>l.trim()).filter(l=>l.length>=4).map(l=>{ const tel=(/(\+?\d[\d\s()-]{6,}\d)/.exec(l)||[""])[0]; let r=tel?l.replace(tel," "):l; const p=r.split(/\t|\s{2,}|\s[-–—]\s|;|,/).map(x=>x.trim()).filter(Boolean); const cat=((ORG_CATS.find(c=>c[0]===ORG.cat)||[0,""])[1]); return [p[0]||"",cat,"",p.slice(1).join(", "),tel.trim()].join(" | "); }).join("\n"); }
+function organismosDeFoto(){ fotoPlanilla("Cargar organismos desde foto","Sacale foto a la lista: un renglón por organismo, con el nombre primero y, si está, la dirección y el teléfono.",t=>{ const l=orgLeerTexto(organismosFotoTexto(t)); if(!l.length) return false; cerrarSheet(); orgRevisarImport(l,()=>abrirOrganismos()); return true; }); }
