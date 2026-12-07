@@ -233,6 +233,7 @@ function vMas(v){
     n4Row("mic","Micrófonos de dictado",S.ajustes.micros?"Tocá para apagarlos":"Un micrófono en cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); },{t:S.ajustes.micros?"Encendidos":"Apagados"}),
     n4Row("lock","Bloquear ahora","Pide el PIN de nuevo",()=>bloquear()))));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
+  v.append(patriaPie());
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
 addEventListener("online",actualizarRed); addEventListener("offline",actualizarRed);

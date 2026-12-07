@@ -358,6 +358,7 @@ function vPendientes(v){
   else { v.append(el("div",{class:"list"},lista.slice(0,60).map(x=>filaAtencion(x.p,x.r)))); if(lista.length>60) v.append(el("p",{class:"small muted"},"Se muestran los 60 más urgentes de "+lista.length+". El Excel trae todos.")); }
   if(lista.length) v.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>exportarPendientes(lista)},"Descargar esta lista en Excel")));
   v.append(el("p",{class:"small muted"},"🟥 atrasada (pasó más de un mes de la edad indicada) · 🟨 le toca ahora · 🟩 al día."));
+  v.append(patriaPie());
 }
 
 /* ===================== PESTAÑA: PACIENTES ===================== */
@@ -4160,6 +4161,7 @@ function vMas(v){
     n4Row("mic","Micrófonos de dictado",S.ajustes.micros?"Tocá para apagarlos":"Un micrófono en cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); },{t:S.ajustes.micros?"Encendidos":"Apagados"}),
     n4Row("lock","Bloquear ahora","Pide el PIN de nuevo",()=>bloquear()))));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
+  v.append(patriaPie());
 }
 function actualizarRed(){ const e=$("#estado-red"); if(!e) return; const on=navigator.onLine!==false; e.className="net "+(on?"on":"off"); e.querySelector("b").textContent=on?"Online":"Offline"; }
 addEventListener("online",actualizarRed); addEventListener("offline",actualizarRed);
@@ -4380,7 +4382,7 @@ function huellaQuitar(nombre){ if(VAULT.env&&VAULT.env.h&&VAULT.env.h[nombre]){ 
 /* ===== Pantalla de bloqueo con teclado numérico ===== */
 let LK_KEY=null, LK_TM=null;
 document.addEventListener("keydown",e=>{ if(LK_KEY&&!$("#lock").hidden&&!/INPUT|TEXTAREA/.test((e.target||{}).tagName||"")) LK_KEY(e); });
-function lkPantalla(...nodos){ clearInterval(LK_TM); LK_KEY=null; const lk=$("#lock"); lk.hidden=false; document.body.classList.add("bloqueado"); const sp=$("#splash"); if(sp) sp.remove(); lk.replaceChildren(el("div",{class:"lk-box"},el("div",{class:"lk-ico"},el("img",{src:"icon-192.png",alt:"Vacunatorio C.S. N° 41",width:84,height:84,style:"border-radius:20px;display:block;box-shadow:0 4px 14px rgba(0,0,0,.3)"})),...nodos.filter(Boolean))); }
+function lkPantalla(...nodos){ clearInterval(LK_TM); LK_KEY=null; const lk=$("#lock"); lk.hidden=false; document.body.classList.add("bloqueado"); const sp=$("#splash"); if(sp) sp.remove(); lk.replaceChildren(el("div",{class:"lk-box"},el("div",{class:"lk-ico"},el("img",{src:"icon-192.png",alt:"Vacunatorio C.S. N° 41",width:56,height:56,style:"border-radius:14px;display:block;box-shadow:0 4px 14px rgba(0,0,0,.3)"})),...nodos.filter(Boolean))); }
 function lkTeclado(o){ let pin=""; const dots=el("div",{class:"lk-dots"}); const msg=el("p",{class:"small",id:"lock-msg",role:"alert"}); const min=o.min||4, max=o.max||8; const ok=el("button",{class:"btn lk-ok",id:"lock-ok",type:"button",disabled:true},o.boton||"Entrar");
   const pintar=()=>{ dots.replaceChildren(...Array.from({length:Math.max(pin.length,min)},(_,i)=>el("i",{class:i<pin.length?"on":""}))); ok.disabled=pin.length<min||esperaSeg()>0; };
   const add=d=>{ if(pin.length<max&&esperaSeg()===0){ pin+=d; pintar(); } }, del=()=>{ pin=pin.slice(0,-1); pintar(); };
@@ -5363,6 +5365,7 @@ function n4Tile(i,t,fn){ return el("button",{class:"n4-t",type:"button",onclick:
 function n4Row(i,t,sub,fn,tag){ const b=el("button",{class:"n4-rw",type:"button",onclick:fn},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); if(tag) b.append(el("span",{class:"n4-tag "+(tag.c||"")},tag.t)); b.append(luc("chevron-right","n4-ch")); return b; }
 function n4RowA(i,t,sub,href){ const a=el("a",{class:"n4-rw",href,target:"_blank",rel:"noopener noreferrer"},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); a.append(luc("external-link","n4-ch")); return a; }
 function n4Grupo(titulo,...hijos){ return el("section",{class:"n4-g"},el("h3",{class:"n4-h"},titulo),...hijos); }
+function patriaPie(){ return el("div",{class:"patria-pie","aria-hidden":"true"},el("i",{class:"ar"}),el("i",{class:"mv"})); }
 /* Botón «atrás» del celular: cierra la ventana o vuelve a la pantalla anterior en vez de salir de la app.
    Cada capa abierta (pantalla secundaria, ventana, hoja) suma un paso al historial del navegador. No toca datos, PIN ni cifrado. */
 const ATRAS={hist:0,ign:false,salida:0,listo:false};

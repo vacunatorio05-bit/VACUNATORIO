@@ -53,3 +53,4 @@ function n4Tile(i,t,fn){ return el("button",{class:"n4-t",type:"button",onclick:
 function n4Row(i,t,sub,fn,tag){ const b=el("button",{class:"n4-rw",type:"button",onclick:fn},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); if(tag) b.append(el("span",{class:"n4-tag "+(tag.c||"")},tag.t)); b.append(luc("chevron-right","n4-ch")); return b; }
 function n4RowA(i,t,sub,href){ const a=el("a",{class:"n4-rw",href,target:"_blank",rel:"noopener noreferrer"},el("span",{class:"n4-ri"},luc(i)),el("span",{class:"n4-rt"},el("b",{},t),sub?el("small",{},sub):null)); a.append(luc("external-link","n4-ch")); return a; }
 function n4Grupo(titulo,...hijos){ return el("section",{class:"n4-g"},el("h3",{class:"n4-h"},titulo),...hijos); }
+function patriaPie(){ return el("div",{class:"patria-pie","aria-hidden":"true"},el("i",{class:"ar"}),el("i",{class:"mv"})); }
