@@ -502,3 +502,6 @@ nav.tabs button[aria-current="true"]{color:var(--accent)!important}
 .n4-in input::placeholder{color:#3A4A5A;opacity:1}
 nav.tabs button{color:var(--ink)}
 :root:not([data-theme="dark"]):not([data-theme="alto"]) .n4-t,:root:not([data-theme="dark"]):not([data-theme="alto"]) .n4-rt b{color:#000}
+
+/* Fondo liso: sin marca de agua en las pantallas (queda solo en la apertura) */
+#patria{display:none!important}
