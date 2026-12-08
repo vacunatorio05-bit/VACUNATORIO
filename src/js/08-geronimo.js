@@ -187,7 +187,7 @@ function harkConfig(){ const a=S.ajustes; if(a.hark===undefined){ let v={}; try{
 function harkGuardar(c){ S.ajustes.hark=c; save(true); return true; }
 const harkMin=()=>{ const m=parseInt(harkConfig().stockMin,10); return m>0?m:10; };
 const tareasHark=()=>{ S.ajustes.tareas=S.ajustes.tareas||[]; return S.ajustes.tareas; };
-function stockPorVacuna(){ const m={}; (S.lotes||[]).forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
+function stockPorVacuna(){ const m={}; (S.lotes||[]).filter(l=>(l.categoria||"vacuna")==="vacuna").forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
 // Datos de gestión SIN personas, para que la IA los lea al responder
 function harkContexto(){ const H=harkConfig(); let t=""; if((H.reglas||"").trim()) t+="\nReglas fijas del equipo (respetalas siempre): "+H.reglas.trim().slice(0,900); if((H.tono||"").trim()) t+="\nTono de respuesta pedido: "+H.tono.trim().slice(0,120);
   const sp=stockPorVacuna(); const ks=Object.keys(sp); if(ks.length) t+="\nStock actual del vacunatorio (dosis por vacuna): "+ks.map(k=>k+" "+sp[k].t).join("; ")+". Stock mínimo de alerta: "+harkMin()+".";

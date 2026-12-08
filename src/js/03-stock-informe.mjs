@@ -15,15 +15,26 @@ function estadoLote(l){ const st=stockLote(l).stock; const v=parseISO(l.vence); 
   return {k:"ok",t:"En uso",c:"ok",dias,st}; }
 function alertasStock(){ const a={vencidos:0,porvencer:0,poco:0}; (S.lotes||[]).filter(l=>catStock(l)==="vacuna").forEach(l=>{ const e=estadoLote(l); if(e.k==="vencido")a.vencidos++; if(e.k==="porvencer")a.porvencer++; if(e.k==="poco")a.poco++; }); return a; }
 function lotesActivos(vac,fecha){ return (S.lotes||[]).filter(l=>catStock(l)==="vacuna"&&l.vacuna===vac).map(l=>({l,e:estadoLote(l)})).filter(x=>x.e.st>0&&(!x.l.vence||x.l.vence>=(fecha||iso(hoy)))).sort((a,b)=>(a.l.vence||"9")<(b.l.vence||"9")?-1:1); }
-function abrirStock(){
+let STOCK_CAT="vacuna";
+function abrirStock(cat){
+  if(cat) STOCK_CAT=cat; cat=STOCK_CAT;
   S.lotes=S.lotes||[];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
+  const cuenta=k=>S.lotes.filter(l=>catStock(l)===k).length;
+  c.append(el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},CATEGORIAS_STOCK.map(([k,n])=>el("button",{class:"btn"+(k===cat?"":" ghost"),type:"button","aria-pressed":k===cat?"true":"false",onclick:()=>abrirStock(k)},n+(cuenta(k)?" ("+cuenta(k)+")":"")))));
+  if(cat!=="vacuna"){
+    const nom=(CATEGORIAS_STOCK.find(x=>x[0]===cat)||[])[1]||"";
+    const ls=S.lotes.filter(l=>catStock(l)===cat);
+    if(!ls.length) c.append(el("div",{class:"card"},el("h3",{},nom),el("p",{},"Todavía no hay nada cargado en esta categoría."),el("p",{class:"small muted"},"En el próximo paso se agrega la carga de entradas y salidas. Las vacunas no se mezclan con esto: tienen su propia pestaña.")));
+    c.prepend(btnDocs("stock")); abrirOverlay("Stock · "+nom,c); return;
+  }
   const a=alertasStock();
   c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),el("button",{class:"btn ghost sm",onclick:importarStock},"📥 Importar remito o Excel"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
   if(a.vencidos||a.porvencer||a.poco) c.append(el("div",{class:"chips"},a.vencidos?el("span",{class:"chip bad"},a.vencidos+" lotes vencidos con dosis"):null,a.porvencer?el("span",{class:"chip warn"},a.porvencer+" lotes vencen en 30 días"):null,a.poco?el("span",{class:"chip warn"},a.poco+" lotes con menos de 10 dosis"):null));
   c.append(el("p",{class:"small muted"},"El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
-  if(!S.lotes.length){ c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis."))); }
-  const porVac={}; S.lotes.forEach(l=>(porVac[l.vacuna]=porVac[l.vacuna]||[]).push(l));
+  const lv=S.lotes.filter(l=>catStock(l)==="vacuna");
+  if(!lv.length){ c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis."))); }
+  const porVac={}; lv.forEach(l=>(porVac[l.vacuna]=porVac[l.vacuna]||[]).push(l));
   Object.keys(porVac).sort().forEach(vac=>{
     const ls=porVac[vac].sort((x,y)=>(x.vence||"9")<(y.vence||"9")?-1:1);
     const total=ls.reduce((t,l)=>t+Math.max(0,estadoLote(l).st),0);
@@ -34,7 +45,7 @@ function abrirStock(){
         el("div",{class:"chips"},el("span",{class:"chip "+e.c},e.t))),el("span",{class:"badge "+(e.c||"ok")},Math.max(0,e.st)))); });
     c.append(list);
   });
-  c.prepend(btnDocs("stock")); abrirOverlay("Stock de vacunas",c);
+  c.prepend(btnDocs("stock")); abrirOverlay("Stock · Vacunas",c);
 }
 function formLote(l){
   if(!soloAdmin("cambiar el stock")) return;
@@ -55,7 +66,7 @@ function formLote(l){
       if(ex){ ex.movs.push({tipo:"ingreso",cant,fecha:fi}); toast("Se sumaron "+cant+" dosis al lote existente"); }
       else { Almacen.save("lotes",{id:d.id,categoria:"vacuna",vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[{tipo:"ingreso",cant,fecha:fi}]}); toast("Lote cargado"); }
     } else { d.vence=form.querySelector("#l-vence").value; toast("Guardado"); }
-    save(); abrirStock(); });
+    save(); abrirStock("vacuna"); });
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},form);
   if(!nuevo){
     c.append(el("div",{class:"card"},el("h3",{},"Stock actual: "+st.stock+" dosis"),el("p",{class:"small muted"},"Ingresaron "+st.ingresos+", se aplicaron "+st.usadas+" (registradas con este lote), bajas "+st.bajas+"."),
@@ -76,7 +87,7 @@ function movLote(l,tipo){
     l.movs.push({tipo,cant,fecha:form.querySelector("#m-fecha").value||iso(hoy),motivo:tipo==="baja"?form.querySelector("#m-motivo").value:""}); save(); toast(tipo==="baja"?"Baja registrada":"Dosis sumadas"); formLote(l); });
   abrirOverlay((tipo==="baja"?"Dar de baja · ":"Sumar dosis · ")+l.lote,form);
 }
-function exportarStock(){ exportarFilas((S.lotes||[]).map(l=>{const st=stockLote(l),e=estadoLote(l); return {Vacuna:l.vacuna,Lote:l.lote,Vencimiento:fmt(l.vence),Ingresaron:st.ingresos,Aplicadas:st.usadas,Bajas:st.bajas,Stock:st.stock,Estado:e.t};}),"stock_vacunas_"+iso(hoy)); }
+function exportarStock(){ exportarFilas((S.lotes||[]).filter(l=>catStock(l)==="vacuna").map(l=>{const st=stockLote(l),e=estadoLote(l); return {Vacuna:l.vacuna,Lote:l.lote,Vencimiento:fmt(l.vence),Ingresaron:st.ingresos,Aplicadas:st.usadas,Bajas:st.bajas,Stock:st.stock,Estado:e.t};}),"stock_vacunas_"+iso(hoy)); }
 // ---- Importar stock: remitos (PDF, Word, foto) y Excel del stock diario ----
 const CLAVES_STOCK={vac:["vacuna","vacunas","producto","descripcion","detalle","articulo","insumo","biologico","denominacion"],lote:["lote","nro lote","n lote","numero de lote","nº lote","lote n","nro de lote"],vence:["vencimiento","vence","fecha de vencimiento","fecha vencimiento","vto","fecha vto","venc","fecha de vto"],
   ingreso:["ingreso","ingresos","ingreso dosis","recibidas","recibido","cantidad recibida","entrada","entradas","cantidad","dosis recibidas","cant","dosis","unidades"],stock:["stock","saldo","existencia","existencias","disponible","stock actual","stock final","saldo final"],fecha:["fecha","fecha de ingreso","fecha ingreso","fecha de remito","fecha remito"]};

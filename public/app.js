@@ -772,9 +772,26 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			e: estadoLote(l)
 		})).filter((x) => x.e.st > 0 && (!x.l.vence || x.l.vence >= (fecha || iso(hoy)))).sort((a, b) => (a.l.vence || "9") < (b.l.vence || "9") ? -1 : 1);
 	}
-	function abrirStock() {
+	let STOCK_CAT = "vacuna";
+	function abrirStock(cat) {
+		if (cat) STOCK_CAT = cat;
+		cat = STOCK_CAT;
 		S.lotes = S.lotes || [];
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
+		const cuenta = (k) => S.lotes.filter((l) => catStock(l) === k).length;
+		c.append(el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, CATEGORIAS_STOCK.map(([k, n]) => el("button", {
+			class: "btn" + (k === cat ? "" : " ghost"),
+			type: "button",
+			"aria-pressed": k === cat ? "true" : "false",
+			onclick: () => abrirStock(k)
+		}, n + (cuenta(k) ? " (" + cuenta(k) + ")" : "")))));
+		if (cat !== "vacuna") {
+			const nom = (CATEGORIAS_STOCK.find((x) => x[0] === cat) || [])[1] || "";
+			if (!S.lotes.filter((l) => catStock(l) === cat).length) c.append(el("div", { class: "card" }, el("h3", {}, nom), el("p", {}, "Todavía no hay nada cargado en esta categoría."), el("p", { class: "small muted" }, "En el próximo paso se agrega la carga de entradas y salidas. Las vacunas no se mezclan con esto: tienen su propia pestaña.")));
+			c.prepend(btnDocs("stock"));
+			abrirOverlay("Stock · " + nom, c);
+			return;
+		}
 		const a = alertasStock();
 		c.append(el("div", { class: "toolbar" }, el("button", {
 			class: "btn",
@@ -788,9 +805,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		}, "Descargar stock en Excel") : null));
 		if (a.vencidos || a.porvencer || a.poco) c.append(el("div", { class: "chips" }, a.vencidos ? el("span", { class: "chip bad" }, a.vencidos + " lotes vencidos con dosis") : null, a.porvencer ? el("span", { class: "chip warn" }, a.porvencer + " lotes vencen en 30 días") : null, a.poco ? el("span", { class: "chip warn" }, a.poco + " lotes con menos de 10 dosis") : null));
 		c.append(el("p", { class: "small muted" }, "El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
-		if (!S.lotes.length) c.append(el("div", { class: "card" }, el("p", {}, "Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis.")));
+		const lv = S.lotes.filter((l) => catStock(l) === "vacuna");
+		if (!lv.length) c.append(el("div", { class: "card" }, el("p", {}, "Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis.")));
 		const porVac = {};
-		S.lotes.forEach((l) => (porVac[l.vacuna] = porVac[l.vacuna] || []).push(l));
+		lv.forEach((l) => (porVac[l.vacuna] = porVac[l.vacuna] || []).push(l));
 		Object.keys(porVac).sort().forEach((vac) => {
 			const ls = porVac[vac].sort((x, y) => (x.vence || "9") < (y.vence || "9") ? -1 : 1);
 			const total = ls.reduce((t, l) => t + Math.max(0, estadoLote(l).st), 0);
@@ -805,7 +823,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			c.append(list);
 		});
 		c.prepend(btnDocs("stock"));
-		abrirOverlay("Stock de vacunas", c);
+		abrirOverlay("Stock · Vacunas", c);
 	}
 	function formLote(l) {
 		if (!soloAdmin("cambiar el stock")) return;
@@ -891,7 +909,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				toast("Guardado");
 			}
 			save();
-			abrirStock();
+			abrirStock("vacuna");
 		});
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:14px" }, form);
 		if (!nuevo) {
@@ -963,7 +981,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		abrirOverlay((tipo === "baja" ? "Dar de baja · " : "Sumar dosis · ") + l.lote, form);
 	}
 	function exportarStock() {
-		exportarFilas((S.lotes || []).map((l) => {
+		exportarFilas((S.lotes || []).filter((l) => catStock(l) === "vacuna").map((l) => {
 			const st = stockLote(l), e = estadoLote(l);
 			return {
 				Vacuna: l.vacuna,
@@ -4499,7 +4517,7 @@ function harkConfig(){ const a=S.ajustes; if(a.hark===undefined){ let v={}; try{
 function harkGuardar(c){ S.ajustes.hark=c; save(true); return true; }
 const harkMin=()=>{ const m=parseInt(harkConfig().stockMin,10); return m>0?m:10; };
 const tareasHark=()=>{ S.ajustes.tareas=S.ajustes.tareas||[]; return S.ajustes.tareas; };
-function stockPorVacuna(){ const m={}; (S.lotes||[]).forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
+function stockPorVacuna(){ const m={}; (S.lotes||[]).filter(l=>(l.categoria||"vacuna")==="vacuna").forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
 // Datos de gestión SIN personas, para que la IA los lea al responder
 function harkContexto(){ const H=harkConfig(); let t=""; if((H.reglas||"").trim()) t+="\nReglas fijas del equipo (respetalas siempre): "+H.reglas.trim().slice(0,900); if((H.tono||"").trim()) t+="\nTono de respuesta pedido: "+H.tono.trim().slice(0,120);
   const sp=stockPorVacuna(); const ks=Object.keys(sp); if(ks.length) t+="\nStock actual del vacunatorio (dosis por vacuna): "+ks.map(k=>k+" "+sp[k].t).join("; ")+". Stock mínimo de alerta: "+harkMin()+".";
