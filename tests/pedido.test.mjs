@@ -66,3 +66,21 @@ describe("Gerónimo y el stock de medicamentos, TBC e insumos (datos inventados)
     expect(tbc).toContain("ISONIAZIDA");
   });
 });
+
+describe("Gerónimo atento a toda la app (datos inventados)", () => {
+  const texto = (arr) => arr.filter(Boolean).map((x) => x.textContent || "").join(" | ");
+  it("turnos, heladeras, aplicaciones y resumen del día", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.turnos=[{id:"t1",fecha:"${hoy}",hora:"10:30",paciente:"PACIENTE DE PRUEBA",vacuna:"Gripe"}];
+      S.ajustes=S.ajustes||{}; S.ajustes.heladeras=[{id:"h1",nombre:"Heladera 1"}];
+      S.frio=[{id:"f1",fecha:"${hoy}",turno:"mañana",temp:9.5,heladeraId:"h1"}];
+      S.pacientes=[{id:"p1",apellido:"Prueba",nombre:"Uno",nac:"2020-01-01",historial:[{dosis:CAL[0].id,fecha:"${hoy}"}]}]`);
+    expect(texto(w.responder("turnos de hoy"))).toContain("10:30");
+    const frio = texto(w.responder("cómo están las heladeras"));
+    expect(frio).toContain("9.5");
+    expect(frio).toContain("FUERA DE RANGO");
+    expect(texto(w.responder("cuántas dosis se aplicaron hoy"))).toContain("1 dosis");
+    expect(texto(w.responder("resumen del día"))).toContain("turno");
+    expect(texto(w.responder("resumen del día"))).toContain("fuera de rango");
+  });
+});

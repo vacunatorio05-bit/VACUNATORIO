@@ -5395,7 +5395,7 @@ function abrirGuia(nombre){
 
 /* ===================== ASISTENTE DE CONSULTAS (sin internet: usa la Guía y las reglas del calendario) ===================== */
 const VIVAS_INY=["Triple Viral","Varicela","Fiebre Amarilla","Tetravalente contra el Dengue","Doble Viral"];
-const PREG_FREC=["¿Cuántos hipertensos hay y cuántos se controlaron?","¿Cuántos casos hay sin notificar?","Casos de dengue esta semana","Cruce: ¿a quién visitar y hay stock?","Próximas dosis de esta semana","¿Qué tengo que pedir este mes?","¿Qué medicamentos o insumos vencen?","Visitas programadas o para volver","Esquemas incompletos","Novedades 2026 de las circulares","¿Cuándo va la 2ª dosis de triple viral?","Puesta al día 2026","¿Cuánto stock hay de vacunas?","¿Qué lotes vencen pronto?","Resumen de hoy","¿Qué campañas hay?","¿Qué vacunas le tocan a un nene de 5 años?","¿Qué vacunas le tocan a los 11 años?","¿Qué vacunas recibe una embarazada?","Se atrasó la 2ª dosis, ¿qué hago?","Intervalo entre triple viral y varicela","Contraindicaciones de la varicela","¿Cómo notifico un ESAVI?","Cadena de frío: ¿qué hago si se cortó la luz?","¿Cuánto dura un frasco abierto?","¿Qué le falta a un paciente? (escribí su DNI o apellido)"];
+const PREG_FREC=["¿Cuántos hipertensos hay y cuántos se controlaron?","¿Cuántos casos hay sin notificar?","Casos de dengue esta semana","Cruce: ¿a quién visitar y hay stock?","Próximas dosis de esta semana","¿Qué tengo que pedir este mes?","Turnos de hoy","¿Cómo están las heladeras?","¿Cuántas dosis se aplicaron este mes?","¿Cómo estamos? (resumen del Centro)","¿Qué medicamentos o insumos vencen?","Visitas programadas o para volver","Esquemas incompletos","Novedades 2026 de las circulares","¿Cuándo va la 2ª dosis de triple viral?","Puesta al día 2026","¿Cuánto stock hay de vacunas?","¿Qué lotes vencen pronto?","Resumen de hoy","¿Qué campañas hay?","¿Qué vacunas le tocan a un nene de 5 años?","¿Qué vacunas le tocan a los 11 años?","¿Qué vacunas recibe una embarazada?","Se atrasó la 2ª dosis, ¿qué hago?","Intervalo entre triple viral y varicela","Contraindicaciones de la varicela","¿Cómo notifico un ESAVI?","Cadena de frío: ¿qué hago si se cortó la luz?","¿Cuánto dura un frasco abierto?","¿Qué le falta a un paciente? (escribí su DNI o apellido)"];
 function vacunasEnTexto(t){ const n=" "+norm(t)+" "; const out=[];
   GRILLA.forEach(g=>{ const keys=[g[0],g[1],g[2],...(g[4]||[])].map(x=>norm(x)).filter(k=>k.length>=3); if(keys.some(k=>n.includes(" "+k)||n.includes(k+" "))) out.push(g[0]); });
   const extra=[["sarampion","Triple Viral"],["srp","Triple Viral"],["polio","IPV SALK"],["neumo","Neumococo Conjugada VCN 20"],["mening","Meningocócica Tetravalente Conjugada"],["gripe","Antigripal"],["hepatitis b","Hepatitis B"],["hepatitis a","Hepatitis A"],["papiloma","VPH Nonavalente"],["dtpa","Triple Bacteriana Acelular"],["triple bacteriana acelular","Triple Bacteriana Acelular"],["dtp","Triple Bacteriana Celular"],["doble adulto","Doble Bacteriana"],["dt ","Doble Bacteriana"],["tetanos","Doble Bacteriana"],["pentavalente","Quintuple"],["quintuple","Quintuple"],["rabia","Antirrábica"],["sincicial","Virus Sincicial Respiratorio"],["vsr","Virus Sincicial Respiratorio"],["amarilla","Fiebre Amarilla"],["dengue","Tetravalente contra el Dengue"]];
@@ -5585,6 +5585,10 @@ function resumenDiaNodos(){
   ["medicamento","tbc","insumo"].forEach(c=>{ const a=alertasStock(c); const nm=NOMBRES_CAT_STOCK[c]; if(a.vencidos) urg.push("⛔ "+nm+": "+a.vencidos+" vencidos con stock (no usar)"); if(a.porvencer) items.push("⏳ "+nm+": "+a.porvencer+" vencen en 30 días"); if(a.poco) items.push("🧮 "+nm+": "+a.poco+" para pedir"); });
   const vol=(S.visitas||[]).filter(x=>x.resultado==="volver"&&!x.ejemplo).length; const pasar=paraPasar().length; const ab=tareasHark().filter(x=>!x.hecho);
   const base=S.pacientes.filter(p=>!p.ejemplo&&p.nac); let atr=0; base.forEach(p=>{ try{ if(resumen(p).atrasada.length) atr++; }catch(e){} });
+  try{ const tH=(S.turnos||[]).filter(t=>!t.deleted&&t.fecha===iso(hoy)).length; if(tH) items.push("📅 "+tH+(tH===1?" turno":" turnos")+" para hoy");
+    const frR=(S.frio||[]).filter(x=>x&&!x.deleted); const ff=frR.filter(x=>x.fecha>=mas(-1)&&(x.temp<2||x.temp>8)).length; if(ff) urg.push("⛔ Cadena de frío: "+ff+" lecturas fuera de rango en las últimas 24-48 h");
+    else if(frR.length&&hoy.getHours()>=10&&!frR.some(x=>x.fecha===iso(hoy))) items.push("🕒 Todavía no cargaste la temperatura de hoy");
+    const D=salaDatos("mes"); if(D.casosSinNotif) items.push("🩺 "+D.casosSinNotif+" casos sin notificar al SNVS"); if(D.cronicosSin) items.push("🩸 "+D.cronicosSin+" crónicos sin control reciente"); }catch(e){}
   if(pasar) items.push("🔄 "+pasar+" aplicaciones sin cargar en SISA/Acuario");
   if(vol) items.push("📍 "+vol+" domicilios para volver");
   if(atr) items.push("🟥 "+atr+" pacientes con vacunas atrasadas");
@@ -5675,6 +5679,7 @@ function responder(q){
     const ap=p=>norm(p.apellido||"").split(" "); pac=S.pacientes.find(p=>!p.ejemplo&&ws.some(w=>ap(p).includes(w)))||S.pacientes.find(p=>ws.some(w=>ap(p).includes(w))); }
   if(pac) return respuestaPaciente(pac);
   { const cc=conteosHark(q,n); if(cc) return cc; }
+  { const tt=todoRespuesta(q,n); if(tt) return tt; }
   { const cm=comandosHark(q,n); if(cm) return cm; const cr=cruceHark(q,n); if(cr) return cr; const hk=herramientasHark(q,n); if(hk) return hk; }
   // 1b) Normativas y circulares (lo más nuevo primero)
   if(/^(novedades?|normativas?|circulares?|que cambio|que hay de nuevo)\b/.test(n)||/novedades? 2026|novedades de las circulares|normativas y circulares|circulares nuevas/.test(n)) return [el("p",{},el("b",{},"Novedades de las circulares (2025-2026):")),el("ul",{},NORMAS.filter(x=>x.f>="2025-06-01").sort((a,b)=>b.f.localeCompare(a.f)).map(x=>el("li",{},el("b",{},x.t+": "),(x.nov||x.p[0])))),el("button",{class:"btn ghost sm",type:"button",onclick:abrirNormas},"📚 Ver todas las normativas")];
@@ -12264,3 +12269,53 @@ exports.CATALOGO_PEDIDO = CATALOGO_PEDIDO;
 return exports;
 })({});
 var CATALOGO_PEDIDO=__mod_21_catalogo_pedido_mjs.CATALOGO_PEDIDO;
+/* ===================== GERÓNIMO ATENTO A TODA LA APP =====================
+   Turnos, cadena de frío, aplicaciones del mes, escuelas, visitas y resumen general.
+   Todo se resuelve en el celular. Estas respuestas no salen a internet ni a la IA. */
+const hnFrio=id=>{ const h=((S.ajustes&&S.ajustes.heladeras)||[]).find(x=>x.id===id); return h?h.nombre:"Heladera"; };
+const mas=d=>iso(new Date(hoy.getTime()+d*86400000));
+function periodoEnTexto(n){ if(/\bhoy\b/.test(n)) return ["hoy",iso(hoy),iso(hoy)]; if(/\bayer\b/.test(n)) return ["ayer",mas(-1),mas(-1)]; if(/(esta semana|semana actual)/.test(n)) return ["esta semana",mas(-((hoy.getDay()+6)%7)),iso(hoy)];
+  if(/(este ano|en el ano|en 2026|ano actual)/.test(n)) return ["este año",hoy.getFullYear()+"-01-01",iso(hoy)]; if(/(mes pasado|ultimo mes)/.test(n)){ const d=new Date(hoy.getFullYear(),hoy.getMonth()-1,1); const m=iso(d).slice(0,7); return ["el mes pasado",m+"-01",m+"-31"]; }
+  return ["este mes",iso(hoy).slice(0,7)+"-01",iso(hoy)]; }
+function respTurnos(n,b){ S.turnos=S.turnos||[]; const T=S.turnos.filter(t=>!t.deleted).sort((a,c)=>(a.fecha+(a.hora||""))<(c.fecha+(c.hora||""))?-1:1);
+  let cual="próximos", L; if(/\bhoy\b/.test(n)){ cual="de hoy"; L=T.filter(t=>t.fecha===iso(hoy)); } else if(/manana/.test(n)){ cual="de mañana"; L=T.filter(t=>t.fecha===mas(1)); } else if(/semana/.test(n)){ cual="de los próximos 7 días"; L=T.filter(t=>t.fecha>=iso(hoy)&&t.fecha<=mas(7)); } else if(/(atrasad|sin (marcar|estado)|no vino|faltaron)/.test(n)){ cual="pasados sin marcar"; L=T.filter(t=>t.fecha<iso(hoy)&&!t.estado); } else L=T.filter(t=>t.fecha>=iso(hoy));
+  const out=[el("p",{},el("b",{},"Turnos "+cual+": "+L.length))]; if(L.length) out.push(el("ul",{},L.slice(0,12).map(t=>el("li",{},(t.fecha!==iso(hoy)?fmt(t.fecha)+" ":"")+(t.hora||"")+" · "+t.paciente+(t.vacuna?" · "+t.vacuna:""))))); if(L.length>12) out.push(el("p",{class:"small muted"},"Y "+(L.length-12)+" más."));
+  const sin=T.filter(t=>t.fecha<iso(hoy)&&!t.estado).length; if(sin&&cual!=="pasados sin marcar") out.push(el("p",{class:"small muted"},sin+" turnos pasados sin marcar si vinieron."));
+  out.push(b("📅 Abrir Turnos",abrirTurnos)); return out; }
+function respFrio(n,b){ const R=(S.frio||[]).filter(x=>x&&!x.deleted); const HL=((S.ajustes&&S.ajustes.heladeras)||[{id:"h1",nombre:"Heladera 1"},{id:"h2",nombre:"Heladera 2"}]);
+  const fu=x=>x.temp<2||x.temp>8; const d7=mas(-7); const orden=(a,c)=>(c.fecha+(c.turno==="tarde"?"1":"0")).localeCompare(a.fecha+(a.turno==="tarde"?"1":"0"));
+  const out=[el("p",{},el("b",{},"Cadena de frío (rango 2 a 8 °C):"))];
+  if(!R.length) return [...out,el("p",{},"Todavía no hay temperaturas cargadas."),b("❄️ Abrir Cadena de frío",abrirFrio)];
+  out.push(el("ul",{},HL.map(h=>{ const u=R.filter(x=>x.heladeraId===h.id).sort(orden)[0]; return el("li",{},h.nombre+": "+(u?u.temp+" °C ("+fmt(u.fecha)+" "+u.turno+")"+(fu(u)?" ⚠ FUERA DE RANGO":""):"sin lecturas")); })));
+  const f7=R.filter(x=>x.fecha>=d7&&fu(x)); out.push(el("p",{},f7.length?"⚠ "+f7.length+" lecturas fuera de rango en los últimos 7 días ("+[...new Set(f7.map(x=>hnFrio(x.heladeraId)))].join(", ")+").":"✅ Ninguna lectura fuera de rango en los últimos 7 días."));
+  const hr=R.filter(x=>x.fecha===iso(hoy)); const fal=[]; HL.forEach(h=>["mañana","tarde"].forEach(m=>{ if(!hr.some(x=>x.turno===m&&x.heladeraId===h.id)&&(m==="mañana"||hoy.getHours()>=14)) fal.push(h.nombre+" "+m); })); if(fal.length) out.push(el("p",{},"🕒 Falta cargar hoy: "+fal.join(", ")+"."));
+  out.push(b("❄️ Abrir Cadena de frío",abrirFrio)); return out; }
+function respAplicadas(n,b){ const [nom,d,h]=periodoEnTexto(n); const vac=vacDeTextoStock(n).vac; let tot=0; const pers=new Set(), por={};
+  (S.pacientes||[]).filter(p=>p&&!p.deleted&&!p.ejemplo).forEach(p=>(p.historial||[]).forEach(x=>{ if(!x.fecha||x.fecha<d||x.fecha>h) return; const r=CAL.find(c=>c.id===x.dosis); const k=r?r.vac:"Otra"; if(vac&&k!==vac) return; tot++; pers.add(p.id); por[k]=(por[k]||0)+1; }));
+  const top=Object.entries(por).sort((a,c)=>c[1]-a[1]).slice(0,8); return [el("p",{},el("b",{},"Aplicaciones "+(vac?"de "+vac+" ":"")+nom+": "+tot+(tot?" dosis a "+pers.size+" personas":""))),top.length&&!vac?el("ul",{},top.map(([k,v])=>el("li",{},k+": "+v))):null,el("p",{class:"small muted"},"Son las cargadas en la app; lo legal sigue siendo NomiVac."),b("📊 Abrir Informe mensual",abrirInforme)].filter(Boolean); }
+function respEscuelas(n,b){ const ps=(S.pacientes||[]).filter(p=>p&&!p.deleted&&!p.ejemplo&&p.escuela); const por={}; ps.forEach(p=>{ const k=p.escuela; const o=por[k]=por[k]||{n:0,atr:0}; o.n++; try{ if(resumen(p).atrasada.length) o.atr++; }catch(e){} });
+  let ks=Object.keys(por); const hit=ks.filter(k=>n.includes(norm(k))||norm(k).split(" ").filter(w=>w.length>=4).some(w=>n.includes(w)&&w!=="escuela")); if(hit.length) ks=hit;
+  if(!ks.length) return [el("p",{},"Todavía no hay alumnos ni docentes cargados en Escuelas."),b("🏫 Abrir Escuelas",()=>setTab("escuelas"))];
+  const totA=ks.reduce((t,k)=>t+por[k].atr,0), tot=ks.reduce((t,k)=>t+por[k].n,0);
+  return [el("p",{},el("b",{},"Escuelas: "+tot+" personas cargadas, "+totA+" con vacunas atrasadas")),el("ul",{},ks.sort((a,c)=>por[c].atr-por[a].atr).slice(0,10).map(k=>el("li",{},k+": "+por[k].n+" personas · "+por[k].atr+" atrasadas"))),b("🏫 Abrir Escuelas",()=>setTab("escuelas"))]; }
+function respVisitas(n,b){ const V=(S.visitas||[]).filter(x=>x&&!x.deleted&&!x.ejemplo); const [nom,d,h]=periodoEnTexto(n); const L=V.filter(x=>x.fecha>=d&&x.fecha<=h); const res={}; L.forEach(x=>{ const k=x.resultado||"sin resultado"; res[k]=(res[k]||0)+1; });
+  const vol=V.filter(x=>x.resultado==="volver").length; return [el("p",{},el("b",{},"Visitas "+nom+": "+L.length)),Object.keys(res).length?el("ul",{},Object.entries(res).map(([k,v])=>el("li",{},k+": "+v))):null,el("p",{},vol+" domicilios quedaron para volver."),b("📍 Abrir Visitas",()=>setTab("visitas"))].filter(Boolean); }
+function respSala(n,b){ const per=/(ano|año)/.test(n)?"anio":/3 meses|trimestre/.test(n)?"3m":"mes"; const D=salaDatos(per);
+  return [el("p",{},el("b",{},"Situación del Centro · "+D.periodo)),el("ul",{},
+    el("li",{},"Vacunación: "+D.dosis+" dosis a "+D.vacunados+" personas; "+(D.pctAldia!=null?D.pctAldia+"% con esquema al día":"sin datos")+" ("+D.atrasados+" atrasados)."),
+    el("li",{},"Vigilancia: "+D.casos+" casos, "+D.casosSinNotif+" sin notificar."),
+    el("li",{},"Visitas: "+D.visitas+" · a volver "+D.visitasVolver+"."),
+    el("li",{},"Stock de vacunas bajo: "+D.stockBajo.length+" · vencidos "+D.vencidos.length+" · por vencer "+D.porVencer.length+"."),
+    el("li",{},"Cadena de frío: "+D.frioLecturas+" lecturas, "+D.frioFuera+" fuera de rango.")),
+    el("p",{class:"small muted"},"Solo números, sin nombres."),b("📈 Abrir Sala de situación",abrirSala)]; }
+function todoRespuesta(q,n){
+  const b=(t,f)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:f},t);
+  try{
+    if(/\bturnos?\b/.test(n)&&!/(dosis|stock|lote)/.test(n)) return respTurnos(n,b);
+    if(/\b(heladeras?|temperaturas?|cadena de frio)\b/.test(n)&&/(hoy|fuera|ultim\w*|falta\w*|cargu\w*|lectur\w*|registr\w*|como (esta|estan|anda)|estado|rango|cuanto|cuantas)/.test(n)&&!/(corte|sin luz|rota|plan de contingencia|que hago|que se hace)/.test(n)) return respFrio(n,b);
+    if(/\b(cuantas?|cuantos)\b.*\b(dosis|vacunas?|aplicaciones|aplicadas|vacunados|personas)\b.*\b(aplic\w*|vacun\w*|pusimos|pusieron|se dieron|este mes|hoy|semana|ano)\b|\b(se aplicaron|aplicamos|vacunamos|aplicaciones (de|del) (hoy|mes|ano))\b/.test(n)&&!/\b(stock|lote|quedan|hay en)\b/.test(n)) return respAplicadas(n,b);
+    if(/\b(escuelas?|alumnos?|docentes?|colegios?|jardin(es)?)\b/.test(n)&&/(cuant|atrasad|falta|cobertura|resumen|estado|como)/.test(n)) return respEscuelas(n,b);
+    if(/\bvisitas?\b/.test(n)&&/(cuant|resumen|este mes|hoy|semana|a volver|resultado)/.test(n)&&!/(a quien|necesitan|cruce|domiciliaria)/.test(n)) return respVisitas(n,b);
+    if(/(sala de situacion|situacion del centro|como estamos|resumen general|cobertura|indicadores)/.test(n)&&!/(dia)/.test(n)) return respSala(n,b);
+  }catch(e){ return null; }
+  return null; }
