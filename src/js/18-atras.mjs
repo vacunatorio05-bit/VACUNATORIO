@@ -37,3 +37,5 @@ window.addEventListener("popstate",e=>{
   new MutationObserver(atrasSync).observe(document.body,{childList:true});
   const lk=document.getElementById("lock"); if(lk) new MutationObserver(atrasSync).observe(lk,{attributes:true,attributeFilter:["hidden"]});
 })();
+
+export { ATRAS, atrasProfundidad, atrasSync, atrasCerrarUna };

@@ -8,3 +8,5 @@ function carnetListo(p){
     el("button",{class:"btn ghost",onclick:cerrarOverlay},"Cerrar"));
   abrirOverlay("Carnet listo",c); }
 function carnetRapido(){ dialogoCargaArchivo({carnet:true}); }
+
+export { carnetListo, carnetRapido };
