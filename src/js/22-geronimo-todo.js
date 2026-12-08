@@ -37,9 +37,12 @@ function respSala(n,b){ const per=/(ano|año)/.test(n)?"anio":/3 meses|trimestre
     el("li",{},"Stock de vacunas bajo: "+D.stockBajo.length+" · vencidos "+D.vencidos.length+" · por vencer "+D.porVencer.length+"."),
     el("li",{},"Cadena de frío: "+D.frioLecturas+" lecturas, "+D.frioFuera+" fuera de rango.")),
     el("p",{class:"small muted"},"Solo números, sin nombres."),b("📈 Abrir Sala de situación",abrirSala)]; }
+function respC2(n,b){ const p=c2Pendiente(); const r=c2Semana(c2SemanaAnterior().id); const tot=r?C2_FILAS.reduce((t,_,i)=>t+c2Total(r.filas&&r.filas[i]),0):0;
+  return [el("p",{},el("b",{},"Planilla C2: "+(p?(p.atrasada?"la de la SE "+p.se+" está ATRASADA (debía mandarse hasta el "+fmt(p.vence)+")":"la de la SE "+p.se+" está pendiente (se manda hasta el "+fmt(p.vence)+")"):"la última semana ya figura como enviada"))),el("p",{class:"small muted"},"Casos cargados en esa semana: "+tot+(r&&r.negativa?" (marcada sin casos)":"")+"."),b("📋 Abrir planilla C2",()=>abrirC2())]; }
 function todoRespuesta(q,n){
   const b=(t,f)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:f},t);
   try{
+    if(/\b(c2|planilla semanal|planilla c 2)\b/.test(n)) return respC2(n,b);
     if(/\bturnos?\b/.test(n)&&!/(dosis|stock|lote)/.test(n)) return respTurnos(n,b);
     if(/\b(heladeras?|temperaturas?|cadena de frio)\b/.test(n)&&/(hoy|fuera|ultim\w*|falta\w*|cargu\w*|lectur\w*|registr\w*|como (esta|estan|anda)|estado|rango|cuanto|cuantas)/.test(n)&&!/(corte|sin luz|rota|plan de contingencia|que hago|que se hace)/.test(n)) return respFrio(n,b);
     if(/\b(cuantas?|cuantos)\b.*\b(dosis|vacunas?|aplicaciones|aplicadas|vacunados|personas)\b.*\b(aplic\w*|vacun\w*|pusimos|pusieron|se dieron|este mes|hoy|semana|ano)\b|\b(se aplicaron|aplicamos|vacunamos|aplicaciones (de|del) (hoy|mes|ano))\b/.test(n)&&!/\b(stock|lote|quedan|hay en)\b/.test(n)) return respAplicadas(n,b);

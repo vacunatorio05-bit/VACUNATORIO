@@ -84,3 +84,19 @@ describe("Gerónimo atento a toda la app (datos inventados)", () => {
     expect(texto(w.responder("resumen del día"))).toContain("fuera de rango");
   });
 });
+
+describe("Planilla C2 semanal (datos inventados)", () => {
+  it("rango de la semana, total por grupos y pendiente", () => {
+    expect(w.eval("c2Rango(2026,49)")).toEqual(["2026-12-06", "2026-12-12"]);
+    expect(w.eval("C2_FILAS.length")).toBe(46);
+    w.eval(`S.c2=[]`);
+    const sa = w.eval("c2SemanaAnterior()");
+    expect(w.eval("c2Pendiente()").id).toBe(sa.id);
+    w.eval(`S.c2=[{id:"${sa.id}",anio:${sa.anio},se:${sa.se},filas:{10:{g:[1,0,2,0,0,0,0,0,0,0,0,0,0,0],t:3}},enviada:iso(hoy)}]`);
+    expect(w.eval("c2Pendiente()")).toBe(null);
+    expect(w.eval(`c2Total(S.c2[0].filas[10])`)).toBe(3);
+    const t = w.responder("cargué la planilla c2")
+      .map((x) => (x && x.textContent) || "").join(" ");
+    expect(t).toContain("Planilla C2");
+  });
+});

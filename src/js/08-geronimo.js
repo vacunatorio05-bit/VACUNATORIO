@@ -233,6 +233,7 @@ function resumenDiaNodos(){
   ["medicamento","tbc","insumo"].forEach(c=>{ const a=alertasStock(c); const nm=NOMBRES_CAT_STOCK[c]; if(a.vencidos) urg.push("⛔ "+nm+": "+a.vencidos+" vencidos con stock (no usar)"); if(a.porvencer) items.push("⏳ "+nm+": "+a.porvencer+" vencen en 30 días"); if(a.poco) items.push("🧮 "+nm+": "+a.poco+" para pedir"); });
   const vol=(S.visitas||[]).filter(x=>x.resultado==="volver"&&!x.ejemplo).length; const pasar=paraPasar().length; const ab=tareasHark().filter(x=>!x.hecho);
   const base=S.pacientes.filter(p=>!p.ejemplo&&p.nac); let atr=0; base.forEach(p=>{ try{ if(resumen(p).atrasada.length) atr++; }catch(e){} });
+  try{ const c2=c2Pendiente(); if(c2) (c2.atrasada?urg:items).push((c2.atrasada?"⛔ ":"📋 ")+"Planilla C2 de la SE "+c2.se+(c2.atrasada?" atrasada (debía mandarse hasta el ":" pendiente (se manda hasta el ")+fmt(c2.vence)+")"); }catch(e){}
   try{ const tH=(S.turnos||[]).filter(t=>!t.deleted&&t.fecha===iso(hoy)).length; if(tH) items.push("📅 "+tH+(tH===1?" turno":" turnos")+" para hoy");
     const frR=(S.frio||[]).filter(x=>x&&!x.deleted); const ff=frR.filter(x=>x.fecha>=mas(-1)&&(x.temp<2||x.temp>8)).length; if(ff) urg.push("⛔ Cadena de frío: "+ff+" lecturas fuera de rango en las últimas 24-48 h");
     else if(frR.length&&hoy.getHours()>=10&&!frR.some(x=>x.fecha===iso(hoy))) items.push("🕒 Todavía no cargaste la temperatura de hoy");
