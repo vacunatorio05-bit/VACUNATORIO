@@ -49,7 +49,7 @@ function abrirStock(cat){
     c.prepend(btnDocs("stock")); abrirOverlay("Stock · "+nom,c); return;
   }
   const a=alertasStock("vacuna");
-  c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),el("button",{class:"btn ghost sm",onclick:()=>abrirPlanilla("vacuna")},"📋 Planilla"),el("button",{class:"btn ghost sm",onclick:()=>abrirPedido("vacuna")},"🧮 Pedido mensual"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido("vacuna")},"📷 Cargar remito con foto o archivos"),el("button",{class:"btn ghost sm",onclick:importarStock},"📥 Importar remito o Excel"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
+  c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso"),el("button",{class:"btn ghost sm",onclick:()=>abrirPlanilla("vacuna")},"📋 Planilla"),el("button",{class:"btn ghost sm",onclick:()=>abrirPedido("vacuna")},"🧮 Pedido mensual"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido("vacuna")},"📷 Cargar con foto o archivos"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar en Excel"):null));
   { const ca=chipsAlertas(a,"vacuna"); if(ca) c.append(ca); }
   c.append(el("p",{class:"small muted"},"El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
   const lv=S.lotes.filter(l=>catStock(l)==="vacuna");

@@ -855,7 +855,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		c.append(el("div", { class: "toolbar" }, el("button", {
 			class: "btn",
 			onclick: () => formLote(null)
-		}, "+ Ingreso de lote"), el("button", {
+		}, "+ Ingreso"), el("button", {
 			class: "btn ghost sm",
 			onclick: () => abrirPlanilla("vacuna")
 		}, "📋 Planilla"), el("button", {
@@ -864,13 +864,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		}, "🧮 Pedido mensual"), el("button", {
 			class: "btn ghost sm",
 			onclick: () => importarPedido("vacuna")
-		}, "📷 Cargar remito con foto o archivos"), el("button", {
-			class: "btn ghost sm",
-			onclick: importarStock
-		}, "📥 Importar remito o Excel"), S.lotes.length ? el("button", {
+		}, "📷 Cargar con foto o archivos"), S.lotes.length ? el("button", {
 			class: "btn ghost sm",
 			onclick: exportarStock
-		}, "Descargar stock en Excel") : null));
+		}, "Descargar en Excel") : null));
 		{
 			const ca = chipsAlertas(a, "vacuna");
 			if (ca) c.append(ca);
