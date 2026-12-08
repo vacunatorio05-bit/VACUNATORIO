@@ -182,3 +182,15 @@ describe("remitos cargados (datos inventados)", () => {
     expect(r[0].Renglones).toBe(2);
   });
 });
+
+describe("F4 (datos inventados)", () => {
+  it("junta vacunas, solventes y descartables", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.pacientes=[];S.lotes=[{id:"v1",categoria:"vacuna",vacuna:"BCG",lote:"X1",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:20,fecha:"${hoy}"}]},{id:"i1",categoria:"insumo",vacuna:"Solvente BCG",lote:"S1",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:20,fecha:"${hoy}"}]},{id:"i2",categoria:"insumo",vacuna:"Jeringa 25G x 1",lote:"J1",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:100,fecha:"${hoy}"}]}]`);
+    const f = w.filasF4();
+    expect(f.vac.find((x) => x.n === "BCG").stock).toBe(20);
+    expect(f.vac.find((x) => x.n === "BCG - SOLVENTE").stock).toBe(20);
+    expect(f.desc.find((x) => x.n.startsWith("JERINGA 25G")).stock).toBe(100);
+    expect(f.gam.length).toBe(4);
+  });
+});

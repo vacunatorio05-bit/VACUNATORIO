@@ -1825,25 +1825,270 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		})], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
 		toast("Excel armado con el formato del formulario oficial");
 	}
+	const F4_VAC = [
+		["BCG", /^bcg/i],
+		[
+			"HEPATITIS B 100ug (Pediátrica)",
+			/hepatitis b/i,
+			"Pediátrica y adulto se cuentan juntas en la app"
+		],
+		["PENTAVALENTE", /qu[ií]ntuple|pentavalente/i],
+		["ROTAVIRUS", /rotavirus/i],
+		["SALK", /salk|ipv/i],
+		["NEUMOCÓCICA 20", /neumococo conjugada/i],
+		["MENINGOCÓCICA A+C+Y+W135", /acwy/i],
+		[
+			"HEPATITIS A PEDIÁTRICA",
+			/hepatitis a/i,
+			"Pediátrica y adulto se cuentan juntas en la app"
+		],
+		["SRP (TRIPLE VIRAL)", /triple viral/i],
+		["VARICELA", /varicela/i],
+		["ANTIAMARÍLICA", /fiebre amarilla/i],
+		["DPT (TRIPLE BACTERIANA)", /celular \(dtp\)/i],
+		["dTpa (TRIPLE BACTERIANA ACELULAR)", /dtpa/i],
+		["VPH", /^vph/i],
+		["dTa (DOBLE ADULTO)", /doble adultos/i],
+		["DOBLE VIRAL", /doble viral/i],
+		[
+			"GRIPE ADULTO",
+			/antigripal/i,
+			"Pediátrica, adulto y adyuvantada se cuentan juntas en la app"
+		],
+		["ANTIRRÁBICA HUMANA", /antirr/i],
+		["VIRUS SINCICIAL RESPIRATORIO (VSR)", /vsr/i],
+		["DENGUE", /dengue/i],
+		["COVID-19", /covid/i]
+	];
+	const F4_SOLV = [
+		["BCG - SOLVENTE", /bcg/i],
+		["SRP (TRIPLE VIRAL) - SOLVENTE", /triple viral|srp/i],
+		["SOLVENTE VARICELA", /varicela/i],
+		["ANTIAMARÍLICA - SOLVENTE", /amar[ií]lica|fiebre amarilla/i],
+		["SOLVENTE DOBLE VIRAL", /doble viral/i],
+		["ANTIRRÁBICA HUMANA - SOLVENTE", /antirr/i],
+		["HAEMOPHILUS B (Hib) - SOLVENTE", /hib|haemophilus/i]
+	];
+	const F4_DESC = [
+		["JERINGA 27G con agujas", /27\s*g/i],
+		["JERINGA 25G con agujas", /25\s*g/i],
+		["JERINGA 23G con agujas", /23\s*g/i],
+		["DESCARTADORES DE 2,2 LTS", /descart\w*.*2[,.]?2/i],
+		["DESCARTADORES DE 4 LTS", /descart\w*.*\b4\b/i],
+		["PAQUETES FRÍOS", /paquetes? fr/i],
+		["TERMOS DE 23 LTS", /termo.*23/i],
+		["TERMOS CHICOS", /termo(?!.*23)(?!metro)/i],
+		["TERMÓMETROS DE ALCOHOL", /term[oó]metro.*alcohol/i],
+		["TERMÓMETRO DIGITAL", /term[oó]metro.*digital/i],
+		["PLANILLA NOMIVAC", /planilla/i],
+		["CERTIFICADOS DE VACUNAS", /certificado/i]
+	];
+	function filasF4() {
+		const gv = resumenProductos("vacuna"), gi = resumenProductos("insumo");
+		const out = {
+			vac: [],
+			gam: [],
+			desc: []
+		};
+		const usados = /* @__PURE__ */ new Set();
+		const suma = (gs) => gs.reduce((a, g) => ({
+			saldo: a.saldo + g.saldo,
+			pedir: a.pedir + g.pedir,
+			ap: a.ap + g.apMes
+		}), {
+			saldo: 0,
+			pedir: 0,
+			ap: 0
+		});
+		F4_VAC.forEach(([n, re, obs]) => {
+			const gs = gv.filter((g) => re.test(g.nombre));
+			gs.forEach((g) => usados.add(g));
+			const t = suma(gs);
+			out.vac.push({
+				n,
+				stock: gs.length ? t.saldo : "",
+				pedir: gs.length ? t.pedir : "",
+				reg: gs.length ? t.ap : "",
+				obs: gs.length ? obs || "" : "sin cargar en la app"
+			});
+		});
+		F4_SOLV.forEach(([n, re]) => {
+			const gs = gi.filter((g) => /solvente|diluyente/i.test(g.nombre) && re.test(g.nombre));
+			const t = suma(gs);
+			out.vac.push({
+				n,
+				stock: gs.length ? t.saldo : "",
+				pedir: gs.length ? t.pedir : "",
+				reg: "",
+				obs: gs.length ? "" : "sin cargar en la app"
+			});
+		});
+		gv.filter((g) => !usados.has(g)).forEach((g) => out.vac.push({
+			n: g.nombre.toUpperCase(),
+			stock: g.saldo,
+			pedir: g.pedir,
+			reg: g.apMes,
+			obs: "(no está en el formulario)"
+		}));
+		[
+			"GAMMA GLOBULINA ANTIRRÁBICA",
+			"GAMMA ANTITETÁNICA",
+			"GAMMA VARICELA ZÓSTER",
+			"GAMMA HEPATITIS B"
+		].forEach((n) => {
+			const gs = [
+				...gv,
+				...gi,
+				...resumenProductos("medicamento")
+			].filter((g) => norm(g.nombre).includes(norm(n.replace("GAMMA ", "").replace("GLOBULINA ", ""))) && /gamma|inmunoglobulina/i.test(g.nombre));
+			const t = suma(gs);
+			out.gam.push({
+				n,
+				stock: gs.length ? t.saldo : "",
+				pedir: gs.length ? t.pedir : "",
+				obs: gs.length ? "" : "sin cargar en la app"
+			});
+		});
+		F4_DESC.forEach(([n, re]) => {
+			const gs = gi.filter((g) => re.test(g.nombre) && !/solvente/i.test(g.nombre));
+			const t = suma(gs);
+			out.desc.push({
+				n,
+				stock: gs.length ? t.saldo : "",
+				pedir: gs.length ? t.pedir : "",
+				obs: gs.length ? "" : "sin cargar en la app"
+			});
+		});
+		return out;
+	}
+	async function exportarF4() {
+		try {
+			await cargarXLSX();
+		} catch (e) {}
+		if (!window.XLSX) {
+			toast("No pude armar el Excel en este celular");
+			return;
+		}
+		const f = filasF4();
+		const mes = [
+			"ENERO",
+			"FEBRERO",
+			"MARZO",
+			"ABRIL",
+			"MAYO",
+			"JUNIO",
+			"JULIO",
+			"AGOSTO",
+			"SEPTIEMBRE",
+			"OCTUBRE",
+			"NOVIEMBRE",
+			"DICIEMBRE"
+		][hoy.getMonth()];
+		const A = [
+			["F4 · PEDIDO DE VACUNAS, SOLVENTES Y DESCARTABLES"],
+			[
+				"ESTABLECIMIENTO:",
+				S.ajustes.establecimiento || "CENTRO DE SALUD N° 41",
+				"",
+				"PEDIDO CORRESPONDIENTE AL MES DE:",
+				mes,
+				"AÑO:",
+				hoy.getFullYear()
+			],
+			[],
+			[
+				"B-1 VACUNAS Y SOLVENTES",
+				"B-2 DOSIS EN STOCK",
+				"B-3 DOSIS A SOLICITAR",
+				"B-4 DOSIS REG. EN SISTEMA (SISA NOMIVAC)",
+				"B-5 OBSERVACIONES"
+			],
+			...f.vac.map((r) => [
+				r.n,
+				r.stock,
+				r.pedir,
+				r.reg,
+				r.obs
+			]),
+			[],
+			[
+				"C-1 GAMMAGLOBULINAS",
+				"C-2 DOSIS EN STOCK",
+				"C-3 DOSIS A SOLICITAR",
+				"",
+				"C-5 OBSERVACIONES"
+			],
+			...f.gam.map((r) => [
+				r.n,
+				r.stock,
+				r.pedir,
+				"",
+				r.obs
+			]),
+			[],
+			[
+				"D-1 DESCARTABLES Y OTROS INSUMOS",
+				"D-2 STOCK",
+				"D-3 SOLICITUD",
+				"",
+				"D-4 OBSERVACIONES"
+			],
+			...f.desc.map((r) => [
+				r.n,
+				r.stock,
+				r.pedir,
+				"",
+				r.obs
+			]),
+			[],
+			["FECHA SOLICITUD DEL PEDIDO", fmt(iso(hoy))],
+			["FIRMA Y ACLARACIÓN DEL RESPONSABLE DEL PEDIDO", ""]
+		];
+		const ws = XLSX.utils.aoa_to_sheet(A);
+		ws["!cols"] = [
+			{ wch: 42 },
+			{ wch: 18 },
+			{ wch: 20 },
+			{ wch: 34 },
+			{ wch: 44 }
+		];
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, "F4");
+		guardarArchivo("F4_pedido_" + mesDe() + ".xlsx", new Blob([XLSX.write(wb, {
+			bookType: "xlsx",
+			type: "array"
+		})], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+		toast("F4 armado: revisalo antes de mandarlo");
+	}
+	const PEDIDOS = [
+		["primer", "Primer Nivel · medicamentos e insumos"],
+		["vacuna", "F4 · vacunas y solventes"],
+		["tbc", "TBC · aparte"]
+	];
+	function gruposPedido(cat) {
+		return cat === "primer" ? [...resumenProductos("medicamento"), ...resumenProductos("insumo")] : resumenProductos(cat);
+	}
 	function abrirPedido(cat) {
-		if (cat) STOCK_CAT = cat;
-		cat = STOCK_CAT;
+		cat = cat === "medicamento" || cat === "insumo" ? "primer" : cat || (STOCK_CAT === "medicamento" || STOCK_CAT === "insumo" ? "primer" : STOCK_CAT);
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:12px" });
-		c.append(el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, CATEGORIAS_STOCK.map(([k, n]) => el("button", {
+		c.append(el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, PEDIDOS.map(([k, n]) => el("button", {
 			class: "btn" + (k === cat ? "" : " ghost"),
 			type: "button",
 			onclick: () => abrirPedido(k)
 		}, n))));
-		const gs = resumenProductos(cat);
-		c.append(el("p", { class: "small muted" }, cat === "vacuna" ? "Las salidas son las aplicaciones que registrás (más las bajas). Podés corregir el consumo estimado." : "1) Cargá los remitos con foto. 2) Escribí cuánto salió este mes. 3) Yo calculo el saldo y cuánto pedir: consumo estimado − saldo." + (cat === "tbc" ? " En TBC escribí el total mensual de cada medicamento en «Consumo estimado»." : "")));
+		const gs = gruposPedido(cat);
+		c.append(el("p", { class: "small muted" }, cat === "primer" ? "Medicamentos e insumos van juntos en un solo pedido, como los manda el sistema. 1) Cargá los remitos. 2) Escribí cuánto salió este mes. 3) Yo calculo cuánto pedir: consumo estimado − saldo." : cat === "vacuna" ? "Las salidas son las aplicaciones que registrás (más las bajas). Podés corregir el consumo estimado." : "1) Cargá los remitos con foto. 2) Escribí cuánto salió este mes. 3) Yo calculo el saldo y cuánto pedir: consumo estimado − saldo." + (cat === "tbc" ? " En TBC escribí el total mensual de cada medicamento en «Consumo estimado»." : "")));
 		if (!gs.length) c.append(el("div", { class: "card" }, el("p", {}, "Todavía no hay productos en esta categoría. Cargalos con un remito o con «+ Ingreso».")));
-		else c.append(el("div", { class: "toolbar" }, cat === "medicamento" || cat === "insumo" ? el("button", {
+		else c.append(el("div", { class: "toolbar" }, cat === "primer" ? el("button", {
 			class: "btn",
 			onclick: exportarPedidoOficial
-		}, "Descargar pedido oficial (Excel)") : el("button", {
+		}, "Descargar pedido oficial (Excel)") : cat === "vacuna" ? el("button", {
+			class: "btn",
+			onclick: exportarF4
+		}, "Descargar F4 (Excel)") : el("button", {
 			class: "btn ghost sm",
 			onclick: () => exportarFilas(filasPedido(cat), "pedido_" + cat + "_" + mesDe())
-		}, "Descargar pedido en Excel"), el("button", {
+		}, cat === "tbc" ? "Descargar pedido TBC (Excel)" : "Descargar pedido en Excel"), el("button", {
 			class: "btn ghost sm",
 			onclick: () => {
 				const t = gs.filter((g) => g.pedir > 0).map((g) => g.nombre + ": " + g.pedir).join("\n");
@@ -1909,7 +2154,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			}, el("div", { class: "name" }, g.nombre), el("div", { class: "small muted" }, "Entró este mes " + g.ing + " · Saldo " + g.saldo + " " + g.unidad + (g.manual ? " · consumo cargado a mano" : " · consumo = promedio de los últimos 3 meses")), salio, cons, el("div", { style: "display:flex;align-items:center;gap:10px;flex-wrap:wrap" }, res, chip)));
 		});
 		c.prepend(btnDocs("stock"));
-		abrirOverlay("Pedido mensual · " + (CATEGORIAS_STOCK.find((x) => x[0] === cat) || [])[1], c);
+		abrirOverlay("Pedido mensual · " + (PEDIDOS.find((x) => x[0] === cat) || [])[1], c);
 	}
 	function filasProductoDeTexto(t, cat, ref) {
 		const out = [], vistos = /* @__PURE__ */ new Set();
@@ -2965,11 +3210,13 @@ exports.catStock = catStock;
 exports.chipsAlertas = chipsAlertas;
 exports.contraindicacion = contraindicacion;
 exports.estadoLote = estadoLote;
+exports.exportarF4 = exportarF4;
 exports.exportarPedidoOficial = exportarPedidoOficial;
 exports.exportarStock = exportarStock;
 exports.exportarStockCat = exportarStockCat;
 exports.filasDePedido = filasDePedido;
 exports.filasDeTextoProductos = filasDeTextoProductos;
+exports.filasF4 = filasF4;
 exports.filasMovimientos = filasMovimientos;
 exports.filasPlanilla = filasPlanilla;
 exports.filasProductoDeTabla = filasProductoDeTabla;
@@ -3000,7 +3247,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var abrirPlanilla=__mod_03_stock_informe_mjs.abrirPlanilla;var abrirRemitos=__mod_03_stock_informe_mjs.abrirRemitos;var filasRemitos=__mod_03_stock_informe_mjs.filasRemitos;var filasPlanilla=__mod_03_stock_informe_mjs.filasPlanilla;var filasMovimientos=__mod_03_stock_informe_mjs.filasMovimientos;var fuenteLote=__mod_03_stock_informe_mjs.fuenteLote;var sello=__mod_03_stock_informe_mjs.sello;var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var exportarF4=__mod_03_stock_informe_mjs.exportarF4;var filasF4=__mod_03_stock_informe_mjs.filasF4;var abrirPlanilla=__mod_03_stock_informe_mjs.abrirPlanilla;var abrirRemitos=__mod_03_stock_informe_mjs.abrirRemitos;var filasRemitos=__mod_03_stock_informe_mjs.filasRemitos;var filasPlanilla=__mod_03_stock_informe_mjs.filasPlanilla;var filasMovimientos=__mod_03_stock_informe_mjs.filasMovimientos;var fuenteLote=__mod_03_stock_informe_mjs.fuenteLote;var sello=__mod_03_stock_informe_mjs.sello;var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
