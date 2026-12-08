@@ -1238,7 +1238,7 @@ function flujoRegistro(pre){
       (()=>{const r=resumen(p); return r.faltan?el("div",{class:"chips"},[...r.atrasada,...r.pendiente].slice(0,6).map(x=>el("span",{class:"chip "+(r.atrasada.includes(x)?"bad":"warn")},corto(x)))):el("span",{class:"chip ok"},"Al día con el calendario");})(),
       el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>pasoVacuna(p)},"Continuar →"))));
   });
-  c.append(botonCarga({alTerminar:q=>pasoVacuna(q)},"📥 Paciente nuevo: cargarlo desde foto, captura, Excel, Word o PDF"),pasos,form,res);
+  c.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("syringe")),el("div",{class:"n4-hd"},el("b",{},"Registrar vacuna"),el("small",{},"Paso 1 de 3 · buscá al paciente"))),pasos,form,res,botonCarga({alTerminar:q=>pasoVacuna(q)},"📥 Paciente nuevo: cargarlo desde foto, captura, Excel, Word o PDF"));
   abrirOverlay("Registrar aplicación",c);
   setTimeout(()=>{ dni.focus(); if(pre&&pre.dni) form.requestSubmit(); },60);
 }
@@ -1293,7 +1293,7 @@ function pasoVacuna(p, previo){
     if(!datos.lote&&!confirmarSinLote){ confirmarSinLote=true; toast("Falta el lote. Si no lo tenés, tocá Continuar otra vez."); return; }
     pasoResumen(p,datos); });
   let confirmarSinLote=false;
-  const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},el("div",{class:"chips"},el("span",{class:"chip ok"},"1 · Paciente ✓"),el("span",{class:"chip ex"},"2 · Vacuna"),el("span",{class:"chip"},"3 · Confirmar")),form);
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("syringe")),el("div",{class:"n4-hd"},el("b",{},nombreCompleto(p)),el("small",{},"Paso 2 de 3 · datos de la vacuna"))),el("div",{class:"chips"},el("span",{class:"chip ok"},"1 · Paciente ✓"),el("span",{class:"chip ex"},"2 · Vacuna"),el("span",{class:"chip"},"3 · Confirmar")),form);
   abrirOverlay("Registrar aplicación",c);
 }
 function pasoResumen(p,d){
@@ -1305,6 +1305,7 @@ function pasoResumen(p,d){
   if(d.lote&&(S.lotes||[]).length&&!lt) avisos.push(["warn","El lote "+d.lote+" no está en tu stock: no se va a descontar."]);
   const fila=(k,v)=>el("div",{class:"small"},el("span",{class:"muted"},k+": "),el("b",{},v||"—"));
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},
+    el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("circle-check")),el("div",{class:"n4-hd"},el("b",{},"Confirmar"),el("small",{},"Paso 3 de 3 · revisá antes de guardar"))),
     el("div",{class:"chips"},el("span",{class:"chip ok"},"1 · Paciente ✓"),el("span",{class:"chip ok"},"2 · Vacuna ✓"),el("span",{class:"chip ex"},"3 · Confirmar")),
     el("p",{class:"muted"},"Revisá los datos antes de guardar."),
     el("div",{class:"card"},el("h3",{},"Paciente"),el("div",{style:"font-weight:800"},nombreCompleto(p)),fila("DNI",p.dni),fila("Nacimiento",fmt(p.nac)+" ("+edadTexto(edadMeses(p.nac,parseISO(d.fecha)))+" a la fecha)")),
