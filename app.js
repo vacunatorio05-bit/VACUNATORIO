@@ -682,6 +682,13 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 	];
 	const catStock = (l) => l && l.categoria || "vacuna";
 	const VACUNAS = [...new Set(CAL.map((r) => r.vac))].sort((a, b) => a.localeCompare(b));
+	const MOTIVOS_SALIDA = [
+		"Entregado / usado",
+		"Vencimiento",
+		"Rotura o pérdida",
+		"Envío a otro centro",
+		"Otro"
+	];
 	const MOTIVOS_BAJA = [
 		"Vencimiento",
 		"Ruptura de cadena de frío",
@@ -695,6 +702,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		return r ? r.vac : "";
 	};
 	function usadas(l) {
+		if (catStock(l) !== "vacuna") return 0;
 		let n = 0;
 		S.pacientes.forEach((p) => (p.historial || []).forEach((h) => {
 			if (h.lote && h.lote === l.lote && vacDe(h.dosis) === l.vacuna && (!l.desde || h.fecha >= l.desde)) n++;
@@ -787,7 +795,31 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		}, n + (cuenta(k) ? " (" + cuenta(k) + ")" : "")))));
 		if (cat !== "vacuna") {
 			const nom = (CATEGORIAS_STOCK.find((x) => x[0] === cat) || [])[1] || "";
-			if (!S.lotes.filter((l) => catStock(l) === cat).length) c.append(el("div", { class: "card" }, el("h3", {}, nom), el("p", {}, "Todavía no hay nada cargado en esta categoría."), el("p", { class: "small muted" }, "En el próximo paso se agrega la carga de entradas y salidas. Las vacunas no se mezclan con esto: tienen su propia pestaña.")));
+			const ls = S.lotes.filter((l) => catStock(l) === cat);
+			c.append(el("div", { class: "toolbar" }, el("button", {
+				class: "btn",
+				onclick: () => formLote(null, cat)
+			}, "+ Ingreso"), ls.length ? el("button", {
+				class: "btn ghost sm",
+				onclick: () => exportarStockCat(cat)
+			}, "Descargar en Excel") : null));
+			if (!ls.length) c.append(el("div", { class: "card" }, el("p", {}, "Todavía no cargaste nada en «" + nom + "». Tocá «Ingreso» para sumar un producto: nombre, cantidad y, si tiene, lote y vencimiento."), el("p", { class: "small muted" }, "Las vacunas no se mezclan con esto: tienen su propia pestaña.")));
+			const por = {};
+			ls.forEach((l) => (por[l.vacuna] = por[l.vacuna] || []).push(l));
+			Object.keys(por).sort((x, y) => x.localeCompare(y)).forEach((nm) => {
+				const xs = por[nm].sort((x, y) => (x.vence || "9") < (y.vence || "9") ? -1 : 1);
+				const total = xs.reduce((t, l) => t + Math.max(0, estadoLote(l).st), 0);
+				const un = xs[0].unidad || "unidades";
+				const list = el("div", { class: "list" }, el("div", { class: "group-h" }, nm + " · " + total + " " + un));
+				xs.forEach((l) => {
+					const e = estadoLote(l), st = stockLote(l);
+					list.append(el("button", {
+						class: "row",
+						onclick: () => formLote(l)
+					}, el("div", { class: "main" }, el("div", { class: "name" }, l.lote ? "Lote " + l.lote : "Sin lote"), el("div", { class: "small muted" }, (l.vence ? "Vence " + fmt(l.vence) + " · " : "") + "ingresaron " + st.ingresos + (st.bajas ? " · salidas " + st.bajas : "")), el("div", { class: "chips" }, el("span", { class: "chip " + e.c }, e.t))), el("span", { class: "badge " + (e.c || "ok") }, Math.max(0, e.st))));
+				});
+				c.append(list);
+			});
 			c.prepend(btnDocs("stock"));
 			abrirOverlay("Stock · " + nom, c);
 			return;
@@ -825,36 +857,58 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		c.prepend(btnDocs("stock"));
 		abrirOverlay("Stock · Vacunas", c);
 	}
-	function formLote(l) {
+	function formLote(l, catNueva) {
 		if (!soloAdmin("cambiar el stock")) return;
 		const nuevo = !l;
+		const cat = nuevo ? catNueva || "vacuna" : catStock(l);
+		const esV = cat === "vacuna";
 		const d = l || {
 			id: uid(),
-			vacuna: VACUNAS[0],
+			categoria: cat,
+			vacuna: esV ? VACUNAS[0] : "",
+			unidad: "unidades",
 			lote: "",
 			vence: "",
 			desde: iso(hoy),
 			movs: []
 		};
+		const un = esV ? "dosis" : d.unidad || "unidades";
 		const st = nuevo ? null : stockLote(d);
-		const form = el("form", { class: "form card" }, el("label", { class: "full" }, "Vacuna", el("select", {
+		const form = el("form", { class: "form card" }, esV ? el("label", { class: "full" }, "Vacuna", el("select", {
 			id: "l-vacuna",
 			disabled: !nuevo
 		}, VACUNAS.map((v) => el("option", {
 			value: v,
 			selected: d.vacuna === v
-		}, v)))), el("label", {}, "Número de lote", el("input", {
-			id: "l-lote",
+		}, v)))) : el("label", { class: "full" }, "Nombre del producto", el("input", {
+			id: "l-vacuna",
 			required: true,
+			value: d.vacuna,
+			readonly: !nuevo,
+			placeholder: cat === "insumo" ? "Ej.: Agua destilada" : "Ej.: Ibuprofeno 400 mg"
+		})), esV || !nuevo ? null : el("label", {}, "Se cuenta en", el("select", { id: "l-unidad" }, [
+			"unidades",
+			"comprimidos",
+			"ampollas",
+			"frascos",
+			"cajas",
+			"envases",
+			"blísteres",
+			"rollos",
+			"pares",
+			"litros"
+		].map((u) => el("option", { value: u }, u)))), el("label", {}, esV ? "Número de lote" : "Lote (si tiene)", el("input", {
+			id: "l-lote",
+			required: esV,
 			value: d.lote,
 			autocapitalize: "characters",
 			readonly: !nuevo
-		})), el("label", {}, "Vencimiento", el("input", {
+		})), el("label", {}, esV ? "Vencimiento" : "Vencimiento (si tiene)", el("input", {
 			id: "l-vence",
 			type: "date",
-			required: true,
+			required: esV,
 			value: d.vence
-		})), nuevo ? el("label", {}, "Dosis recibidas", el("input", {
+		})), nuevo ? el("label", {}, esV ? "Dosis recibidas" : "Cantidad recibida", el("input", {
 			id: "l-cant",
 			type: "number",
 			min: 1,
@@ -868,30 +922,34 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		})) : null, el("div", { class: "full toolbar" }, el("button", {
 			class: "btn",
 			type: "submit"
-		}, nuevo ? "Guardar lote" : "Guardar cambios")));
+		}, nuevo ? "Guardar" : "Guardar cambios")));
 		form.addEventListener("submit", (e) => {
 			e.preventDefault();
 			if (nuevo) {
 				const lote = form.querySelector("#l-lote").value.trim().toUpperCase();
-				const vac = form.querySelector("#l-vacuna").value;
+				const vac = form.querySelector("#l-vacuna").value.trim();
+				if (!vac) {
+					toast("Poné el nombre");
+					return;
+				}
 				const cant = parseInt(form.querySelector("#l-cant").value, 10);
 				if (!(cant > 0)) {
-					toast("Poné la cantidad de dosis");
+					toast("Poné la cantidad");
 					return;
 				}
 				const fi = form.querySelector("#l-fecha").value || iso(hoy);
-				const ex = S.lotes.find((x) => x.vacuna === vac && x.lote === lote);
+				const ex = S.lotes.find((x) => catStock(x) === cat && norm(x.vacuna) === norm(vac) && x.lote === lote);
 				if (ex) {
 					ex.movs.push({
 						tipo: "ingreso",
 						cant,
 						fecha: fi
 					});
-					toast("Se sumaron " + cant + " dosis al lote existente");
+					toast("Se sumaron " + cant + " al que ya estaba");
 				} else {
-					Almacen.save("lotes", {
+					const o = {
 						id: d.id,
-						categoria: "vacuna",
+						categoria: cat,
 						vacuna: vac,
 						lote,
 						vence: form.querySelector("#l-vence").value,
@@ -901,33 +959,38 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 							cant,
 							fecha: fi
 						}]
-					});
-					toast("Lote cargado");
+					};
+					if (!esV) {
+						const u = form.querySelector("#l-unidad");
+						o.unidad = u ? u.value : "unidades";
+					}
+					Almacen.save("lotes", o);
+					toast("Cargado");
 				}
 			} else {
 				d.vence = form.querySelector("#l-vence").value;
 				toast("Guardado");
 			}
 			save();
-			abrirStock("vacuna");
+			abrirStock(cat);
 		});
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:14px" }, form);
 		if (!nuevo) {
-			c.append(el("div", { class: "card" }, el("h3", {}, "Stock actual: " + st.stock + " dosis"), el("p", { class: "small muted" }, "Ingresaron " + st.ingresos + ", se aplicaron " + st.usadas + " (registradas con este lote), bajas " + st.bajas + "."), el("div", { class: "toolbar" }, el("button", {
+			c.append(el("div", { class: "card" }, el("h3", {}, "Stock actual: " + st.stock + " " + un), el("p", { class: "small muted" }, "Ingresaron " + st.ingresos + (esV ? ", se aplicaron " + st.usadas + " (registradas con este lote), bajas " + st.bajas + "." : ", salidas " + st.bajas + ".")), el("div", { class: "toolbar" }, el("button", {
 				class: "btn ghost sm",
 				onclick: () => movLote(d, "ingreso")
-			}, "Sumar dosis"), el("button", {
+			}, "Sumar"), el("button", {
 				class: "btn danger sm",
 				onclick: () => movLote(d, "baja")
-			}, "Dar de baja dosis"))));
+			}, esV ? "Dar de baja dosis" : "Registrar salida"))));
 			if (d.movs.length) c.append(el("div", { class: "card" }, el("h3", {}, "Movimientos"), el("div", { class: "tbl-wrap" }, el("table", {}, el("tr", {}, [
 				"Fecha",
 				"Tipo",
-				"Dosis",
+				"Cantidad",
 				"Motivo"
 			].map((h) => el("th", {}, h))), d.movs.slice().reverse().map((m) => el("tr", {}, [
 				fmt(m.fecha),
-				m.tipo === "ingreso" ? "Ingreso" : "Baja",
+				m.tipo === "ingreso" ? "Ingreso" : esV ? "Baja" : "Salida",
 				m.cant,
 				m.motivo || ""
 			].map((x) => el("td", {}, x)))))), el("div", { class: "toolbar" }, el("button", {
@@ -939,17 +1002,17 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 					}
 					pedirPinAdmin(() => {
 						Almacen.delete("lotes", d);
-						abrirStock();
-						toast("Lote borrado (va a la papelera)");
-					}, "Borrar lote");
+						abrirStock(cat);
+						toast("Borrado (va a la papelera)");
+					}, "Borrar");
 				}
-			}, "Borrar lote"))));
+			}, "Borrar"))));
 		}
-		abrirOverlay(nuevo ? "Ingreso de lote" : d.vacuna + " · " + d.lote, c);
+		abrirOverlay(nuevo ? esV ? "Ingreso de lote" : "Ingreso · " + (CATEGORIAS_STOCK.find((x) => x[0] === cat) || [])[1] : d.vacuna + (d.lote ? " · " + d.lote : ""), c);
 	}
 	function movLote(l, tipo) {
 		if (!soloAdmin("cambiar el stock")) return;
-		const form = el("form", { class: "form card" }, el("label", {}, "Dosis", el("input", {
+		const form = el("form", { class: "form card" }, el("label", {}, catStock(l) === "vacuna" ? "Dosis" : "Cantidad", el("input", {
 			id: "m-cant",
 			type: "number",
 			min: 1,
@@ -960,7 +1023,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			type: "date",
 			value: iso(hoy),
 			max: iso(hoy)
-		})), tipo === "baja" ? el("label", { class: "full" }, "Motivo", el("select", { id: "m-motivo" }, MOTIVOS_BAJA.map((m) => el("option", { value: m }, m)))) : null, el("div", { class: "full toolbar" }, el("button", {
+		})), tipo === "baja" ? el("label", { class: "full" }, "Motivo", el("select", { id: "m-motivo" }, (catStock(l) === "vacuna" ? MOTIVOS_BAJA : MOTIVOS_SALIDA).map((m) => el("option", { value: m }, m)))) : null, el("div", { class: "full toolbar" }, el("button", {
 			class: "btn",
 			type: "submit"
 		}, "Guardar")));
@@ -975,10 +1038,25 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				motivo: tipo === "baja" ? form.querySelector("#m-motivo").value : ""
 			});
 			save();
-			toast(tipo === "baja" ? "Baja registrada" : "Dosis sumadas");
+			toast(tipo === "baja" ? "Salida registrada" : "Sumado");
 			formLote(l);
 		});
-		abrirOverlay((tipo === "baja" ? "Dar de baja · " : "Sumar dosis · ") + l.lote, form);
+		abrirOverlay((tipo === "baja" ? "Salida · " : "Sumar · ") + (l.lote || l.vacuna), form);
+	}
+	function exportarStockCat(cat) {
+		exportarFilas((S.lotes || []).filter((l) => catStock(l) === cat).map((l) => {
+			const st = stockLote(l), e = estadoLote(l);
+			return {
+				Producto: l.vacuna,
+				Unidad: l.unidad || "unidades",
+				Lote: l.lote,
+				Vencimiento: fmt(l.vence),
+				Ingresaron: st.ingresos,
+				Salidas: st.bajas,
+				Stock: st.stock,
+				Estado: e.t
+			};
+		}), "stock_" + cat + "_" + iso(hoy));
 	}
 	function exportarStock() {
 		exportarFilas((S.lotes || []).filter((l) => catStock(l) === "vacuna").map((l) => {
@@ -1648,6 +1726,7 @@ exports.CLAVES_STOCK = CLAVES_STOCK;
 exports.GRUPOS_EDAD = GRUPOS_EDAD;
 exports.MAPA_STOCK = MAPA_STOCK;
 exports.MOTIVOS_BAJA = MOTIVOS_BAJA;
+exports.MOTIVOS_SALIDA = MOTIVOS_SALIDA;
 exports.VACUNAS = VACUNAS;
 exports.abrirInforme = abrirInforme;
 exports.abrirStock = abrirStock;
@@ -1658,6 +1737,7 @@ exports.catStock = catStock;
 exports.contraindicacion = contraindicacion;
 exports.estadoLote = estadoLote;
 exports.exportarStock = exportarStock;
+exports.exportarStockCat = exportarStockCat;
 exports.filasStockDeTabla = filasStockDeTabla;
 exports.filasStockDeTexto = filasStockDeTexto;
 exports.formLote = formLote;
@@ -1674,7 +1754,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
