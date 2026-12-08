@@ -788,6 +788,26 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			e: estadoLote(l)
 		})).filter((x) => x.e.st > 0 && (!x.l.vence || x.l.vence >= (fecha || iso(hoy)))).sort((a, b) => (a.l.vence || "9") < (b.l.vence || "9") ? -1 : 1);
 	}
+	const VAR_VAC = {
+		"Hepatitis A": ["Pediátrica", "Adulto"],
+		"Hepatitis B": ["Pediátrica", "Adulto"],
+		"Antigripal": [
+			"Pediátrica",
+			"Adulto",
+			"Adyuvantada"
+		]
+	};
+	function varDeTexto(vac, t) {
+		if (!VAR_VAC[vac]) return "";
+		t = String(t || "");
+		if (/adyuv/i.test(t) && VAR_VAC[vac].includes("Adyuvantada")) return "Adyuvantada";
+		if (/pedi[aá]tric|\bped\b|infantil|100\s*(?:mcg|ug|µg)|0[.,]25|0[.,]5\s*ml/i.test(t)) return "Pediátrica";
+		if (/adulto|\b20\s*(?:mcg|ug|µg)|1\s*ml/i.test(t)) return "Adulto";
+		return "";
+	}
+	function nombreProd(l) {
+		return l.vacuna + (l.var ? " · " + l.var : "");
+	}
 	function sello(m) {
 		m.ts = Date.now();
 		return m;
@@ -923,7 +943,18 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			value: d.vacuna,
 			readonly: !nuevo,
 			placeholder: cat === "insumo" ? "Ej.: Agua destilada" : "Ej.: Ibuprofeno 400 mg"
-		})), esV || !nuevo ? null : el("label", {}, "Se cuenta en", el("select", { id: "l-unidad" }, [
+		})), esV || !nuevo ? null : el("label", {}, "Se cuenta en", el("select", { id: "l-unidad" }, (cat === "tbc" ? [
+			"comprimidos",
+			"frascos",
+			"ampollas",
+			"unidades",
+			"cajas",
+			"envases",
+			"blísteres",
+			"rollos",
+			"pares",
+			"litros"
+		] : [
 			"unidades",
 			"comprimidos",
 			"ampollas",
@@ -934,7 +965,14 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			"rollos",
 			"pares",
 			"litros"
-		].map((u) => el("option", { value: u }, u)))), el("label", {}, "Número de lote", el("input", {
+		]).map((u) => el("option", { value: u }, u)))), esV ? el("label", {
+			class: "full",
+			id: "l-varlab",
+			hidden: !VAR_VAC[d.vacuna]
+		}, "Presentación (pediátrica, adulto, adyuvantada)", el("select", { id: "l-var" }, [el("option", { value: "" }, "— elegir —"), ...(VAR_VAC[d.vacuna] || []).map((v) => el("option", {
+			value: v,
+			selected: d.var === v
+		}, v))])) : null, el("label", {}, "Número de lote", el("input", {
 			id: "l-lote",
 			required: esV,
 			value: d.lote,
@@ -968,6 +1006,14 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			class: "btn",
 			type: "submit"
 		}, nuevo ? "Guardar" : "Guardar cambios")));
+		{
+			const vs = form.querySelector("#l-vacuna"), vl = form.querySelector("#l-var"), lab = form.querySelector("#l-varlab");
+			if (esV && vs && vl && nuevo) vs.addEventListener("change", () => {
+				const o = VAR_VAC[vs.value] || [];
+				vl.replaceChildren(el("option", { value: "" }, "— elegir —"), ...o.map((v) => el("option", { value: v }, v)));
+				lab.hidden = !o.length;
+			});
+		}
 		form.addEventListener("submit", (e) => {
 			e.preventDefault();
 			if (nuevo) {
@@ -998,7 +1044,14 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 					}));
 					toast("Se sumaron " + cant + " al que ya estaba");
 				} else {
+					const vsel = form.querySelector("#l-var");
+					const vr = vsel && !form.querySelector("#l-varlab").hidden ? vsel.value : "";
+					if (esV && VAR_VAC[vac] && !vr) {
+						toast("Elegí la presentación (pediátrica, adulto…)");
+						return;
+					}
 					const o = {
+						var: vr || void 0,
 						creado: d.creado,
 						sinLote: sinLote || void 0,
 						id: d.id,
@@ -1022,6 +1075,8 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				}
 			} else {
 				d.vence = form.querySelector("#l-vence").value;
+				const vsel = form.querySelector("#l-var");
+				if (vsel && VAR_VAC[d.vacuna]) d.var = vsel.value || void 0;
 				toast("Guardado");
 			}
 			save();
@@ -1543,6 +1598,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			let ex = S.lotes.find((x) => x.vacuna === r.vac && x.lote === r.lote);
 			if (!ex) {
 				ex = {
+					var: r.var || void 0,
 					creado: Date.now(),
 					id: uid(),
 					categoria: "vacuna",
@@ -1563,6 +1619,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				return;
 			}
 			if (r.vence && !ex.vence) ex.vence = r.vence;
+			if (r.var && !ex.var) ex.var = r.var;
 			if (r.modo === "ajustar") {
 				const d = r.cant - stockLote(ex).stock;
 				if (d > 0) ex.movs.push(sello({
@@ -1626,7 +1683,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 	}
 	function resumenProductos(cat) {
 		const mes = mesDe(), d90 = iso(/* @__PURE__ */ new Date(hoy.getTime() - 7776e6)), por = {};
-		(S.lotes || []).filter((l) => catStock(l) === cat).forEach((l) => (por[l.vacuna] = por[l.vacuna] || []).push(l));
+		(S.lotes || []).filter((l) => catStock(l) === cat).forEach((l) => (por[nombreProd(l)] = por[nombreProd(l)] || []).push(l));
 		return Object.keys(por).sort((a, b) => a.localeCompare(b)).map((nombre) => {
 			const ls = por[nombre];
 			let saldo = 0, ing = 0, bajMes = 0, apMes = 0, sal90 = 0, otras = 0;
@@ -1827,21 +1884,15 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 	}
 	const F4_VAC = [
 		["BCG", /^bcg/i],
-		[
-			"HEPATITIS B 100ug (Pediátrica)",
-			/hepatitis b/i,
-			"Pediátrica y adulto se cuentan juntas en la app"
-		],
+		["HEPATITIS B 100ug (Pediátrica)", /hepatitis b.*pedi/i],
 		["PENTAVALENTE", /qu[ií]ntuple|pentavalente/i],
 		["ROTAVIRUS", /rotavirus/i],
 		["SALK", /salk|ipv/i],
 		["NEUMOCÓCICA 20", /neumococo conjugada/i],
 		["MENINGOCÓCICA A+C+Y+W135", /acwy/i],
-		[
-			"HEPATITIS A PEDIÁTRICA",
-			/hepatitis a/i,
-			"Pediátrica y adulto se cuentan juntas en la app"
-		],
+		["HEPATITIS A PEDIÁTRICA", /hepatitis a.*pedi/i],
+		["HEPATITIS B (ADULTO)", /hepatitis b.*adulto/i],
+		["HEPATITIS A ADULTO", /hepatitis a.*adulto/i],
 		["SRP (TRIPLE VIRAL)", /triple viral/i],
 		["VARICELA", /varicela/i],
 		["ANTIAMARÍLICA", /fiebre amarilla/i],
@@ -1850,11 +1901,9 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		["VPH", /^vph/i],
 		["dTa (DOBLE ADULTO)", /doble adultos/i],
 		["DOBLE VIRAL", /doble viral/i],
-		[
-			"GRIPE ADULTO",
-			/antigripal/i,
-			"Pediátrica, adulto y adyuvantada se cuentan juntas en la app"
-		],
+		["GRIPE PEDIÁTRICA", /antigripal.*pedi/i],
+		["GRIPE ADULTO", /antigripal.*adulto/i],
+		["GRIPE ADYUVANTADA", /antigripal.*adyuv/i],
 		["ANTIRRÁBICA HUMANA", /antirr/i],
 		["VIRUS SINCICIAL RESPIRATORIO (VSR)", /vsr/i],
 		["DENGUE", /dengue/i],
@@ -1928,7 +1977,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			stock: g.saldo,
 			pedir: g.pedir,
 			reg: g.apMes,
-			obs: "(no está en el formulario)"
+			obs: /hepatitis|antigripal/i.test(g.nombre) && !/·/.test(g.nombre) ? "Falta elegir la presentación (pediátrica/adulto) en el lote" : "(no está en el formulario)"
 		}));
 		[
 			"GAMMA GLOBULINA ANTIRRÁBICA",
@@ -2590,7 +2639,12 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 					onchange: (e) => {
 						r.nombre = e.target.value.trim();
 					}
-				})), r.detalle && r.cat === "vacuna" ? el("p", { class: "small muted full" }, "El remito dice: " + r.detalle) : null, el("label", {}, "Categoría", el("select", { onchange: (e) => {
+				})), r.detalle && r.cat === "vacuna" ? el("p", { class: "small muted full" }, "El remito dice: " + r.detalle) : null, r.cat === "vacuna" && VAR_VAC[r.nombre] ? el("label", { class: "full" }, "Presentación", el("select", { onchange: (e) => {
+					r.var = e.target.value;
+				} }, [el("option", { value: "" }, "— elegir —"), ...VAR_VAC[r.nombre].map((v) => el("option", {
+					value: v,
+					selected: (r.var || varDeTexto(r.nombre, r.detalle)) === v
+				}, v))])) : null, el("label", {}, "Categoría", el("select", { onchange: (e) => {
 					r.cat = e.target.value;
 					pintar();
 				} }, CATEGORIAS_STOCK.map(([k, n]) => el("option", {
@@ -2659,6 +2713,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				toast("Falta el lote en alguna vacuna");
 				return;
 			}
+			if (detalle && ok.some((r) => r.cat === "vacuna" && VAR_VAC[r.nombre] && !(r.var || varDeTexto(r.nombre, r.detalle)))) {
+				toast("Elegí la presentación (pediátrica, adulto…) en las vacunas que la tienen");
+				return;
+			}
 			if (detalle && ok.some((r) => r.cat !== "vacuna" && !r.sinLote && (!r.lote || !r.vence))) {
 				toast("Falta lote o vencimiento en algún producto. Si no tiene, tildá «Sin lote».");
 				return;
@@ -2679,6 +2737,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		rows.forEach((r) => {
 			if (r.cat === "vacuna") {
 				const x = aplicarStock([{
+					var: r.var || varDeTexto(r.nombre, r.detalle) || void 0,
 					vac: r.nombre,
 					lote: (r.lote || "").toUpperCase(),
 					vence: r.vence || "",
@@ -2699,7 +2758,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 					id: uid(),
 					categoria: r.cat,
 					vacuna: r.nombre,
-					unidad: "unidades",
+					unidad: r.cat === "tbc" ? "comprimidos" : "unidades",
 					codigo: r.codigo || "",
 					lote,
 					vence: r.vence || "",
@@ -2951,7 +3010,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				cat: catStock(l),
 				Categoría: nomCat,
 				Código: l.codigo || "",
-				Producto: l.vacuna,
+				Producto: nombreProd(l),
 				Unidad: catStock(l) === "vacuna" ? "dosis" : l.unidad || "unidades",
 				Lote: l.lote || (l.sinLote ? "Sin lote" : ""),
 				Vencimiento: l.vence ? fmt(l.vence) : "",

@@ -21,6 +21,9 @@ function alertasStock(cat){ const a={vencidos:0,porvencer:0,poco:0}; const cats=
 function chipsAlertas(a,cat){ const v=cat==="vacuna", u=v?"lotes":"productos"; if(!(a.vencidos||a.porvencer||a.poco)) return null;
   return el("div",{class:"chips"},a.vencidos?el("span",{class:"chip bad"},a.vencidos+" "+u+" vencidos con stock"):null,a.porvencer?el("span",{class:"chip warn"},a.porvencer+" "+u+" vencen en 30 días"):null,a.poco?el("span",{class:"chip warn"},v?a.poco+" lotes con menos de 10 dosis":a.poco+" para pedir (saldo menor al consumo)"):null); }
 function lotesActivos(vac,fecha){ return (S.lotes||[]).filter(l=>catStock(l)==="vacuna"&&l.vacuna===vac).map(l=>({l,e:estadoLote(l)})).filter(x=>x.e.st>0&&(!x.l.vence||x.l.vence>=(fecha||iso(hoy)))).sort((a,b)=>(a.l.vence||"9")<(b.l.vence||"9")?-1:1); }
+const VAR_VAC={"Hepatitis A":["Pediátrica","Adulto"],"Hepatitis B":["Pediátrica","Adulto"],"Antigripal":["Pediátrica","Adulto","Adyuvantada"]};
+function varDeTexto(vac,t){ if(!VAR_VAC[vac]) return ""; t=String(t||""); if(/adyuv/i.test(t)&&VAR_VAC[vac].includes("Adyuvantada")) return "Adyuvantada"; if(/pedi[aá]tric|\bped\b|infantil|100\s*(?:mcg|ug|µg)|0[.,]25|0[.,]5\s*ml/i.test(t)) return "Pediátrica"; if(/adulto|\b20\s*(?:mcg|ug|µg)|1\s*ml/i.test(t)) return "Adulto"; return ""; }
+function nombreProd(l){ return l.vacuna+(l.var?" · "+l.var:""); }
 function sello(m){ m.ts=Date.now(); return m; }
 let STOCK_CAT="vacuna";
 function abrirStock(cat){
@@ -76,13 +79,15 @@ function formLote(l,catNueva){
   const form=el("form",{class:"form card"},
     esV? el("label",{class:"full"},"Vacuna",el("select",{id:"l-vacuna",disabled:!nuevo},VACUNAS.map(v=>el("option",{value:v,selected:d.vacuna===v},v)))):
       el("label",{class:"full"},"Nombre del producto",el("input",{id:"l-vacuna",required:true,value:d.vacuna,readonly:!nuevo,placeholder:cat==="insumo"?"Ej.: Agua destilada":"Ej.: Ibuprofeno 400 mg"})),
-    esV||!nuevo?null:el("label",{},"Se cuenta en",el("select",{id:"l-unidad"},["unidades","comprimidos","ampollas","frascos","cajas","envases","blísteres","rollos","pares","litros"].map(u=>el("option",{value:u},u)))),
+    esV||!nuevo?null:el("label",{},"Se cuenta en",el("select",{id:"l-unidad"},(cat==="tbc"?["comprimidos","frascos","ampollas","unidades","cajas","envases","blísteres","rollos","pares","litros"]:["unidades","comprimidos","ampollas","frascos","cajas","envases","blísteres","rollos","pares","litros"]).map(u=>el("option",{value:u},u)))),
+    esV?el("label",{class:"full",id:"l-varlab",hidden:!VAR_VAC[d.vacuna]},"Presentación (pediátrica, adulto, adyuvantada)",el("select",{id:"l-var"},[el("option",{value:""},"— elegir —"),...((VAR_VAC[d.vacuna])||[]).map(v=>el("option",{value:v,selected:d.var===v},v))])):null,
     el("label",{},"Número de lote",el("input",{id:"l-lote",required:esV,value:d.lote,autocapitalize:"characters",readonly:!nuevo})),
     el("label",{},"Vencimiento",el("input",{id:"l-vence",type:"date",required:esV,value:d.vence})),
     esV||!nuevo?null:el("label",{class:"check full"},el("input",{id:"l-sinlote",type:"checkbox",onchange:e=>{ const x=e.target.checked; form.querySelector("#l-lote").disabled=x; form.querySelector("#l-vence").disabled=x; }}),"Sin lote (termos, planillas, cosas que no traen lote)"),
     nuevo? el("label",{},esV?"Dosis recibidas":"Cantidad recibida",el("input",{id:"l-cant",type:"number",min:1,required:true,inputmode:"numeric"})):null,
     nuevo? el("label",{},"Fecha de ingreso",el("input",{id:"l-fecha",type:"date",value:iso(hoy),max:iso(hoy)})):null,
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},nuevo?"Guardar":"Guardar cambios")));
+  { const vs=form.querySelector("#l-vacuna"), vl=form.querySelector("#l-var"), lab=form.querySelector("#l-varlab"); if(esV&&vs&&vl&&nuevo) vs.addEventListener("change",()=>{ const o=VAR_VAC[vs.value]||[]; vl.replaceChildren(el("option",{value:""},"— elegir —"),...o.map(v=>el("option",{value:v},v))); lab.hidden=!o.length; }); }
   form.addEventListener("submit",e=>{ e.preventDefault();
     if(nuevo){ const lote=form.querySelector("#l-lote").value.trim().toUpperCase(); const vac=form.querySelector("#l-vacuna").value.trim(); const sl=form.querySelector("#l-sinlote"); const sinLote=!!(sl&&sl.checked);
       if(!sinLote&&(!lote||!form.querySelector("#l-vence").value)){ toast("Falta el lote o el vencimiento. Si no tiene, tildá «Sin lote»."); return; }
@@ -91,8 +96,9 @@ function formLote(l,catNueva){
       const fi=form.querySelector("#l-fecha").value||iso(hoy);
       const ex=S.lotes.find(x=>catStock(x)===cat&&norm(x.vacuna)===norm(vac)&&x.lote===lote);
       if(ex){ ex.movs.push(sello({tipo:"ingreso",cant,fecha:fi})); toast("Se sumaron "+cant+" al que ya estaba"); }
-      else { const o={creado:d.creado,sinLote:sinLote||undefined,id:d.id,categoria:cat,vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[sello({tipo:"ingreso",cant,fecha:fi})]}; if(!esV){ const u=form.querySelector("#l-unidad"); o.unidad=u?u.value:"unidades"; } Almacen.save("lotes",o); toast("Cargado"); }
-    } else { d.vence=form.querySelector("#l-vence").value; toast("Guardado"); }
+      else { const vsel=form.querySelector("#l-var"); const vr=vsel&&!form.querySelector("#l-varlab").hidden?vsel.value:""; if(esV&&VAR_VAC[vac]&&!vr){ toast("Elegí la presentación (pediátrica, adulto…)"); return; }
+      const o={var:vr||undefined,creado:d.creado,sinLote:sinLote||undefined,id:d.id,categoria:cat,vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[sello({tipo:"ingreso",cant,fecha:fi})]}; if(!esV){ const u=form.querySelector("#l-unidad"); o.unidad=u?u.value:"unidades"; } Almacen.save("lotes",o); toast("Cargado"); }
+    } else { d.vence=form.querySelector("#l-vence").value; const vsel=form.querySelector("#l-var"); if(vsel&&VAR_VAC[d.vacuna]) d.var=vsel.value||undefined; toast("Guardado"); }
     save(); abrirStock(cat); });
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},form);
   if(!nuevo){
@@ -185,8 +191,8 @@ function revisarStock(filas,avisos){
 }
 function aplicarStock(rows){ const res={nuevos:0,sumas:0,ajustes:0};
   rows.forEach(r=>{ const f=r.fecha||iso(hoy); let ex=S.lotes.find(x=>x.vacuna===r.vac&&x.lote===r.lote);
-    if(!ex){ ex={creado:Date.now(),id:uid(),categoria:"vacuna",vacuna:r.vac,lote:r.lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.cant>0) ex.movs.push(sello({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""})); return; }
-    if(r.vence&&!ex.vence) ex.vence=r.vence;
+    if(!ex){ ex={var:r.var||undefined,creado:Date.now(),id:uid(),categoria:"vacuna",vacuna:r.vac,lote:r.lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.cant>0) ex.movs.push(sello({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""})); return; }
+    if(r.vence&&!ex.vence) ex.vence=r.vence; if(r.var&&!ex.var) ex.var=r.var;
     if(r.modo==="ajustar"){ const d=r.cant-stockLote(ex).stock; if(d>0) ex.movs.push(sello({tipo:"ingreso",cant:d,fecha:f,motivo:"Ajuste al stock del Excel",ref:r.ref||""})); else if(d<0) ex.movs.push(sello({tipo:"baja",cant:-d,fecha:f,motivo:"Otro",ref:r.ref||""})); if(d) res.ajustes++; }
     else if(r.cant>0){ ex.movs.push(sello({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""})); res.sumas++; } });
   save(); return res; }
@@ -208,7 +214,7 @@ function filasDePedido(A){
 const mesDe=()=>iso(hoy).slice(0,7);
 function usadasEnFecha(l,desde,hasta){ if(catStock(l)!=="vacuna") return 0; let n=0; S.pacientes.forEach(p=>(p.historial||[]).forEach(h=>{ if(h.lote&&h.lote===l.lote&&vacDe(h.dosis)===l.vacuna&&(!l.desde||h.fecha>=l.desde)&&h.fecha>=desde&&h.fecha<=hasta) n++; })); return n; }
 function resumenProductos(cat){ const mes=mesDe(), d90=iso(new Date(hoy.getTime()-90*86400000)), por={};
-  (S.lotes||[]).filter(l=>catStock(l)===cat).forEach(l=>(por[l.vacuna]=por[l.vacuna]||[]).push(l));
+  (S.lotes||[]).filter(l=>catStock(l)===cat).forEach(l=>(por[nombreProd(l)]=por[nombreProd(l)]||[]).push(l));
   return Object.keys(por).sort((a,b)=>a.localeCompare(b)).map(nombre=>{ const ls=por[nombre]; let saldo=0,ing=0,bajMes=0,apMes=0,sal90=0,otras=0;
     ls.forEach(l=>{ const e=estadoLote(l); if(e.k!=="vencido") saldo+=Math.max(0,e.st);
       (l.movs||[]).forEach(m=>{ const f=m.fecha||""; if(m.tipo==="ingreso"&&f.startsWith(mes)) ing+=m.cant; if(m.tipo==="baja"){ if(f.startsWith(mes)){ bajMes+=m.cant; if(m.motivo!=="Consumo del mes") otras+=m.cant; } if(f>=d90) sal90+=m.cant; } });
@@ -236,14 +242,14 @@ async function exportarPedidoOficial(){
   toast("Excel armado con el formato del formulario oficial"); }
 
 // ---- F4 (vacunas y solventes, gammaglobulinas, descartables): Excel prolijo con las mismas secciones del formulario ----
-const F4_VAC=[["BCG",/^bcg/i],["HEPATITIS B 100ug (Pediátrica)",/hepatitis b/i,"Pediátrica y adulto se cuentan juntas en la app"],["PENTAVALENTE",/qu[ií]ntuple|pentavalente/i],["ROTAVIRUS",/rotavirus/i],["SALK",/salk|ipv/i],["NEUMOCÓCICA 20",/neumococo conjugada/i],["MENINGOCÓCICA A+C+Y+W135",/acwy/i],["HEPATITIS A PEDIÁTRICA",/hepatitis a/i,"Pediátrica y adulto se cuentan juntas en la app"],["SRP (TRIPLE VIRAL)",/triple viral/i],["VARICELA",/varicela/i],["ANTIAMARÍLICA",/fiebre amarilla/i],["DPT (TRIPLE BACTERIANA)",/celular \(dtp\)/i],["dTpa (TRIPLE BACTERIANA ACELULAR)",/dtpa/i],["VPH",/^vph/i],["dTa (DOBLE ADULTO)",/doble adultos/i],["DOBLE VIRAL",/doble viral/i],["GRIPE ADULTO",/antigripal/i,"Pediátrica, adulto y adyuvantada se cuentan juntas en la app"],["ANTIRRÁBICA HUMANA",/antirr/i],["VIRUS SINCICIAL RESPIRATORIO (VSR)",/vsr/i],["DENGUE",/dengue/i],["COVID-19",/covid/i]];
+const F4_VAC=[["BCG",/^bcg/i],["HEPATITIS B 100ug (Pediátrica)",/hepatitis b.*pedi/i],["PENTAVALENTE",/qu[ií]ntuple|pentavalente/i],["ROTAVIRUS",/rotavirus/i],["SALK",/salk|ipv/i],["NEUMOCÓCICA 20",/neumococo conjugada/i],["MENINGOCÓCICA A+C+Y+W135",/acwy/i],["HEPATITIS A PEDIÁTRICA",/hepatitis a.*pedi/i],["HEPATITIS B (ADULTO)",/hepatitis b.*adulto/i],["HEPATITIS A ADULTO",/hepatitis a.*adulto/i],["SRP (TRIPLE VIRAL)",/triple viral/i],["VARICELA",/varicela/i],["ANTIAMARÍLICA",/fiebre amarilla/i],["DPT (TRIPLE BACTERIANA)",/celular \(dtp\)/i],["dTpa (TRIPLE BACTERIANA ACELULAR)",/dtpa/i],["VPH",/^vph/i],["dTa (DOBLE ADULTO)",/doble adultos/i],["DOBLE VIRAL",/doble viral/i],["GRIPE PEDIÁTRICA",/antigripal.*pedi/i],["GRIPE ADULTO",/antigripal.*adulto/i],["GRIPE ADYUVANTADA",/antigripal.*adyuv/i],["ANTIRRÁBICA HUMANA",/antirr/i],["VIRUS SINCICIAL RESPIRATORIO (VSR)",/vsr/i],["DENGUE",/dengue/i],["COVID-19",/covid/i]];
 const F4_SOLV=[["BCG - SOLVENTE",/bcg/i],["SRP (TRIPLE VIRAL) - SOLVENTE",/triple viral|srp/i],["SOLVENTE VARICELA",/varicela/i],["ANTIAMARÍLICA - SOLVENTE",/amar[ií]lica|fiebre amarilla/i],["SOLVENTE DOBLE VIRAL",/doble viral/i],["ANTIRRÁBICA HUMANA - SOLVENTE",/antirr/i],["HAEMOPHILUS B (Hib) - SOLVENTE",/hib|haemophilus/i]];
 const F4_DESC=[["JERINGA 27G con agujas",/27\s*g/i],["JERINGA 25G con agujas",/25\s*g/i],["JERINGA 23G con agujas",/23\s*g/i],["DESCARTADORES DE 2,2 LTS",/descart\w*.*2[,.]?2/i],["DESCARTADORES DE 4 LTS",/descart\w*.*\b4\b/i],["PAQUETES FRÍOS",/paquetes? fr/i],["TERMOS DE 23 LTS",/termo.*23/i],["TERMOS CHICOS",/termo(?!.*23)(?!metro)/i],["TERMÓMETROS DE ALCOHOL",/term[oó]metro.*alcohol/i],["TERMÓMETRO DIGITAL",/term[oó]metro.*digital/i],["PLANILLA NOMIVAC",/planilla/i],["CERTIFICADOS DE VACUNAS",/certificado/i]];
 function filasF4(){ const gv=resumenProductos("vacuna"), gi=resumenProductos("insumo"); const out={vac:[],gam:[],desc:[]}; const usados=new Set();
   const suma=(gs)=>gs.reduce((a,g)=>({saldo:a.saldo+g.saldo,pedir:a.pedir+g.pedir,ap:a.ap+g.apMes}),{saldo:0,pedir:0,ap:0});
   F4_VAC.forEach(([n,re,obs])=>{ const gs=gv.filter(g=>re.test(g.nombre)); gs.forEach(g=>usados.add(g)); const t=suma(gs); out.vac.push({n,stock:gs.length?t.saldo:"",pedir:gs.length?t.pedir:"",reg:gs.length?t.ap:"",obs:gs.length?(obs||""):"sin cargar en la app"}); });
   F4_SOLV.forEach(([n,re])=>{ const gs=gi.filter(g=>/solvente|diluyente/i.test(g.nombre)&&re.test(g.nombre)); const t=suma(gs); out.vac.push({n,stock:gs.length?t.saldo:"",pedir:gs.length?t.pedir:"",reg:"",obs:gs.length?"":"sin cargar en la app"}); });
-  gv.filter(g=>!usados.has(g)).forEach(g=>out.vac.push({n:g.nombre.toUpperCase(),stock:g.saldo,pedir:g.pedir,reg:g.apMes,obs:"(no está en el formulario)"}));
+  gv.filter(g=>!usados.has(g)).forEach(g=>out.vac.push({n:g.nombre.toUpperCase(),stock:g.saldo,pedir:g.pedir,reg:g.apMes,obs:/hepatitis|antigripal/i.test(g.nombre)&&!/·/.test(g.nombre)?"Falta elegir la presentación (pediátrica/adulto) en el lote":"(no está en el formulario)"}));
   ["GAMMA GLOBULINA ANTIRRÁBICA","GAMMA ANTITETÁNICA","GAMMA VARICELA ZÓSTER","GAMMA HEPATITIS B"].forEach(n=>{ const gs=[...gv,...gi,...resumenProductos("medicamento")].filter(g=>norm(g.nombre).includes(norm(n.replace("GAMMA ","").replace("GLOBULINA ","")))&&/gamma|inmunoglobulina/i.test(g.nombre)); const t=suma(gs); out.gam.push({n,stock:gs.length?t.saldo:"",pedir:gs.length?t.pedir:"",obs:gs.length?"":"sin cargar en la app"}); });
   F4_DESC.forEach(([n,re])=>{ const gs=gi.filter(g=>re.test(g.nombre)&&!/solvente/i.test(g.nombre)); const t=suma(gs); out.desc.push({n,stock:gs.length?t.saldo:"",pedir:gs.length?t.pedir:"",obs:gs.length?"":"sin cargar en la app"}); });
   return out; }
@@ -372,6 +378,7 @@ function revisarPedido(filas,avisos,catBase){
       lista.append(el("div",{class:"card",style:"display:flex;flex-direction:column;gap:6px"},el("label",{class:"check"},chk,el("b",{},"Producto"),r.nota?el("span",{class:"small muted"}," · "+r.nota):null),
         el("div",{class:"form"},
           r.cat==="vacuna"? el("label",{class:"full"},"Vacuna",el("select",{onchange:e=>{ r.nombre=e.target.value; }},[el("option",{value:""},"— elegir —"),...VACUNAS.map(v=>el("option",{value:v,selected:r.nombre===v},v))])):el("label",{class:"full"},"Nombre",el("input",{value:r.nombre,onchange:e=>{ r.nombre=e.target.value.trim(); }})),r.detalle&&r.cat==="vacuna"?el("p",{class:"small muted full"},"El remito dice: "+r.detalle):null,
+          r.cat==="vacuna"&&VAR_VAC[r.nombre]?el("label",{class:"full"},"Presentación",el("select",{onchange:e=>{ r.var=e.target.value; }},[el("option",{value:""},"— elegir —"),...VAR_VAC[r.nombre].map(v=>el("option",{value:v,selected:(r.var||varDeTexto(r.nombre,r.detalle))===v},v))])):null,
           el("label",{},"Categoría",el("select",{onchange:e=>{ r.cat=e.target.value; pintar(); }},CATEGORIAS_STOCK.map(([k,n])=>el("option",{value:k,selected:r.cat===k},n)))),
           el("label",{},"Cantidad",el("input",{type:"number",min:0,inputmode:"numeric",value:r.stock,onchange:e=>{ r.stock=parseInt(e.target.value,10)||0; }})),
           el("label",{},"Lote",el("input",{value:r.lote||"",autocapitalize:"characters",onchange:e=>{ r.lote=e.target.value.trim().toUpperCase(); }})),
@@ -381,12 +388,12 @@ function revisarPedido(filas,avisos,catBase){
     cuenta(); };
   if(!detalle) c.append(el("label",{class:"check"},el("input",{type:"checkbox",onchange:e=>{ conCero=e.target.checked; filas.forEach(r=>{ if(r.stock===0) r.on=conCero; }); pintar(); }}),"Incluir también los de stock 0 (para tener la lista completa)"));
   c.append(resumen,lista,el("div",{class:"toolbar"},btn,el("button",{class:"btn ghost",onclick:()=>abrirStock()},"Cancelar")));
-  btn.onclick=()=>{ const ok=visibles().filter(r=>r.on); if(!ok.length){ toast("No hay nada tildado"); return; } if(ok.some(r=>!r.nombre||(r.cat==="vacuna"&&!VACUNAS.includes(r.nombre)))){ toast("Falta el nombre o elegir la vacuna en alguna fila"); return; } if(ok.some(r=>r.cat==="vacuna"&&!r.lote)){ toast("Falta el lote en alguna vacuna"); return; } if(detalle&&ok.some(r=>r.cat!=="vacuna"&&!r.sinLote&&(!r.lote||!r.vence))){ toast("Falta lote o vencimiento en algún producto. Si no tiene, tildá «Sin lote»."); return; } const res=aplicarPedido(ok); cerrarOverlay(); toast("Stock cargado: "+res.nuevos+" nuevos, "+res.ajustes+" con cambios"); abrirStock(ok[0].cat); };
+  btn.onclick=()=>{ const ok=visibles().filter(r=>r.on); if(!ok.length){ toast("No hay nada tildado"); return; } if(ok.some(r=>!r.nombre||(r.cat==="vacuna"&&!VACUNAS.includes(r.nombre)))){ toast("Falta el nombre o elegir la vacuna en alguna fila"); return; } if(ok.some(r=>r.cat==="vacuna"&&!r.lote)){ toast("Falta el lote en alguna vacuna"); return; } if(detalle&&ok.some(r=>r.cat==="vacuna"&&VAR_VAC[r.nombre]&&!(r.var||varDeTexto(r.nombre,r.detalle)))){ toast("Elegí la presentación (pediátrica, adulto…) en las vacunas que la tienen"); return; } if(detalle&&ok.some(r=>r.cat!=="vacuna"&&!r.sinLote&&(!r.lote||!r.vence))){ toast("Falta lote o vencimiento en algún producto. Si no tiene, tildá «Sin lote»."); return; } const res=aplicarPedido(ok); cerrarOverlay(); toast("Stock cargado: "+res.nuevos+" nuevos, "+res.ajustes+" con cambios"); abrirStock(ok[0].cat); };
   pintar(); abrirOverlay("Revisar productos ("+filas.length+")",c);
 }
 function aplicarPedido(rows){ const res={nuevos:0,ajustes:0};
-  rows.forEach(r=>{ if(r.cat==="vacuna"){ const x=aplicarStock([{vac:r.nombre,lote:(r.lote||"").toUpperCase(),vence:r.vence||"",cant:r.stock,modo:r.modo||"sumar",ref:r.ref||""}]); res.nuevos+=x.nuevos; res.ajustes+=x.sumas+x.ajustes; return; } const f=iso(hoy), lote=(r.lote||"").toUpperCase(); let ex=S.lotes.find(x=>catStock(x)===r.cat&&norm(x.vacuna)===norm(r.nombre)&&(x.lote||"")===lote);
-    if(!ex){ ex={creado:Date.now(),sinLote:r.sinLote||undefined,id:uid(),categoria:r.cat,vacuna:r.nombre,unidad:"unidades",codigo:r.codigo||"",lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.stock>0) ex.movs.push(sello({tipo:"ingreso",cant:r.stock,fecha:f,motivo:r.modo==="ajustar"?"Stock cargado desde archivo":"",ref:r.ref||""})); return; }
+  rows.forEach(r=>{ if(r.cat==="vacuna"){ const x=aplicarStock([{var:r.var||varDeTexto(r.nombre,r.detalle)||undefined,vac:r.nombre,lote:(r.lote||"").toUpperCase(),vence:r.vence||"",cant:r.stock,modo:r.modo||"sumar",ref:r.ref||""}]); res.nuevos+=x.nuevos; res.ajustes+=x.sumas+x.ajustes; return; } const f=iso(hoy), lote=(r.lote||"").toUpperCase(); let ex=S.lotes.find(x=>catStock(x)===r.cat&&norm(x.vacuna)===norm(r.nombre)&&(x.lote||"")===lote);
+    if(!ex){ ex={creado:Date.now(),sinLote:r.sinLote||undefined,id:uid(),categoria:r.cat,vacuna:r.nombre,unidad:r.cat==="tbc"?"comprimidos":"unidades",codigo:r.codigo||"",lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.stock>0) ex.movs.push(sello({tipo:"ingreso",cant:r.stock,fecha:f,motivo:r.modo==="ajustar"?"Stock cargado desde archivo":"",ref:r.ref||""})); return; }
     if(r.vence&&!ex.vence) ex.vence=r.vence;
     if(r.modo==="ajustar"){ const d=r.stock-stockLote(ex).stock; if(d>0) ex.movs.push(sello({tipo:"ingreso",cant:d,fecha:f,motivo:"Ajuste al stock del archivo",ref:r.ref||""})); else if(d<0) ex.movs.push(sello({tipo:"baja",cant:-d,fecha:f,motivo:"Otro",ref:r.ref||""})); if(d) res.ajustes++; }
     else if(r.stock>0){ ex.movs.push(sello({tipo:"ingreso",cant:r.stock,fecha:f,ref:r.ref||""})); res.ajustes++; } });
@@ -465,7 +472,7 @@ function fmtTs(t){ if(!t) return ""; const d=new Date(t); const p=n=>String(n).p
 function fuenteLote(l){ const ms=(l.movs||[]).filter(m=>m.tipo==="ingreso"); const refs=[...new Set(ms.map(m=>m.ref).filter(Boolean))]; if(refs.length) return refs.join(" · "); if(ms.some(m=>m.ts)) return "Carga a mano"; return "Anterior (sin dato de origen)"; }
 function filasPlanilla(cat){ return (S.lotes||[]).filter(l=>!cat||catStock(l)===cat).map(l=>{ const st=stockLote(l), e=estadoLote(l); const ms=l.movs||[]; const ult=ms.filter(m=>m.ts).sort((a,b)=>b.ts-a.ts)[0];
   const nomCat=(CATEGORIAS_STOCK.find(x=>x[0]===catStock(l))||[])[1]||"";
-  return {cat:catStock(l),Categoría:nomCat,Código:l.codigo||"",Producto:l.vacuna,Unidad:catStock(l)==="vacuna"?"dosis":(l.unidad||"unidades"),Lote:l.lote||(l.sinLote?"Sin lote":""),Vencimiento:l.vence?fmt(l.vence):"",venceISO:l.vence||"",Ingresos:st.ingresos,Salidas:st.bajas+st.usadas,Saldo:st.stock,Estado:e.t,Fuente:fuenteLote(l),
+  return {cat:catStock(l),Categoría:nomCat,Código:l.codigo||"",Producto:nombreProd(l),Unidad:catStock(l)==="vacuna"?"dosis":(l.unidad||"unidades"),Lote:l.lote||(l.sinLote?"Sin lote":""),Vencimiento:l.vence?fmt(l.vence):"",venceISO:l.vence||"",Ingresos:st.ingresos,Salidas:st.bajas+st.usadas,Saldo:st.stock,Estado:e.t,Fuente:fuenteLote(l),
     Creado:l.creado?fmtTs(l.creado):(l.desde?fmt(l.desde)+" (anterior)":""),Modificado:ult?fmtTs(ult.ts):(l.updated_at&&l.creado&&l.updated_at-l.creado>60000?fmtTs(l.updated_at):"")}; }); }
 function filasMovimientos(cat){ const out=[]; (S.lotes||[]).filter(l=>!cat||catStock(l)===cat).forEach(l=>(l.movs||[]).forEach(m=>out.push({Fecha:m.fecha?fmt(m.fecha):"",Categoría:(CATEGORIAS_STOCK.find(x=>x[0]===catStock(l))||[])[1]||"",Producto:l.vacuna,Lote:l.lote||(l.sinLote?"Sin lote":""),Vencimiento:l.vence?fmt(l.vence):"",Tipo:m.tipo==="ingreso"?"Ingreso":"Salida",Cantidad:m.cant,Motivo:m.motivo||"",Fuente:m.tipo==="ingreso"?(m.ref||(m.ts?"Carga a mano":"Anterior (sin dato de origen)")):"",Registrado:m.ts?fmtTs(m.ts):"",_o:m.ts||0}))); out.sort((a,b)=>(b._o-a._o)); out.forEach(x=>delete x._o); return out; }
 function sacarAux(fs){ return fs.map(x=>{ const o=Object.assign({},x); delete o.cat; delete o.venceISO; return o; }); }

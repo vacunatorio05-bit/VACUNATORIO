@@ -194,3 +194,17 @@ describe("F4 (datos inventados)", () => {
     expect(f.gam.length).toBe(4);
   });
 });
+
+describe("F4 con presentaciones (datos inventados)", () => {
+  it("separa hepatitis y gripe", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.pacientes=[];S.lotes=[{id:"a",categoria:"vacuna",vacuna:"Hepatitis A",var:"Pediátrica",lote:"A1",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:10,fecha:"${hoy}"}]},{id:"b",categoria:"vacuna",vacuna:"Hepatitis A",var:"Adulto",lote:"A2",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:7,fecha:"${hoy}"}]},{id:"c",categoria:"vacuna",vacuna:"Antigripal",var:"Adyuvantada",lote:"G1",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:5,fecha:"${hoy}"}]},{id:"d",categoria:"vacuna",vacuna:"Antigripal",var:"Pediátrica",lote:"G2",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:3,fecha:"${hoy}"}]}]`);
+    const f = w.filasF4();
+    const g = (n) => f.vac.find((x) => x.n === n).stock;
+    expect(g("HEPATITIS A PEDIÁTRICA")).toBe(10);
+    expect(g("HEPATITIS A ADULTO")).toBe(7);
+    expect(g("GRIPE ADYUVANTADA")).toBe(5);
+    expect(g("GRIPE PEDIÁTRICA")).toBe(3);
+    expect(g("GRIPE ADULTO")).toBe("");
+  });
+});
