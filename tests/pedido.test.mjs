@@ -88,13 +88,13 @@ describe("Gerónimo atento a toda la app (datos inventados)", () => {
 describe("Planilla C2 semanal (datos inventados)", () => {
   it("rango de la semana, total por grupos y pendiente", () => {
     expect(w.eval("c2Rango(2026,49)")).toEqual(["2026-12-06", "2026-12-12"]);
-    expect(w.eval("C2_FILAS.length")).toBe(46);
+    expect(w.eval("C2_FILAS.length")).toBe(59);
     w.eval(`S.c2=[]`);
     const sa = w.eval("c2SemanaAnterior()");
     expect(w.eval("c2Pendiente()").id).toBe(sa.id);
-    w.eval(`S.c2=[{id:"${sa.id}",anio:${sa.anio},se:${sa.se},filas:{10:{g:[1,0,2,0,0,0,0,0,0,0,0,0,0,0],t:3}},enviada:iso(hoy)}]`);
+    w.eval(`S.c2=[{id:"${sa.id}",anio:${sa.anio},se:${sa.se},v:2,filas:{12:{g:[1,0,2,0,0,0,0,0,0,0,0,0,0,0],t:3}},enviada:iso(hoy)}]`);
     expect(w.eval("c2Pendiente()")).toBe(null);
-    expect(w.eval(`c2Total(S.c2[0].filas[10])`)).toBe(3);
+    expect(w.eval(`c2Total(S.c2[0].filas[12])`)).toBe(3);
     const t = w.responder("cargué la planilla c2")
       .map((x) => (x && x.textContent) || "").join(" ");
     expect(t).toContain("Planilla C2");
@@ -206,5 +206,18 @@ describe("F4 con presentaciones (datos inventados)", () => {
     expect(g("GRIPE ADYUVANTADA")).toBe(5);
     expect(g("GRIPE PEDIÁTRICA")).toBe(3);
     expect(g("GRIPE ADULTO")).toBe("");
+  });
+});
+
+describe("C2 igual a Acuario (datos inventados)", () => {
+  it("migra semanas viejas y arma el mes", () => {
+    w.eval(`S.c2=[{id:"2026-10",anio:2026,se:10,filas:{10:{g:[],t:4}}}]`);
+    const r = w.c2Semana("2026-10");
+    expect(r.v).toBe(2);
+    expect(r.filas[12].t).toBe(4);
+    const f = w.c2FilasDe([r]);
+    expect(f[12]["DIAGNÓSTICO"]).toBe("Diarrea");
+    expect(f[12].Total).toBe(4);
+    expect(f[58]["DIAGNÓSTICO"]).toBe("Rabia Animal");
   });
 });
