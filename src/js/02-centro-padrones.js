@@ -76,6 +76,7 @@ function abrirPaciente(id){
   const p=S.pacientes.find(x=>x.id===id); if(!p) return;
   const r=resumen(p);
   const cuerpo=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
+  cuerpo.append(el("div",{class:"n4-hdr"},el("div",{class:"n4-lg"},luc("users")),el("div",{class:"n4-hd"},el("b",{},nombreCompleto(p)),el("small",{},[docTxt(p),edadTexto(edadMeses(p.nac))].filter(Boolean).join(" · ")))));
   cuerpo.append(el("div",{class:"card"},
     el("div",{},el("b",{},edadTexto(edadMeses(p.nac)))," · nació el "+fmt(p.nac)),
     el("div",{class:"small muted"},[docTxt(p),p.domicilio,p.barrio&&"B° "+p.barrio,p.telefono&&"Tel. "+p.telefono,p.tutor&&"Tutor: "+p.tutor,p.escuela&&(p.escuela+" "+(p.curso||"")),p.docente&&"Docente",p.verif].filter(Boolean).join(" · ")),
@@ -114,17 +115,19 @@ function abrirPaciente(id){
     hist.length? el("div",{class:"tbl-wrap"},el("table",{},el("tr",{},["Fecha","Vacuna (SISA)","Dosis","Esquema / condición","Lote","SISA","Acuario","Vacunador/a"].map(h=>el("th",{},h))),
       hist.map(h=>{const r=regla(h.dosis)||{id:h.dosis,vac:h.dosis,dosis:""}; return el("tr",{},[fmt(h.fecha),nombreSisa(r,p,h.fecha),dosisSisa(r),condNueva(h.condicion),h.lote,h.pasado?"✓":"falta",h.pasadoAcu?"✓":"falta",h.vacunador].map(x=>el("td",{},x||"—")));})))
     : el("p",{class:"small muted"},"Todavía no hay aplicaciones registradas con lote y vacunador.")));
-  cuerpo.append(el("div",{class:"toolbar"},
-    el("button",{class:"btn ghost",onclick:()=>editarPaciente(p.id)},"Editar datos"),
-    el("button",{class:"btn ghost",onclick:()=>nuevaVisita(null,p)},"Registrar visita"),
-    el("button",{class:"btn ghost",onclick:()=>guiaPacienteSisa(p)},"👤 Datos para NomiVac"),
-    (()=>{ const pe=(p.historial||[]).filter(h=>(!h.pasado||!h.pasadoAcu)&&!(h.obs||"").startsWith("Importado")).sort((x,y)=>x.fecha<y.fecha?1:-1)[0]; return pe?el("button",{class:"btn",style:"min-height:48px",onclick:()=>guiaCarga(p,pe.fecha,pe.pasado?"acu":"sisa")},"📋 Cargar en NomiVac / Acuario"):null; })(),
-    el("button",{class:"btn ghost",style:"min-height:48px",onclick:()=>revisionPaciente(p)},"🔎 Revisar y cruzar datos"),
-    el("button",{class:"btn ghost",onclick:()=>carnetPDF(p)},"📄 Carnet de vacunación (PDF)"),
-    el("button",{class:"btn ghost",onclick:()=>constanciaDialogo(p)},"🧾 Constancia de vacunación"),
-    p.telefono&&r.faltan? el("a",{class:"btn ghost",href:linkWhatsApp(p,r),target:"_blank",rel:"noopener"},"Avisar por WhatsApp"):null,
-    p.lat!=null? el("a",{class:"btn ghost",href:"https://www.google.com/maps/dir/?api=1&destination="+p.lat+","+p.lng,target:"_blank",rel:"noopener"},"Cómo llegar"):null,
-    el("button",{class:"btn danger",onclick:()=>confirmarBorrar(p)},"Borrar paciente")));
+  { const pe=(p.historial||[]).filter(h=>(!h.pasado||!h.pasadoAcu)&&!(h.obs||"").startsWith("Importado")).sort((x,y)=>x.fecha<y.fecha?1:-1)[0];
+    cuerpo.append(n4Grupo("Carnet y constancia",
+      n4Row("scroll-text","Carnet de vacunación","Se genera en PDF para compartir o imprimir",()=>carnetPDF(p)),
+      n4Row("file-text","Constancia de vacunación","PDF o texto por WhatsApp o mail",()=>constanciaDialogo(p))));
+    cuerpo.append(n4Grupo("Datos y control",
+      n4Row("user-plus","Editar datos","Nombre, DNI, domicilio, factores de riesgo",()=>editarPaciente(p.id)),
+      n4Row("map-pin","Registrar visita","Domicilio, motivo y resultado",()=>nuevaVisita(null,p)),
+      n4Row("search","Revisar y cruzar datos","Compara con lo que cargaste en otros lados",()=>revisionPaciente(p)),
+      n4Row("clipboard-list","Datos para NomiVac","Para copiar y pegar en el sistema oficial",()=>guiaPacienteSisa(p)),
+      pe?n4Row("database-backup","Cargar en NomiVac / Acuario","Hay aplicaciones sin pasar",()=>guiaCarga(p,pe.fecha,pe.pasado?"acu":"sisa"),{t:"falta",c:"a"}):null,
+      p.telefono&&r.faltan?n4RowA("phone","Avisar por WhatsApp","Le faltan vacunas",linkWhatsApp(p,r)):null,
+      p.lat!=null?n4RowA("map-pin","Cómo llegar","Abre el mapa","https://www.google.com/maps/dir/?api=1&destination="+p.lat+","+p.lng):null));
+    cuerpo.append(el("div",{class:"toolbar"},el("button",{class:"btn danger",onclick:()=>confirmarBorrar(p)},"Borrar paciente"))); }
   abrirOverlay(nombreCompleto(p), cuerpo);
 }
 
