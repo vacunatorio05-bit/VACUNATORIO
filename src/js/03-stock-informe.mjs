@@ -14,7 +14,12 @@ function estadoLote(l){ const st=stockLote(l).stock; const v=parseISO(l.vence); 
   if(dias!=null&&dias<=30) return {k:"porvencer",t:"Vence en "+dias+" días",c:"warn",dias,st};
   if(st<10) return {k:"poco",t:"Poco stock",c:"warn",dias,st};
   return {k:"ok",t:"En uso",c:"ok",dias,st}; }
-function alertasStock(){ const a={vencidos:0,porvencer:0,poco:0}; (S.lotes||[]).filter(l=>catStock(l)==="vacuna").forEach(l=>{ const e=estadoLote(l); if(e.k==="vencido")a.vencidos++; if(e.k==="porvencer")a.porvencer++; if(e.k==="poco")a.poco++; }); return a; }
+function alertasStock(cat){ const a={vencidos:0,porvencer:0,poco:0}; const cats=cat?[cat]:CATEGORIAS_STOCK.map(x=>x[0]);
+  cats.forEach(c=>{ (S.lotes||[]).filter(l=>catStock(l)===c).forEach(l=>{ const e=estadoLote(l); if(e.k==="vencido")a.vencidos++; if(e.k==="porvencer")a.porvencer++; if(c==="vacuna"&&e.k==="poco")a.poco++; });
+    if(c!=="vacuna") a.poco+=resumenProductos(c).filter(g=>g.consumo>0&&g.saldo<g.consumo).length; });
+  return a; }
+function chipsAlertas(a,cat){ const v=cat==="vacuna", u=v?"lotes":"productos"; if(!(a.vencidos||a.porvencer||a.poco)) return null;
+  return el("div",{class:"chips"},a.vencidos?el("span",{class:"chip bad"},a.vencidos+" "+u+" vencidos con stock"):null,a.porvencer?el("span",{class:"chip warn"},a.porvencer+" "+u+" vencen en 30 días"):null,a.poco?el("span",{class:"chip warn"},v?a.poco+" lotes con menos de 10 dosis":a.poco+" para pedir (saldo menor al consumo)"):null); }
 function lotesActivos(vac,fecha){ return (S.lotes||[]).filter(l=>catStock(l)==="vacuna"&&l.vacuna===vac).map(l=>({l,e:estadoLote(l)})).filter(x=>x.e.st>0&&(!x.l.vence||x.l.vence>=(fecha||iso(hoy)))).sort((a,b)=>(a.l.vence||"9")<(b.l.vence||"9")?-1:1); }
 let STOCK_CAT="vacuna";
 function abrirStock(cat){
@@ -22,10 +27,11 @@ function abrirStock(cat){
   S.lotes=S.lotes||[];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   const cuenta=k=>S.lotes.filter(l=>catStock(l)===k).length;
-  c.append(el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},CATEGORIAS_STOCK.map(([k,n])=>el("button",{class:"btn"+(k===cat?"":" ghost"),type:"button","aria-pressed":k===cat?"true":"false",onclick:()=>abrirStock(k)},n+(cuenta(k)?" ("+cuenta(k)+")":"")))));
+  c.append(el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},CATEGORIAS_STOCK.map(([k,n])=>el("button",{class:"btn"+(k===cat?"":" ghost"),type:"button","aria-pressed":k===cat?"true":"false",onclick:()=>abrirStock(k)},n+(cuenta(k)?" ("+cuenta(k)+")":"")+(()=>{ const x=alertasStock(k); const t=x.vencidos+x.porvencer+x.poco; return t?" ⚠ "+t:""; })()))));
   if(cat!=="vacuna"){
     const nom=(CATEGORIAS_STOCK.find(x=>x[0]===cat)||[])[1]||"";
     const ls=S.lotes.filter(l=>catStock(l)===cat);
+    const ca=chipsAlertas(alertasStock(cat),cat); if(ca) c.append(ca);
     c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null,cat)},"+ Ingreso"),el("button",{class:"btn ghost sm",onclick:()=>abrirPedido(cat)},"🧮 Pedido mensual"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido(cat)},"📷 Cargar con foto o archivos"),ls.length?el("button",{class:"btn ghost sm",onclick:()=>exportarStockCat(cat)},"Descargar en Excel"):null));
     if(!ls.length) c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste nada en «"+nom+"». Tocá «Ingreso» para sumar un producto: nombre, cantidad y, si tiene, lote y vencimiento."),el("p",{class:"small muted"},"Las vacunas no se mezclan con esto: tienen su propia pestaña.")));
     const por={}; ls.forEach(l=>(por[l.vacuna]=por[l.vacuna]||[]).push(l));
@@ -41,9 +47,9 @@ function abrirStock(cat){
       c.append(list); });
     c.prepend(btnDocs("stock")); abrirOverlay("Stock · "+nom,c); return;
   }
-  const a=alertasStock();
+  const a=alertasStock("vacuna");
   c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),el("button",{class:"btn ghost sm",onclick:()=>abrirPedido("vacuna")},"🧮 Pedido mensual"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido("vacuna")},"📷 Cargar remito con foto o archivos"),el("button",{class:"btn ghost sm",onclick:importarStock},"📥 Importar remito o Excel"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
-  if(a.vencidos||a.porvencer||a.poco) c.append(el("div",{class:"chips"},a.vencidos?el("span",{class:"chip bad"},a.vencidos+" lotes vencidos con dosis"):null,a.porvencer?el("span",{class:"chip warn"},a.porvencer+" lotes vencen en 30 días"):null,a.poco?el("span",{class:"chip warn"},a.poco+" lotes con menos de 10 dosis"):null));
+  { const ca=chipsAlertas(a,"vacuna"); if(ca) c.append(ca); }
   c.append(el("p",{class:"small muted"},"El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
   const lv=S.lotes.filter(l=>catStock(l)==="vacuna");
   if(!lv.length){ c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis."))); }
@@ -210,13 +216,28 @@ function setSalioMes(g,n){ const mes=mesDe(); g.lotes.forEach(l=>{ l.movs=(l.mov
   const cant=Math.max(0,n-g.otras-g.apMes); if(cant>0) g.lotes[0].movs.push({tipo:"baja",cant,fecha:iso(hoy),motivo:"Consumo del mes"}); save(); }
 function setConsumo(g,n){ g.lotes.forEach(l=>{ if(n==null) delete l.consumo; else l.consumo=n; }); save(); }
 function filasPedido(cat){ return resumenProductos(cat).map(g=>cat==="tbc"?{"Descripción":g.nombre,"Total mensual":g.consumo,"Stock del servicio":g.saldo,"Total a solicitar":g.pedir}:{"Codificación":g.codigo,"Descripción":g.nombre,"Stock existente al día del pedido":g.saldo,"Consumo estimado mensual":g.consumo,"Cantidad solicitada":g.pedir,"Alerta":""}); }
+// Excel del pedido con el mismo formato del formulario oficial (Primer Nivel): primero medicamentos y después insumos.
+async function exportarPedidoOficial(){
+  try{ await cargarXLSX(); }catch(e){} if(!window.XLSX){ toast("No pude armar el Excel en este celular"); return; }
+  const grupos=[...resumenProductos("medicamento"),...resumenProductos("insumo")]; const usados=new Set();
+  const buscar=(cod,nom)=>grupos.find(g=>!usados.has(g)&&((cod&&g.codigo&&g.codigo.toUpperCase()===String(cod).toUpperCase())||norm(g.nombre)===norm(nom)));
+  const filas=CATALOGO_PEDIDO.map(([cod,nom,conc])=>{ const g=buscar(cod,nom); if(g) usados.add(g); return [cod,nom,conc,g?g.saldo:"",g?g.consumo:"",g&&g.pedir?g.pedir:"",""]; });
+  grupos.filter(g=>!usados.has(g)).forEach(g=>filas.push([g.codigo,g.nombre,"",g.saldo,g.consumo,g.pedir||"","(no está en el listado oficial)"]));
+  const A=[[],[],[],[],[],[],[],["AREA OPERATIVA","ZONA","EFECTOR","","NOMBRE"],["PRIMER NIVEL","NODO CASTAÑARES","C.S.Nº",41],["Fecha  de pedido: ",new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()),"","","","Mensual"],["","","","Este color alerta cuando la cantidad solicitada supera al stock y consumo estimado"],[],[],[],
+    ["Codificación","Descripcion codificación","Concentración-C/receta y sticker (*)","Stock existente al día del pedido","Consumo estimado mensual","Cantidad Solicitada (unidades)","Alerta","1º ENTREGA","2º ENTREGA","OBSERVACIONES"]];
+  A[0][7]="Inicio: 01/10/2020"; A[1][7]="Revisión: 007 - 14/08/2023"; A[2][7]="Instructivo Código II-001"; A[3][0]="Formulario Oficial para la provision de insumos para Primer Nivel de Atención"; A[5][0]="Recuerde que este pedido debe entregarse junto con el Formulario B de Remediar cuando corresponda";
+  filas.forEach(f=>{ const n=A.length+1; A.push([f[0],f[1],f[2],f[3],f[4],f[5],f[5]!==""&&f[4]!==""&&f[3]!==""&&f[5]>(f[4]-f[3])?"SI":f[6]]); });
+  const ws=XLSX.utils.aoa_to_sheet(A,{cellDates:true}); ws["!cols"]=[{wch:15},{wch:49},{wch:12},{wch:9},{wch:9},{wch:9},{wch:5},{wch:9},{wch:9},{wch:14}];
+  const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,ws,"PRIMER NIVEL");
+  guardarArchivo("pedido_medicamentos_insumos_"+mesDe()+".xlsx",new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array",cellDates:true})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}));
+  toast("Excel armado con el formato del formulario oficial"); }
 function abrirPedido(cat){ if(cat) STOCK_CAT=cat; cat=STOCK_CAT;
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   c.append(el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},CATEGORIAS_STOCK.map(([k,n])=>el("button",{class:"btn"+(k===cat?"":" ghost"),type:"button",onclick:()=>abrirPedido(k)},n))));
   const gs=resumenProductos(cat);
   c.append(el("p",{class:"small muted"},cat==="vacuna"?"Las salidas son las aplicaciones que registrás (más las bajas). Podés corregir el consumo estimado.":"1) Cargá los remitos con foto. 2) Escribí cuánto salió este mes. 3) Yo calculo el saldo y cuánto pedir: consumo estimado − saldo."+(cat==="tbc"?" En TBC escribí el total mensual de cada medicamento en «Consumo estimado».":"")));
   if(!gs.length){ c.append(el("div",{class:"card"},el("p",{},"Todavía no hay productos en esta categoría. Cargalos con un remito o con «+ Ingreso»."))); }
-  else c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>exportarFilas(filasPedido(cat),"pedido_"+cat+"_"+mesDe())},"Descargar pedido en Excel"),el("button",{class:"btn ghost sm",onclick:()=>{ const t=gs.filter(g=>g.pedir>0).map(g=>g.nombre+": "+g.pedir).join("\n"); if(navigator.clipboard) navigator.clipboard.writeText(t||"Nada para pedir").then(()=>toast("Lista copiada")); }},"Copiar lo que hay que pedir")));
+  else c.append(el("div",{class:"toolbar"},(cat==="medicamento"||cat==="insumo")?el("button",{class:"btn",onclick:exportarPedidoOficial},"Descargar pedido oficial (Excel)"):el("button",{class:"btn ghost sm",onclick:()=>exportarFilas(filasPedido(cat),"pedido_"+cat+"_"+mesDe())},"Descargar pedido en Excel"),el("button",{class:"btn ghost sm",onclick:()=>{ const t=gs.filter(g=>g.pedir>0).map(g=>g.nombre+": "+g.pedir).join("\n"); if(navigator.clipboard) navigator.clipboard.writeText(t||"Nada para pedir").then(()=>toast("Lista copiada")); }},"Copiar lo que hay que pedir")));
   gs.forEach(g=>{ const res=el("b",{style:"font-size:1.1rem"}); const chip=el("span",{class:"chip"});
     const pintar=()=>{ res.textContent="Pedir: "+g.pedir+" "+g.unidad; chip.className="chip "+(g.pedir>0?(g.saldo<=0?"bad":"warn"):"ok"); chip.textContent=g.pedir>0?(g.saldo<=0?"Sin stock":"Hay que pedir"):"Alcanza"; };
     const calc=()=>{ g.pedir=Math.max(0,g.consumo-g.saldo); pintar(); };
@@ -411,4 +432,4 @@ function abrirInforme(){
 }
 
 
-export { CATEGORIAS_STOCK, catStock, VACUNAS, MOTIVOS_BAJA, MOTIVOS_SALIDA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, exportarStockCat, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, abrirPedido, resumenProductos, setSalioMes, setConsumo, importarPedido, filasDePedido, filasProductoDeTexto, filasRemitoOCASA, filasDeTextoProductos, filasProductoDeTabla, leerProductosArchivo, revisarPedido, aplicarPedido, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };
+export { CATEGORIAS_STOCK, catStock, VACUNAS, MOTIVOS_BAJA, MOTIVOS_SALIDA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, exportarStockCat, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, abrirPedido, exportarPedidoOficial, chipsAlertas, resumenProductos, setSalioMes, setConsumo, importarPedido, filasDePedido, filasProductoDeTexto, filasRemitoOCASA, filasDeTextoProductos, filasProductoDeTabla, leerProductosArchivo, revisarPedido, aplicarPedido, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };

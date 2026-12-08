@@ -27,4 +27,20 @@ describe("pedido mensual (datos inventados)", () => {
   it("lo que no tiene categoría no se mezcla con las vacunas", () => {
     expect(w.resumenProductos("vacuna").length).toBe(0);
   });
+  it("alertas: para pedir, vencidos y por vencer en medicamentos e insumos", () => {
+    const hoy = w.eval("iso(hoy)");
+    const en = (d) => w.eval(`iso(new Date(hoy.getTime()+${d}*86400000))`);
+    w.eval(`S.lotes=[
+      {id:"a",categoria:"medicamento",vacuna:"PROD A",lote:"",vence:"",desde:"${hoy}",consumo:50,movs:[{tipo:"ingreso",cant:20,fecha:"${hoy}"}]},
+      {id:"b",categoria:"insumo",vacuna:"PROD B",lote:"L1",vence:"${en(10)}",desde:"${hoy}",movs:[{tipo:"ingreso",cant:30,fecha:"${hoy}"}]},
+      {id:"c",categoria:"tbc",vacuna:"PROD C",lote:"L2",vence:"${en(-5)}",desde:"${hoy}",movs:[{tipo:"ingreso",cant:5,fecha:"${hoy}"}]}]`);
+    expect(w.alertasStock("medicamento").poco).toBe(1);
+    expect(w.alertasStock("insumo").porvencer).toBe(1);
+    expect(w.alertasStock("tbc").vencidos).toBe(1);
+    const t = w.alertasStock();
+    expect(t.poco + t.porvencer + t.vencidos).toBe(3);
+  });
+  it("el listado oficial del pedido tiene los 198 productos", () => {
+    expect(w.eval("CATALOGO_PEDIDO.length")).toBe(198);
+  });
 });

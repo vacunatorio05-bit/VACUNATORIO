@@ -760,19 +760,27 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			st
 		};
 	}
-	function alertasStock() {
+	function alertasStock(cat) {
 		const a = {
 			vencidos: 0,
 			porvencer: 0,
 			poco: 0
 		};
-		(S.lotes || []).filter((l) => catStock(l) === "vacuna").forEach((l) => {
-			const e = estadoLote(l);
-			if (e.k === "vencido") a.vencidos++;
-			if (e.k === "porvencer") a.porvencer++;
-			if (e.k === "poco") a.poco++;
+		(cat ? [cat] : CATEGORIAS_STOCK.map((x) => x[0])).forEach((c) => {
+			(S.lotes || []).filter((l) => catStock(l) === c).forEach((l) => {
+				const e = estadoLote(l);
+				if (e.k === "vencido") a.vencidos++;
+				if (e.k === "porvencer") a.porvencer++;
+				if (c === "vacuna" && e.k === "poco") a.poco++;
+			});
+			if (c !== "vacuna") a.poco += resumenProductos(c).filter((g) => g.consumo > 0 && g.saldo < g.consumo).length;
 		});
 		return a;
+	}
+	function chipsAlertas(a, cat) {
+		const v = cat === "vacuna", u = v ? "lotes" : "productos";
+		if (!(a.vencidos || a.porvencer || a.poco)) return null;
+		return el("div", { class: "chips" }, a.vencidos ? el("span", { class: "chip bad" }, a.vencidos + " " + u + " vencidos con stock") : null, a.porvencer ? el("span", { class: "chip warn" }, a.porvencer + " " + u + " vencen en 30 días") : null, a.poco ? el("span", { class: "chip warn" }, v ? a.poco + " lotes con menos de 10 dosis" : a.poco + " para pedir (saldo menor al consumo)") : null);
 	}
 	function lotesActivos(vac, fecha) {
 		return (S.lotes || []).filter((l) => catStock(l) === "vacuna" && l.vacuna === vac).map((l) => ({
@@ -792,10 +800,16 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			type: "button",
 			"aria-pressed": k === cat ? "true" : "false",
 			onclick: () => abrirStock(k)
-		}, n + (cuenta(k) ? " (" + cuenta(k) + ")" : "")))));
+		}, n + (cuenta(k) ? " (" + cuenta(k) + ")" : "") + (() => {
+			const x = alertasStock(k);
+			const t = x.vencidos + x.porvencer + x.poco;
+			return t ? " ⚠ " + t : "";
+		})()))));
 		if (cat !== "vacuna") {
 			const nom = (CATEGORIAS_STOCK.find((x) => x[0] === cat) || [])[1] || "";
 			const ls = S.lotes.filter((l) => catStock(l) === cat);
+			const ca = chipsAlertas(alertasStock(cat), cat);
+			if (ca) c.append(ca);
 			c.append(el("div", { class: "toolbar" }, el("button", {
 				class: "btn",
 				onclick: () => formLote(null, cat)
@@ -830,7 +844,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			abrirOverlay("Stock · " + nom, c);
 			return;
 		}
-		const a = alertasStock();
+		const a = alertasStock("vacuna");
 		c.append(el("div", { class: "toolbar" }, el("button", {
 			class: "btn",
 			onclick: () => formLote(null)
@@ -847,7 +861,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			class: "btn ghost sm",
 			onclick: exportarStock
 		}, "Descargar stock en Excel") : null));
-		if (a.vencidos || a.porvencer || a.poco) c.append(el("div", { class: "chips" }, a.vencidos ? el("span", { class: "chip bad" }, a.vencidos + " lotes vencidos con dosis") : null, a.porvencer ? el("span", { class: "chip warn" }, a.porvencer + " lotes vencen en 30 días") : null, a.poco ? el("span", { class: "chip warn" }, a.poco + " lotes con menos de 10 dosis") : null));
+		{
+			const ca = chipsAlertas(a, "vacuna");
+			if (ca) c.append(ca);
+		}
 		c.append(el("p", { class: "small muted" }, "El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
 		const lv = S.lotes.filter((l) => catStock(l) === "vacuna");
 		if (!lv.length) c.append(el("div", { class: "card" }, el("p", {}, "Todavía no cargaste lotes. Tocá «Ingreso de lote» cuando recibas vacunas: vacuna, número de lote, vencimiento y cantidad de dosis.")));
@@ -1660,6 +1677,129 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			"Alerta": ""
 		});
 	}
+	async function exportarPedidoOficial() {
+		try {
+			await cargarXLSX();
+		} catch (e) {}
+		if (!window.XLSX) {
+			toast("No pude armar el Excel en este celular");
+			return;
+		}
+		const grupos = [...resumenProductos("medicamento"), ...resumenProductos("insumo")];
+		const usados = /* @__PURE__ */ new Set();
+		const buscar = (cod, nom) => grupos.find((g) => !usados.has(g) && (cod && g.codigo && g.codigo.toUpperCase() === String(cod).toUpperCase() || norm(g.nombre) === norm(nom)));
+		const filas = CATALOGO_PEDIDO.map(([cod, nom, conc]) => {
+			const g = buscar(cod, nom);
+			if (g) usados.add(g);
+			return [
+				cod,
+				nom,
+				conc,
+				g ? g.saldo : "",
+				g ? g.consumo : "",
+				g && g.pedir ? g.pedir : "",
+				""
+			];
+		});
+		grupos.filter((g) => !usados.has(g)).forEach((g) => filas.push([
+			g.codigo,
+			g.nombre,
+			"",
+			g.saldo,
+			g.consumo,
+			g.pedir || "",
+			"(no está en el listado oficial)"
+		]));
+		const A = [
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[],
+			[
+				"AREA OPERATIVA",
+				"ZONA",
+				"EFECTOR",
+				"",
+				"NOMBRE"
+			],
+			[
+				"PRIMER NIVEL",
+				"NODO CASTAÑARES",
+				"C.S.Nº",
+				41
+			],
+			[
+				"Fecha  de pedido: ",
+				new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate()),
+				"",
+				"",
+				"",
+				"Mensual"
+			],
+			[
+				"",
+				"",
+				"",
+				"Este color alerta cuando la cantidad solicitada supera al stock y consumo estimado"
+			],
+			[],
+			[],
+			[],
+			[
+				"Codificación",
+				"Descripcion codificación",
+				"Concentración-C/receta y sticker (*)",
+				"Stock existente al día del pedido",
+				"Consumo estimado mensual",
+				"Cantidad Solicitada (unidades)",
+				"Alerta",
+				"1º ENTREGA",
+				"2º ENTREGA",
+				"OBSERVACIONES"
+			]
+		];
+		A[0][7] = "Inicio: 01/10/2020";
+		A[1][7] = "Revisión: 007 - 14/08/2023";
+		A[2][7] = "Instructivo Código II-001";
+		A[3][0] = "Formulario Oficial para la provision de insumos para Primer Nivel de Atención";
+		A[5][0] = "Recuerde que este pedido debe entregarse junto con el Formulario B de Remediar cuando corresponda";
+		filas.forEach((f) => {
+			A.length + 1;
+			A.push([
+				f[0],
+				f[1],
+				f[2],
+				f[3],
+				f[4],
+				f[5],
+				f[5] !== "" && f[4] !== "" && f[3] !== "" && f[5] > f[4] - f[3] ? "SI" : f[6]
+			]);
+		});
+		const ws = XLSX.utils.aoa_to_sheet(A, { cellDates: true });
+		ws["!cols"] = [
+			{ wch: 15 },
+			{ wch: 49 },
+			{ wch: 12 },
+			{ wch: 9 },
+			{ wch: 9 },
+			{ wch: 9 },
+			{ wch: 5 },
+			{ wch: 9 },
+			{ wch: 9 },
+			{ wch: 14 }
+		];
+		const wb = XLSX.utils.book_new();
+		XLSX.utils.book_append_sheet(wb, ws, "PRIMER NIVEL");
+		guardarArchivo("pedido_medicamentos_insumos_" + mesDe() + ".xlsx", new Blob([XLSX.write(wb, {
+			bookType: "xlsx",
+			type: "array",
+			cellDates: true
+		})], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }));
+		toast("Excel armado con el formato del formulario oficial");
+	}
 	function abrirPedido(cat) {
 		if (cat) STOCK_CAT = cat;
 		cat = STOCK_CAT;
@@ -1672,7 +1812,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		const gs = resumenProductos(cat);
 		c.append(el("p", { class: "small muted" }, cat === "vacuna" ? "Las salidas son las aplicaciones que registrás (más las bajas). Podés corregir el consumo estimado." : "1) Cargá los remitos con foto. 2) Escribí cuánto salió este mes. 3) Yo calculo el saldo y cuánto pedir: consumo estimado − saldo." + (cat === "tbc" ? " En TBC escribí el total mensual de cada medicamento en «Consumo estimado»." : "")));
 		if (!gs.length) c.append(el("div", { class: "card" }, el("p", {}, "Todavía no hay productos en esta categoría. Cargalos con un remito o con «+ Ingreso».")));
-		else c.append(el("div", { class: "toolbar" }, el("button", {
+		else c.append(el("div", { class: "toolbar" }, cat === "medicamento" || cat === "insumo" ? el("button", {
+			class: "btn",
+			onclick: exportarPedidoOficial
+		}, "Descargar pedido oficial (Excel)") : el("button", {
 			class: "btn ghost sm",
 			onclick: () => exportarFilas(filasPedido(cat), "pedido_" + cat + "_" + mesDe())
 		}, "Descargar pedido en Excel"), el("button", {
@@ -2520,8 +2663,10 @@ exports.aplicarPedido = aplicarPedido;
 exports.aplicarStock = aplicarStock;
 exports.avisoTemprano = avisoTemprano;
 exports.catStock = catStock;
+exports.chipsAlertas = chipsAlertas;
 exports.contraindicacion = contraindicacion;
 exports.estadoLote = estadoLote;
+exports.exportarPedidoOficial = exportarPedidoOficial;
 exports.exportarStock = exportarStock;
 exports.exportarStockCat = exportarStockCat;
 exports.filasDePedido = filasDePedido;
@@ -2551,7 +2696,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
@@ -11082,3 +11227,1004 @@ exports.tgUnir = tgUnir;
 return exports;
 })({});
 var tablaAcuarioGeom=__mod_20_tabla_geom_mjs.tablaAcuarioGeom;var tablaGeomMejorada=__mod_20_tabla_geom_mjs.tablaGeomMejorada;var tgEsAncla=__mod_20_tabla_geom_mjs.tgEsAncla;var tgUnir=__mod_20_tabla_geom_mjs.tgUnir;
+var __mod_21_catalogo_pedido_mjs = (function(exports) {
+
+Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
+// src/js/21-catalogo-pedido.mjs
+	const CATALOGO_PEDIDO = [
+		[
+			"B01AC06.1",
+			"ACIDO ACETILSALICILICO 100 MG COMP",
+			"100 MG"
+		],
+		[
+			"J05AB01.4",
+			"ACICLOVIR 400 MG COMP",
+			"400 MG"
+		],
+		[
+			"FA.1",
+			"ACIDO FOLICO 1 MG COMP",
+			"1 MG"
+		],
+		[
+			"FA.3",
+			"ACIDO FOLICO 5 MG COMP",
+			"5 MG"
+		],
+		[
+			"D06AX01.1",
+			"ACIDO FUSIDICO 2% CREMA X 15 G",
+			"0.02"
+		],
+		[
+			"N03AG01.2",
+			"ACIDO VALPROICO 250 MG/5 ML JBE X 120 ML",
+			"50 MG/ML"
+		],
+		[
+			"",
+			"ACCU-CHEK GUIDE Tiras Reactivas x 50 UI",
+			""
+		],
+		[
+			"",
+			"ADRENALINA AMP 1 % X 1ML",
+			"1%/ML"
+		],
+		[
+			"M04AA01.2",
+			"ALLOPURINOL 300 MG COMP",
+			"300 MG"
+		],
+		[
+			"C01BD01.1",
+			"AMIODARONA 200 MG COMP",
+			"200 MG"
+		],
+		[
+			"C08CA01.2",
+			"AMLODIPINA 5 MG COMP",
+			"5 MG"
+		],
+		[
+			"J01CR02.1",
+			"AMOXICIL+CLAVU 400:57,5 MG/5ML SUSPX70ML",
+			"80:11,5 MG/ML"
+		],
+		[
+			"J01CR02.2",
+			"AMOXICIL+CLAVUL 250:62,5MG/5ML SUSPX90ML",
+			"50:12,5 MG/ML"
+		],
+		[
+			"J01CA04.2",
+			"AMOXICILINA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"J01CA04.3",
+			"AMOXICILINA 500 MG/5 ML SUSP X 60/90 ML",
+			"100 MG/ML"
+		],
+		[
+			"J01CR02.3",
+			"AMOXICILINA+CLAVULANICO 875:125 MG COMP",
+			"875:125 MG"
+		],
+		[
+			"C07AB03.1",
+			"ATENOLOL 50 MG COMP",
+			"50 MG"
+		],
+		[
+			"",
+			"ATROPINA AMP 1 MG/ML",
+			"1MG/ML"
+		],
+		[
+			"J01FA10.1",
+			"AZITROMICINA 200 MG/5 ML SUSP X 15 ML",
+			"40 MG/ML"
+		],
+		[
+			"J01FA10.2",
+			"AZITROMICINA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"A03BB01.1",
+			"BB HIOSCINA 20 MG/ML AMP X 1 ML",
+			"20 MG/ML"
+		],
+		[
+			"A03BB01.2",
+			"BB HIOSCINA 10 MG COMP",
+			""
+		],
+		[
+			"H02AB01.2",
+			"BETAMETASONA 0,6 MG/ML GOTAS X 15 ML",
+			"0,6 MG/ML"
+		],
+		[
+			"FA.11",
+			"BETAMETASONA CREMA 0,1% X 20 G",
+			""
+		],
+		[
+			"",
+			"BETAMETASONA ACETATO + FOSFATO 3,9 MG/ML",
+			"3,9MG/2 ML"
+		],
+		[
+			"R05CB02.1",
+			"BROMHEXINA 4 MG/5 ML JBE X 120 ML",
+			"0,8 MG/ML"
+		],
+		[
+			"R03BA02.1",
+			"BUDESONIDE 1 MG/ML GOTAS P/NEBUL X 20ML",
+			"1 MG/ML"
+		],
+		[
+			"R03BA02.2",
+			"BUDESONIDE AEROSOL",
+			"200 MCG/DOSIS"
+		],
+		[
+			"C07AG02.2",
+			"CARVEDILOL 25 MG COMP",
+			"25 MG"
+		],
+		[
+			"C07AG02.3",
+			"CARVEDILOL 6,25 MG COMP",
+			"6,25 MG"
+		],
+		[
+			"A12AA04.1",
+			"CARBONATO DE CALCIO 1250 MG COMP",
+			"1250 MG"
+		],
+		[
+			"N03AF01.2",
+			"CARBAMACEPINA 200 MG COMP",
+			"200 MG"
+		],
+		[
+			"J01DB01.1",
+			"CEFALEXINA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"J01DB01.2",
+			"CEFALEXINA 500 MG/5 ML SUSP X 90 ML",
+			"100 MG/ML"
+		],
+		[
+			"J01DD04.1",
+			"CEFTRIAXONA 1 G FCO AMP",
+			"1000 MG "
+		],
+		[
+			"S02CA03.1",
+			"CIPRO+HIDROCOR 2:10MG/ML GOTAS OTIC X5ML",
+			"2:10 MG/ML"
+		],
+		[
+			"J01MA02.2",
+			"CIPROFLOXACINA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"J01FA09.1",
+			"CLARITROMICINA 250 MG/5ML SUSP X 60 ML",
+			"50 MG/ML"
+		],
+		[
+			"J01FA09.2",
+			"CLARITROMICINA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"J01FF01.2",
+			"CLINDAMICINA 300 MG COMP",
+			"300 MG"
+		],
+		[
+			"H02AB02.2",
+			"DEXAMETASONA 4 MG/ML AMP X 2 ML",
+			"4MG/ML"
+		],
+		[
+			"N05BA01.2",
+			"DIAZEPAM 5 MG COMP",
+			"5 MG"
+		],
+		[
+			"N05BA01.3",
+			"DIAZEPAM 5 MG/ML AMP X 2 ML",
+			"5 MG/ML"
+		],
+		[
+			"M01AB05.1",
+			"DICLOFENAC 25 MG/ML AMP X 3 ML",
+			"25 MG/ML"
+		],
+		[
+			"M01AB05.2",
+			"DICLOFENAC 75 MG COMP",
+			"75 MG"
+		],
+		[
+			"R06AA02.1",
+			"DIFENHIDRAMINA 10 MG/ML AMP X 1 ML",
+			"10 MG/ML"
+		],
+		[
+			"",
+			"DIFENHIDRAMINA 10 MG/10 ML FCO AMP X 10 ML",
+			"10 MG/10ML"
+		],
+		[
+			"R06AA02.3",
+			"DIFENHIDRAMINA 12,5 MG/5 ML JBE X 120 ML",
+			"2,5 MG/ML"
+		],
+		[
+			"R06AA02.4",
+			"DIFENHIDRAMINA 50 MG COMP",
+			"50 MG"
+		],
+		[
+			"N02BB02.1",
+			"DIPIRONA 250 MG/5 ML JBE X 200 ML",
+			"50 MG/ML"
+		],
+		[
+			"N02BB02.3",
+			"DIPIRONA 500 MG/ML AMP X 2ML",
+			"500 MG/ML"
+		],
+		[
+			"N03AG01.3",
+			"DIVALPROATO DE SODIO 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"C09AA02.1",
+			"ENALAPRIL 10 MG COMP",
+			"10 MG"
+		],
+		[
+			"S01AA17.2",
+			"ERITROMICINA 1% COLIRIO X 5 ML",
+			"10 MG/ML"
+		],
+		[
+			"G02AB03.1",
+			"ERGONOVINA 0,2 MG COMP",
+			"0,2 MG"
+		],
+		[
+			"G02AB03.2",
+			"ERGONOVINA 0,2 MG/ML AMP X 1 ML",
+			"0,2 MG/ML"
+		],
+		[
+			"C03DA01.2",
+			"ESPIRONOLACTONA 25 MG COMP",
+			"25 MG"
+		],
+		[
+			"N03AB02.1",
+			"FENITOINA 100 MG COMP",
+			"100 MG"
+		],
+		[
+			"N03AB02.3",
+			"FENITOINA 50 MG/ML AMP X 2 ML",
+			"50 MG/ML"
+		],
+		[
+			"N03AA02.1",
+			"FENOBARBITAL 100 MG COMP",
+			"100 MG"
+		],
+		[
+			"N03AA02.2",
+			"FENOBARBITAL 15 MG COMP",
+			"15 MG"
+		],
+		[
+			"",
+			"FENOBARBITAL AMP 50 MG/ML",
+			"50MG/2ML"
+		],
+		[
+			"J02AC01.1",
+			"FLUCONAZOL 150 MG COMP",
+			"150 MG"
+		],
+		[
+			"SL21000006053",
+			"FURAZOLIDONA x 250 ML SUSP",
+			"3 MMOL/ML"
+		],
+		[
+			"C03CA01.2",
+			"FUROSEMIDA 40 MG COMP",
+			"40 MG"
+		],
+		[
+			"",
+			"FUROSEMIDA 10 MG/ML",
+			"10 MG/2ML"
+		],
+		[
+			"",
+			"FUROSEMIDA 10 MG/ML",
+			"10 MG/2ML"
+		],
+		[
+			"C03AA03.1",
+			"HIDROCLOROTIAZIDA 25 MG COMP",
+			"25 MG"
+		],
+		[
+			"H02AB09.2",
+			"HIDROCORTISONA 100 MG FCO AMP",
+			"100 MG "
+		],
+		[
+			"H02AB09.3",
+			"HIDROCORTISONA 500 MG FCO AMP",
+			"500 MG"
+		],
+		[
+			"A03CB06.1",
+			"HOMATROPINA 4 MG COMP",
+			"4 MG"
+		],
+		[
+			"M01AE01.1",
+			"IBUPROFENO 100 MG/5 ML JBE X 90 ML",
+			"20 MG/ML"
+		],
+		[
+			"M01AE01.2",
+			"IBUPROFENO 400 MG COMP",
+			"400 MG"
+		],
+		[
+			"R03BB01.1",
+			"IPRATROPIO BROM 20 MCG/DOSIS AERO X250 D",
+			"200 MCG/DOSIS"
+		],
+		[
+			"R01AX03.1",
+			"IPRATROPIO BROMURO SOL P/NEBULIZARX20 ML",
+			"0,25 MG/ML"
+		],
+		[
+			"C07AG01.1",
+			"LABETALOL 200 MG COMP",
+			"200 MG"
+		],
+		[
+			"C07AG01.2",
+			"LABETALOL 5 MG/ML AMP X 4 ML",
+			"5 MG/ML"
+		],
+		[
+			"H03AA01.2",
+			"LEVOTIROXINA 50 MCG COMP",
+			"50 MCG"
+		],
+		[
+			"H03AA01.1",
+			"LEVOTIROXINA 100 MCG COMP",
+			"1G"
+		],
+		[
+			"N01BB02.4",
+			"LIDOCAINA 20 MG/ML S/EPINEF FCO AMPX20ML",
+			"20 MG/ML"
+		],
+		[
+			"A07DA03.1",
+			"LOPERAMIDA 2 MG COMP",
+			"2 MG"
+		],
+		[
+			"R06AX13.1",
+			"LORATADINA 10 MG COMP",
+			"10 MG"
+		],
+		[
+			"R06AX13.2",
+			"LORATADINA 5 MG/5 ML JBE X 60 ML",
+			"1 MG/ML"
+		],
+		[
+			"C09CA01.1",
+			"LOSARTAN 50 MG COMP",
+			"50 MG"
+		],
+		[
+			"P02CA01.2",
+			"MEBENDAZOL 100 MG/5 ML SUSP X 30 ML",
+			"20 MG/ML"
+		],
+		[
+			"P02CA01.3",
+			"MEBENDAZOL 200 MG COMP",
+			"200 MG"
+		],
+		[
+			"A10BA02.1",
+			"METFORMINA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"A10BA02.2",
+			"METFORMINA 850 MG COMP",
+			"850 MG"
+		],
+		[
+			"C02AB01.1",
+			"METILDOPA 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"A03FA01.2",
+			"METOCLOPRAMIDA 5 MG/ML AMP X 2 ML",
+			"5 MG/ ML"
+		],
+		[
+			"A03FA01.3",
+			"METOCLOPRAMIDA 5 MG/ML GOTAS ADULTOX20ML",
+			"5MG/ML"
+		],
+		[
+			"J01XD01.1",
+			"METRONIDAZOL 250 MG/5 ML JBE X 120 ML",
+			"50 MG/ML"
+		],
+		[
+			"J01XD01.2",
+			"METRONIDAZOL 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"J01XD01.3",
+			"METRONIDAZOL 500 MG OVULO",
+			"500 MG"
+		],
+		[
+			"G01AA51.1",
+			"METRONIDAZOL+NISTATINA OVULO",
+			"500MG100."
+		],
+		[
+			"J02AB01.1",
+			"MICONAZOL NITRATO 2% CREMA",
+			"2G/100"
+		],
+		[
+			"A07AA02.1",
+			"NISTATINA 100.000 UI/ML JBE X 60 ML",
+			"100.000 UI/ML"
+		],
+		[
+			"FA.18",
+			"NITROFURAZONA 0,2% X 20 G",
+			""
+		],
+		[
+			"J01MA06.1",
+			"NORFLOXACINA 400 MG COMP",
+			"400 MG"
+		],
+		[
+			"A02BC01.1",
+			"OMEPRAZOL 20 MG CAPS",
+			"20 MG"
+		],
+		[
+			"H01BB02.1",
+			"OXITOCINA 5 UI/ML AMP",
+			"5 UI/ML"
+		],
+		[
+			"N02BE01.2",
+			"PARACETAMOL 100 MG/ML GOTAS X 20 ML",
+			"100 MG/ML"
+		],
+		[
+			"N02BE01.3",
+			"PARACETAMOL 500 MG COMP",
+			"500 MG"
+		],
+		[
+			"J01CE08.1",
+			"PENICILINA BENZATINICA 1.200.000UI F AMP",
+			"1200000 UI"
+		],
+		[
+			"J01CE08.2",
+			"PENICILINA BENZATINICA 2.400.000UI F AMP",
+			"2400000 UI"
+		],
+		[
+			"P03AC04.2",
+			"PERMETRINA 5% CREMA X 100 G",
+			"0.05"
+		],
+		[
+			"A11AB.1",
+			"POLIVITAMINICO ADC GOTAS X 20 ML",
+			""
+		],
+		[
+			"A02BA02.1",
+			"RANITIDINA 10 MG/ML AMP X 5 ML",
+			"10 MG/ML"
+		],
+		[
+			"C10AA07.1",
+			"ROSUVASTATINA 20 MG COMP",
+			"20 MG"
+		],
+		[
+			"R03AC02.2",
+			"SALBUTAMOL 100 MCG AERO X 250 DOSIS",
+			"100 MCG/DOSIS"
+		],
+		[
+			"FA.22",
+			"SALBUTAMOL P/NEBULIZAR 0,6% X 10 ML",
+			"0.006"
+		],
+		[
+			"A07CA.1",
+			"SALES DE REHIDRATACION SOBRE",
+			"27,9 G"
+		],
+		[
+			"FA.26",
+			"SULFATO DE ZINC 4% X 30 ML",
+			"-"
+		],
+		[
+			"B03AA07.2",
+			"SULFATO FERROSO GOTAS",
+			"125 MG/ML"
+		],
+		[
+			"B03AD03.1",
+			"SULFATO FERROSO+AC FOLICO COMP",
+			"525:0,35 MG"
+		],
+		[
+			"S01AA12.1",
+			"TOBRAMICINA 3 MG/ML GOTAS OFTALM X 5 ML",
+			"3 MG/ML"
+		],
+		[
+			"S01CA01.2",
+			"TOBRAMICINA+DEXAME 3:1 MG/ML GOTAS X5ML",
+			"3:1 MG/ML"
+		],
+		[
+			"J01EE01.1",
+			"TRIMETOPRIMA + SULFA 40:200MG/5ML SUSPX60ML",
+			"8:40 MG/ML"
+		],
+		[
+			"J01EE01.3",
+			"TRIMETOPRIMA + SULFA 160:800 MG COMP",
+			"160 MG/800 MG"
+		],
+		[
+			"N03AG01.5",
+			"VALPROATO DE MAGNESIO 400 MG COMP",
+			"400 MG"
+		],
+		[
+			"B02BA01.1",
+			"VITAMINA K 1 MG/ML AMP X 1 ML",
+			"1 MG/ML"
+		],
+		[
+			"B02BA01.2",
+			"VITAMINA K 10 MG/ML AMP X 1 ML",
+			"10 MG/ML"
+		],
+		[
+			"NI.R1.C1.2",
+			"AEROCAMARA ADULTO",
+			"-"
+		],
+		[
+			"NI.R1.C1.3",
+			"AEROCAMARA PEDIATRICO",
+			"-"
+		],
+		[
+			"",
+			"AGUA DESTILADA AMP 5 ML",
+			"5 ML"
+		],
+		[
+			"FA.5",
+			"AGUA OXIGENADA 10 VOL X 1 L",
+			"-"
+		],
+		[
+			"I.R6.C3.7",
+			"AGUJA CATETER T/ABBOCATH N° 18 ADULTO",
+			"-"
+		],
+		[
+			"I.R6.C3.8",
+			"AGUJA CATETER T/ABBOCATH N° 20 PEDIATRICO",
+			"-"
+		],
+		[
+			"I.R6.C3.9",
+			"AGUJA CATETER T/ABBOCATH N° 22 PEDIATRICO",
+			"-"
+		],
+		[
+			"I.R6.C3.10",
+			"AGUJA CATETER T/ABBOCATH N° 24 NEONATAL",
+			"-"
+		],
+		[
+			"",
+			"Aguja cateter P/Canalizacion C/aleta N° 25",
+			"-"
+		],
+		[
+			"I.R6.C3.13",
+			"AGUJA HIPODERMICA 21 G X 1 1/2 (40X8)-IM",
+			"-"
+		],
+		[
+			"I.R6.C3.15",
+			"AGUJA HIPODERMICA 21G X 1\"(25X8)-EV",
+			"-"
+		],
+		[
+			"",
+			"AGUJA HIPODERMICA 23 G 1\"(0,6 MM X 25 MM)",
+			"-"
+		],
+		[
+			"",
+			"AGUJA HIPODERMICA 25G X 5/8\" (16X5)",
+			"-"
+		],
+		[
+			"D08AX08.3",
+			"ALCOHOL EN GEL X 250 ML",
+			"70°"
+		],
+		[
+			"D08AX08.4",
+			"ALCOHOL 70° X 1 L",
+			"70°"
+		],
+		[
+			"D08AX08.2",
+			"ALCOHOL 96° FCO X 1 L",
+			"96°"
+		],
+		[
+			"NI.R1.C1.4",
+			"ALGODON HIDROFILO X 500 G",
+			"-"
+		],
+		[
+			"NI.R1.C1.9",
+			"BAJALENGUA ADULTO X 100",
+			"-"
+		],
+		[
+			"NI.R1.C1.10",
+			"BAJALENGUA PEDIATRICO X 100",
+			"-"
+		],
+		[
+			"NI.R1.C1.12",
+			"BARBIJO TRES PLIEGUES",
+			"-"
+		],
+		[
+			"NI.R1.C1.24",
+			"CAMISOLIN SMS X 30 G",
+			"-"
+		],
+		[
+			"",
+			"Canula nasal p/oxigeno pediatrico",
+			"-"
+		],
+		[
+			"",
+			"Canula nasal p/oxigeno ADULTO",
+			"-"
+		],
+		[
+			"NI.R1.C1.30",
+			"CINTA INDICADOR QUIMICO CALOR SECO 18 MM X50 M",
+			""
+		],
+		[
+			"NI.R1.C1.33",
+			"CLAMP UMBILICAL ESTERIL DESCARTABLE",
+			"-"
+		],
+		[
+			"NI.R1.C1.38",
+			"DESCARTADOR P/CORTOPUNZANTES HASTA 2 L",
+			"-"
+		],
+		[
+			"",
+			"Descartadores de agujas X 4 Litros",
+			"-"
+		],
+		[
+			"",
+			"Descartadores de agujas X 7 Litros",
+			"-"
+		],
+		[
+			"NI.R1.C1.40",
+			"ELECTRODO ADULTO",
+			"-"
+		],
+		[
+			"NI.R1.C1.41",
+			"ELECTRODO PEDIATRICO",
+			"-"
+		],
+		[
+			"NI.R2.C2.7",
+			"EQUIPO MACROGOTERO S/AGUJA  C/REG -V14",
+			"-"
+		],
+		[
+			"NI.R2.C2.8",
+			"EQUIPO MICROGOTERO",
+			"-"
+		],
+		[
+			"NI.R4.C3.2",
+			"GASA TUBULAR HIDROFILA X 1,7 KG",
+			"-"
+		],
+		[
+			"NI.R1.C1.45",
+			"GEL NEUTRO PARA ECOGRAFIAS FCO X 3 KG",
+			"-"
+		],
+		[
+			"NI.R1.C1.51",
+			"GUANTES LATEX CHICOS X100",
+			"-"
+		],
+		[
+			"NI.R1.C1.58",
+			"GUANTES LATEX MEDIANOS X100",
+			"-"
+		],
+		[
+			"NI.R1.C1.57",
+			"GUANTES LATEX GRANDES X100",
+			"-"
+		],
+		[
+			"NI.R1.C1.54",
+			"GUANTES LATEX CIRUGIA 7 XPAR",
+			"-"
+		],
+		[
+			"NI.R1.C1.53",
+			"GUANTES LATEX CIRUGIA 7 1/2 XPAR",
+			"-"
+		],
+		[
+			"NI.R1.C1.56",
+			"GUANTES LATEX CIRUGIA 8 XPAR",
+			"-"
+		],
+		[
+			"NI.R1.C1.55",
+			"GUANTES LATEX CIRUGIA 8 1/2 XPAR",
+			"-"
+		],
+		[
+			"NI.R1.C1.59",
+			"GUANTES POLIETILENO/MANOPLAS X100",
+			"-"
+		],
+		[
+			"I.R7.C3.3",
+			"HILO LINO N° 40",
+			"-"
+		],
+		[
+			"NI.R4.C3.5",
+			"HOJA BISTURI N° 15",
+			"-"
+		],
+		[
+			"NI.R4.C3.6",
+			"HOJA BISTURI N° 20",
+			"-"
+		],
+		[
+			"NI.R4.C3.8",
+			"HOJA BISTURI N° 24",
+			"-"
+		],
+		[
+			"FA.17",
+			"IODOPOVIDONA SOL. JAB. 5% X 1000 ML",
+			"-"
+		],
+		[
+			"FA.15",
+			"IODOPOVIDONA 10% X 1 L",
+			"-"
+		],
+		[
+			"NI.R2.C2.11",
+			"JERINGA CONO LUER-SLIP C/AGUJA 1ML",
+			"-"
+		],
+		[
+			"",
+			"JERINGA CONO LUER-SLIP S/AGUJA 1ML",
+			""
+		],
+		[
+			"NI.R2.C2.13",
+			"JERINGA CONO LUER-SLIP S/AGUJA X10 ML",
+			"-"
+		],
+		[
+			"NI.R2.C2.14",
+			"JERINGA CONO LUER-SLIP S/AGUJA X20 ML",
+			"-"
+		],
+		[
+			"NI.R2.C2.15",
+			"JERINGA CONO LUER-SLIP S/AGUJA X3 ML",
+			"-"
+		],
+		[
+			"NI.R2.C2.16",
+			"JERINGA CONO LUER-SLIP S/AGUJA X5 ML",
+			"-"
+		],
+		[
+			"NI.R1.C1.93",
+			"MASCARA P/NEBULIZAR C/DOSIFICADOR ADUL",
+			"-"
+		],
+		[
+			"NI.R1.C1.95",
+			"MASCARA P/NEBULIZAR C/DOSIFICADOR PED",
+			"-"
+		],
+		[
+			"",
+			"Mascara para oxigeno con reservorio ADULTO",
+			"-"
+		],
+		[
+			"",
+			"Mascara para oxigeno con reservorio PEDIATRICA",
+			""
+		],
+		[
+			"B05BA03.3",
+			"SOL DEXTROSA 5% SACHET X 500 ML",
+			"50 MG/ML"
+		],
+		[
+			"B05BB01.3",
+			"SOL FISIOLOGICA SACHET X 500 ML",
+			"9 MG/ML"
+		],
+		[
+			"B05BA03.5",
+			"SOL GLUCOSADA HIPERTON 250MG/ML AMPX10ML",
+			"250 MG/ML"
+		],
+		[
+			"B05BB01.4",
+			"SOL RINGER LACTATO SACHET X 500 ML",
+			"272 mOsm/L"
+		],
+		[
+			"D06BA01.1",
+			"SULFADIAZINA DE PLATA+VIT A+LIDOCAINA X 400 G",
+			"400 G"
+		],
+		[
+			"I.R5.C1.20",
+			"SONDA P/INH OXIG/SUCCION MOCO K29 12FR",
+			"-"
+		],
+		[
+			"I.R5.C1.21",
+			"SONDA P/INH OXIG/SUCCION MOCO K32 15FR",
+			"-"
+		],
+		[
+			"NI.R4.C3.10",
+			"TELA ADHESIVA 2,5 CM X 9 M",
+			"-"
+		],
+		[
+			"NI.R4.C3.11",
+			"TELA ADHESIVA 5 CM X 9 M",
+			"-"
+		],
+		[
+			"NI.R4.C3.12",
+			"TELA ADHESIVA HIPOALERGENICA 2,5CM X 9M",
+			"-"
+		],
+		[
+			"NI.R4.C3.13",
+			"TELA ADHESIVA HIPOALERGENICA 5CM X 9M",
+			"-"
+		],
+		[
+			"NI.R1.C1.128",
+			"TERMOMETRO DIGITAL",
+			"-"
+		],
+		[
+			"NI.R1.C1.132",
+			"VENDA ENYESADA FRAGUADO RAPIDO 10CM X 4M",
+			"-"
+		],
+		[
+			"NI.R1.C1.133",
+			"VENDA ENYESADA FRAGUADO RAPIDO 15CM X 4M",
+			"-"
+		],
+		[
+			"NI.R1.C1.135",
+			"VENDA OVATA 10CM",
+			"-"
+		],
+		[
+			"NI.R1.C1.136",
+			"VENDA OVATA 15CM",
+			"-"
+		],
+		[
+			"NI.R1.C1.138",
+			"VENDA TIPO CAMBRIC 10CM X3M",
+			"-"
+		],
+		[
+			"NI.R1.C1.139",
+			"VENDA TIPO CAMBRIC 5CM X3M",
+			"-"
+		]
+	];
+
+exports.CATALOGO_PEDIDO = CATALOGO_PEDIDO;
+return exports;
+})({});
+var CATALOGO_PEDIDO=__mod_21_catalogo_pedido_mjs.CATALOGO_PEDIDO;
