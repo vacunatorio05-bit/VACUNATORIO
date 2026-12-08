@@ -88,7 +88,7 @@ describe("Gerónimo atento a toda la app (datos inventados)", () => {
 describe("Planilla C2 semanal (datos inventados)", () => {
   it("rango de la semana, total por grupos y pendiente", () => {
     expect(w.eval("c2Rango(2026,49)")).toEqual(["2026-12-06", "2026-12-12"]);
-    expect(w.eval("C2_FILAS.length")).toBe(59);
+    expect(w.eval("C2_FILAS.length")).toBe(60);
     w.eval(`S.c2=[]`);
     const sa = w.eval("c2SemanaAnterior()");
     expect(w.eval("c2Pendiente()").id).toBe(sa.id);
@@ -219,5 +219,6 @@ describe("C2 igual a Acuario (datos inventados)", () => {
     expect(f[12]["DIAGNÓSTICO"]).toBe("Diarrea");
     expect(f[12].Total).toBe(4);
     expect(f[58]["DIAGNÓSTICO"]).toBe("Rabia Animal");
+    expect(f[59]["DIAGNÓSTICO"]).toContain("Varicela");
   });
 });
