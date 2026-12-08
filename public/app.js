@@ -788,6 +788,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			e: estadoLote(l)
 		})).filter((x) => x.e.st > 0 && (!x.l.vence || x.l.vence >= (fecha || iso(hoy)))).sort((a, b) => (a.l.vence || "9") < (b.l.vence || "9") ? -1 : 1);
 	}
+	function sello(m) {
+		m.ts = Date.now();
+		return m;
+	}
 	let STOCK_CAT = "vacuna";
 	function abrirStock(cat) {
 		if (cat) STOCK_CAT = cat;
@@ -814,6 +818,9 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				class: "btn",
 				onclick: () => formLote(null, cat)
 			}, "+ Ingreso"), el("button", {
+				class: "btn ghost sm",
+				onclick: () => abrirPlanilla(cat)
+			}, "📋 Planilla"), el("button", {
 				class: "btn ghost sm",
 				onclick: () => abrirPedido(cat)
 			}, "🧮 Pedido mensual"), el("button", {
@@ -849,6 +856,9 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			class: "btn",
 			onclick: () => formLote(null)
 		}, "+ Ingreso de lote"), el("button", {
+			class: "btn ghost sm",
+			onclick: () => abrirPlanilla("vacuna")
+		}, "📋 Planilla"), el("button", {
 			class: "btn ghost sm",
 			onclick: () => abrirPedido("vacuna")
 		}, "🧮 Pedido mensual"), el("button", {
@@ -892,6 +902,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		const cat = nuevo ? catNueva || "vacuna" : catStock(l);
 		const esV = cat === "vacuna";
 		const d = l || {
+			creado: Date.now(),
 			id: uid(),
 			categoria: cat,
 			vacuna: esV ? VACUNAS[0] : "",
@@ -926,18 +937,26 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			"rollos",
 			"pares",
 			"litros"
-		].map((u) => el("option", { value: u }, u)))), el("label", {}, esV ? "Número de lote" : "Lote (si tiene)", el("input", {
+		].map((u) => el("option", { value: u }, u)))), el("label", {}, "Número de lote", el("input", {
 			id: "l-lote",
 			required: esV,
 			value: d.lote,
 			autocapitalize: "characters",
 			readonly: !nuevo
-		})), el("label", {}, esV ? "Vencimiento" : "Vencimiento (si tiene)", el("input", {
+		})), el("label", {}, "Vencimiento", el("input", {
 			id: "l-vence",
 			type: "date",
 			required: esV,
 			value: d.vence
-		})), nuevo ? el("label", {}, esV ? "Dosis recibidas" : "Cantidad recibida", el("input", {
+		})), esV || !nuevo ? null : el("label", { class: "check full" }, el("input", {
+			id: "l-sinlote",
+			type: "checkbox",
+			onchange: (e) => {
+				const x = e.target.checked;
+				form.querySelector("#l-lote").disabled = x;
+				form.querySelector("#l-vence").disabled = x;
+			}
+		}), "Sin lote (termos, planillas, cosas que no traen lote)"), nuevo ? el("label", {}, esV ? "Dosis recibidas" : "Cantidad recibida", el("input", {
 			id: "l-cant",
 			type: "number",
 			min: 1,
@@ -957,6 +976,12 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			if (nuevo) {
 				const lote = form.querySelector("#l-lote").value.trim().toUpperCase();
 				const vac = form.querySelector("#l-vacuna").value.trim();
+				const sl = form.querySelector("#l-sinlote");
+				const sinLote = !!(sl && sl.checked);
+				if (!sinLote && (!lote || !form.querySelector("#l-vence").value)) {
+					toast("Falta el lote o el vencimiento. Si no tiene, tildá «Sin lote».");
+					return;
+				}
 				if (!vac) {
 					toast("Poné el nombre");
 					return;
@@ -969,25 +994,27 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				const fi = form.querySelector("#l-fecha").value || iso(hoy);
 				const ex = S.lotes.find((x) => catStock(x) === cat && norm(x.vacuna) === norm(vac) && x.lote === lote);
 				if (ex) {
-					ex.movs.push({
+					ex.movs.push(sello({
 						tipo: "ingreso",
 						cant,
 						fecha: fi
-					});
+					}));
 					toast("Se sumaron " + cant + " al que ya estaba");
 				} else {
 					const o = {
+						creado: d.creado,
+						sinLote: sinLote || void 0,
 						id: d.id,
 						categoria: cat,
 						vacuna: vac,
 						lote,
 						vence: form.querySelector("#l-vence").value,
 						desde: fi,
-						movs: [{
+						movs: [sello({
 							tipo: "ingreso",
 							cant,
 							fecha: fi
-						}]
+						})]
 					};
 					if (!esV) {
 						const u = form.querySelector("#l-unidad");
@@ -1060,12 +1087,12 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			e.preventDefault();
 			const cant = parseInt(form.querySelector("#m-cant").value, 10);
 			if (!(cant > 0)) return;
-			l.movs.push({
+			l.movs.push(sello({
 				tipo,
 				cant,
 				fecha: form.querySelector("#m-fecha").value || iso(hoy),
 				motivo: tipo === "baja" ? form.querySelector("#m-motivo").value : ""
-			});
+			}));
 			save();
 			toast(tipo === "baja" ? "Salida registrada" : "Sumado");
 			formLote(l);
@@ -1519,6 +1546,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			let ex = S.lotes.find((x) => x.vacuna === r.vac && x.lote === r.lote);
 			if (!ex) {
 				ex = {
+					creado: Date.now(),
 					id: uid(),
 					categoria: "vacuna",
 					vacuna: r.vac,
@@ -1529,39 +1557,39 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				};
 				S.lotes.push(ex);
 				res.nuevos++;
-				if (r.cant > 0) ex.movs.push({
+				if (r.cant > 0) ex.movs.push(sello({
 					tipo: "ingreso",
 					cant: r.cant,
 					fecha: f,
 					ref: r.ref || ""
-				});
+				}));
 				return;
 			}
 			if (r.vence && !ex.vence) ex.vence = r.vence;
 			if (r.modo === "ajustar") {
 				const d = r.cant - stockLote(ex).stock;
-				if (d > 0) ex.movs.push({
+				if (d > 0) ex.movs.push(sello({
 					tipo: "ingreso",
 					cant: d,
 					fecha: f,
 					motivo: "Ajuste al stock del Excel",
 					ref: r.ref || ""
-				});
-				else if (d < 0) ex.movs.push({
+				}));
+				else if (d < 0) ex.movs.push(sello({
 					tipo: "baja",
 					cant: -d,
 					fecha: f,
 					motivo: "Otro",
 					ref: r.ref || ""
-				});
+				}));
 				if (d) res.ajustes++;
 			} else if (r.cant > 0) {
-				ex.movs.push({
+				ex.movs.push(sello({
 					tipo: "ingreso",
 					cant: r.cant,
 					fecha: f,
 					ref: r.ref || ""
-				});
+				}));
 				res.sumas++;
 			}
 		});
@@ -1647,12 +1675,12 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			l.movs = (l.movs || []).filter((m) => !(m.tipo === "baja" && m.motivo === "Consumo del mes" && (m.fecha || "").startsWith(mes)));
 		});
 		const cant = Math.max(0, n - g.otras - g.apMes);
-		if (cant > 0) g.lotes[0].movs.push({
+		if (cant > 0) g.lotes[0].movs.push(sello({
 			tipo: "baja",
 			cant,
 			fecha: iso(hoy),
 			motivo: "Consumo del mes"
-		});
+		}));
 		save();
 	}
 	function setConsumo(g, n) {
@@ -2334,19 +2362,25 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 					onchange: (e) => {
 						r.stock = parseInt(e.target.value, 10) || 0;
 					}
-				})), el("label", {}, "Lote (si tiene)", el("input", {
+				})), el("label", {}, "Lote", el("input", {
 					value: r.lote || "",
 					autocapitalize: "characters",
 					onchange: (e) => {
 						r.lote = e.target.value.trim().toUpperCase();
 					}
-				})), el("label", {}, "Vencimiento (si tiene)", el("input", {
+				})), el("label", {}, "Vencimiento", el("input", {
 					type: "date",
 					value: r.vence || "",
 					onchange: (e) => {
 						r.vence = e.target.value;
 					}
-				})), el("label", { class: "full" }, "Qué hago con esa cantidad", el("select", { onchange: (e) => {
+				})), el("label", { class: "check full" }, el("input", {
+					type: "checkbox",
+					checked: !!r.sinLote,
+					onchange: (e) => {
+						r.sinLote = e.target.checked;
+					}
+				}), "Sin lote (no trae lote ni vencimiento)"), el("label", { class: "full" }, "Qué hago con esa cantidad", el("select", { onchange: (e) => {
 					r.modo = e.target.value;
 				} }, [["sumar", "Sumarla al stock (ingreso)"], ["ajustar", "Dejar el stock en esa cantidad"]].map((o) => el("option", {
 					value: o[0],
@@ -2383,6 +2417,10 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				toast("Falta el lote en alguna vacuna");
 				return;
 			}
+			if (detalle && ok.some((r) => r.cat !== "vacuna" && !r.sinLote && (!r.lote || !r.vence))) {
+				toast("Falta lote o vencimiento en algún producto. Si no tiene, tildá «Sin lote».");
+				return;
+			}
 			const res = aplicarPedido(ok);
 			cerrarOverlay();
 			toast("Stock cargado: " + res.nuevos + " nuevos, " + res.ajustes + " con cambios");
@@ -2414,6 +2452,8 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			let ex = S.lotes.find((x) => catStock(x) === r.cat && norm(x.vacuna) === norm(r.nombre) && (x.lote || "") === lote);
 			if (!ex) {
 				ex = {
+					creado: Date.now(),
+					sinLote: r.sinLote || void 0,
 					id: uid(),
 					categoria: r.cat,
 					vacuna: r.nombre,
@@ -2426,40 +2466,40 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				};
 				S.lotes.push(ex);
 				res.nuevos++;
-				if (r.stock > 0) ex.movs.push({
+				if (r.stock > 0) ex.movs.push(sello({
 					tipo: "ingreso",
 					cant: r.stock,
 					fecha: f,
 					motivo: r.modo === "ajustar" ? "Stock cargado desde archivo" : "",
 					ref: r.ref || ""
-				});
+				}));
 				return;
 			}
 			if (r.vence && !ex.vence) ex.vence = r.vence;
 			if (r.modo === "ajustar") {
 				const d = r.stock - stockLote(ex).stock;
-				if (d > 0) ex.movs.push({
+				if (d > 0) ex.movs.push(sello({
 					tipo: "ingreso",
 					cant: d,
 					fecha: f,
 					motivo: "Ajuste al stock del archivo",
 					ref: r.ref || ""
-				});
-				else if (d < 0) ex.movs.push({
+				}));
+				else if (d < 0) ex.movs.push(sello({
 					tipo: "baja",
 					cant: -d,
 					fecha: f,
 					motivo: "Otro",
 					ref: r.ref || ""
-				});
+				}));
 				if (d) res.ajustes++;
 			} else if (r.stock > 0) {
-				ex.movs.push({
+				ex.movs.push(sello({
 					tipo: "ingreso",
 					cant: r.stock,
 					fecha: f,
 					ref: r.ref || ""
-				});
+				}));
 				res.ajustes++;
 			}
 		});
@@ -2647,6 +2687,226 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		c.prepend(btnDocs("informes"));
 		abrirOverlay("Informe mensual", c);
 	}
+	function fmtTs(t) {
+		if (!t) return "";
+		const d = new Date(t);
+		const p = (n) => String(n).padStart(2, "0");
+		return p(d.getDate()) + "/" + p(d.getMonth() + 1) + "/" + d.getFullYear() + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+	}
+	function fuenteLote(l) {
+		const ms = (l.movs || []).filter((m) => m.tipo === "ingreso");
+		const refs = [...new Set(ms.map((m) => m.ref).filter(Boolean))];
+		if (refs.length) return refs.join(" · ");
+		if (ms.some((m) => m.ts)) return "Carga a mano";
+		return "Anterior (sin dato de origen)";
+	}
+	function filasPlanilla(cat) {
+		return (S.lotes || []).filter((l) => !cat || catStock(l) === cat).map((l) => {
+			const st = stockLote(l), e = estadoLote(l);
+			const ult = (l.movs || []).filter((m) => m.ts).sort((a, b) => b.ts - a.ts)[0];
+			const nomCat = (CATEGORIAS_STOCK.find((x) => x[0] === catStock(l)) || [])[1] || "";
+			return {
+				cat: catStock(l),
+				Categoría: nomCat,
+				Código: l.codigo || "",
+				Producto: l.vacuna,
+				Unidad: catStock(l) === "vacuna" ? "dosis" : l.unidad || "unidades",
+				Lote: l.lote || (l.sinLote ? "Sin lote" : ""),
+				Vencimiento: l.vence ? fmt(l.vence) : "",
+				venceISO: l.vence || "",
+				Ingresos: st.ingresos,
+				Salidas: st.bajas + st.usadas,
+				Saldo: st.stock,
+				Estado: e.t,
+				Fuente: fuenteLote(l),
+				Creado: l.creado ? fmtTs(l.creado) : l.desde ? fmt(l.desde) + " (anterior)" : "",
+				Modificado: ult ? fmtTs(ult.ts) : l.updated_at && l.creado && l.updated_at - l.creado > 6e4 ? fmtTs(l.updated_at) : ""
+			};
+		});
+	}
+	function filasMovimientos(cat) {
+		const out = [];
+		(S.lotes || []).filter((l) => !cat || catStock(l) === cat).forEach((l) => (l.movs || []).forEach((m) => out.push({
+			Fecha: m.fecha ? fmt(m.fecha) : "",
+			Categoría: (CATEGORIAS_STOCK.find((x) => x[0] === catStock(l)) || [])[1] || "",
+			Producto: l.vacuna,
+			Lote: l.lote || (l.sinLote ? "Sin lote" : ""),
+			Vencimiento: l.vence ? fmt(l.vence) : "",
+			Tipo: m.tipo === "ingreso" ? "Ingreso" : "Salida",
+			Cantidad: m.cant,
+			Motivo: m.motivo || "",
+			Fuente: m.tipo === "ingreso" ? m.ref || (m.ts ? "Carga a mano" : "Anterior (sin dato de origen)") : "",
+			Registrado: m.ts ? fmtTs(m.ts) : "",
+			_o: m.ts || 0
+		})));
+		out.sort((a, b) => b._o - a._o);
+		out.forEach((x) => delete x._o);
+		return out;
+	}
+	function sacarAux(fs) {
+		return fs.map((x) => {
+			const o = Object.assign({}, x);
+			delete o.cat;
+			delete o.venceISO;
+			return o;
+		});
+	}
+	let PLAN_CAT = "";
+	let PLAN_BUSCA = "";
+	let PLAN_ORD = "producto";
+	function abrirPlanilla(cat) {
+		if (cat !== void 0) PLAN_CAT = cat;
+		const c = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
+		const q = el("input", {
+			type: "search",
+			placeholder: "Buscar producto, lote o remito",
+			value: PLAN_BUSCA,
+			"aria-label": "Buscar"
+		});
+		const ord = el("select", {
+			"aria-label": "Ordenar",
+			onchange: (e) => {
+				PLAN_ORD = e.target.value;
+				pintar();
+			}
+		}, [
+			["producto", "Ordenar: producto"],
+			["vence", "Ordenar: vencimiento"],
+			["saldo", "Ordenar: saldo"],
+			["creado", "Ordenar: lo último cargado"]
+		].map((o) => el("option", {
+			value: o[0],
+			selected: PLAN_ORD === o[0]
+		}, o[1])));
+		const chips = el("div", { class: "chips" }, [["", "Todo"], ...CATEGORIAS_STOCK].map(([k, n]) => el("button", {
+			class: "btn sm" + (PLAN_CAT === k ? "" : " ghost"),
+			type: "button",
+			onclick: () => abrirPlanilla(k)
+		}, n)));
+		const tabla = el("div", { style: "overflow-x:auto" });
+		const cnt = el("p", { class: "small muted" });
+		const COLS = [
+			"Categoría",
+			"Producto",
+			"Lote",
+			"Vencimiento",
+			"Ingresos",
+			"Salidas",
+			"Saldo",
+			"Estado",
+			"Fuente",
+			"Creado",
+			"Modificado"
+		];
+		const lista = () => {
+			let fs = filasPlanilla(PLAN_CAT);
+			const b = norm(q.value || "");
+			PLAN_BUSCA = q.value || "";
+			if (b) fs = fs.filter((x) => norm([
+				x.Producto,
+				x.Lote,
+				x.Fuente,
+				x.Código
+			].join(" ")).includes(b));
+			fs.sort((a, b2) => PLAN_ORD === "vence" ? (a.venceISO || "9").localeCompare(b2.venceISO || "9") : PLAN_ORD === "saldo" ? b2.Saldo - a.Saldo : PLAN_ORD === "creado" ? String(b2.Creado).localeCompare(String(a.Creado)) : a.Producto.localeCompare(b2.Producto));
+			return fs;
+		};
+		const pintar = () => {
+			const fs = lista();
+			cnt.textContent = fs.length + " filas · cada fila es un lote. Fuente = remito o archivo del que salió.";
+			tabla.replaceChildren(el("table", {
+				class: "tabla",
+				style: "border-collapse:collapse;font-size:13px;min-width:900px"
+			}, el("thead", {}, el("tr", {}, COLS.map((h) => el("th", { style: "text-align:left;padding:6px;border-bottom:2px solid var(--borde,#999);white-space:nowrap" }, h)))), el("tbody", {}, fs.map((x) => el("tr", {}, COLS.map((h) => el("td", { style: "padding:6px;border-bottom:1px solid var(--borde,#ccc);vertical-align:top" + (h === "Saldo" || h === "Estado" ? ";font-weight:700" : "") }, String(x[h] == null ? "" : x[h]))))))));
+			if (!fs.length) tabla.replaceChildren(el("p", { class: "muted" }, "No hay nada para mostrar."));
+		};
+		q.addEventListener("input", pintar);
+		c.append(chips, el("div", { class: "form" }, el("label", { class: "full" }, "Buscar", q), el("label", {}, "Ordenar", ord)), cnt, tabla, el("div", { class: "toolbar" }, el("button", {
+			class: "btn",
+			type: "button",
+			onclick: () => exportarFilas(sacarAux(lista()), "planilla_stock_" + (PLAN_CAT || "todo") + "_" + iso(hoy))
+		}, "Descargar planilla (Excel)"), el("button", {
+			class: "btn ghost",
+			type: "button",
+			onclick: () => exportarFilas(filasMovimientos(PLAN_CAT), "movimientos_stock_" + (PLAN_CAT || "todo") + "_" + iso(hoy))
+		}, "Descargar movimientos (Excel)"), el("button", {
+			class: "btn ghost",
+			type: "button",
+			onclick: () => planillaPDF(sacarAux(lista()))
+		}, "Bajar PDF")), el("p", { class: "small muted" }, "Lo cargado antes de esta versión figura como «anterior»: no se guardó de dónde vino. Todo lo nuevo queda con fuente y fecha."));
+		pintar();
+		abrirOverlay("Planilla de stock", c);
+	}
+	async function planillaPDF(fs) {
+		try {
+			await cargarJsPDF();
+		} catch (e) {
+			toast(e.message);
+			return;
+		}
+		const doc = new window.jspdf.jsPDF({
+			unit: "mm",
+			format: "a4",
+			orientation: "landscape"
+		});
+		const cols = [
+			["Producto", 62],
+			["Lote", 24],
+			["Vence", 20],
+			["Ing.", 12],
+			["Sal.", 12],
+			["Saldo", 14],
+			["Estado", 30],
+			["Fuente", 58],
+			["Creado", 30]
+		];
+		let y = 14;
+		const cab = () => {
+			doc.setFont("helvetica", "bold");
+			doc.setFontSize(12);
+			doc.text("Planilla de stock · " + (S.ajustes.establecimiento || "Centro de Salud") + " · " + fmt(iso(hoy)), 10, y);
+			y += 7;
+			doc.setFontSize(8);
+			let x = 10;
+			cols.forEach(([n, w]) => {
+				doc.text(n, x, y);
+				x += w;
+			});
+			y += 2;
+			doc.line(10, y, 287, y);
+			y += 4;
+			doc.setFont("helvetica", "normal");
+		};
+		cab();
+		fs.forEach((r) => {
+			if (y > 196) {
+				doc.addPage();
+				y = 14;
+				cab();
+			}
+			const v = [
+				r.Producto,
+				r.Lote,
+				r.Vencimiento,
+				r.Ingresos,
+				r.Salidas,
+				r.Saldo,
+				r.Estado,
+				r.Fuente,
+				r.Creado
+			];
+			let x = 10;
+			let h = 4;
+			v.forEach((t, i) => {
+				const ls = doc.splitTextToSize(String(t == null ? "" : t), cols[i][1] - 2);
+				doc.text(ls[0] === void 0 ? "" : ls.slice(0, 2), x, y);
+				h = Math.max(h, Math.min(ls.length, 2) * 3.6);
+				x += cols[i][1];
+			});
+			y += h + 1;
+		});
+		guardarArchivo("planilla_stock_" + iso(hoy) + ".pdf", doc.output("blob"));
+	}
 
 exports.CATEGORIAS_STOCK = CATEGORIAS_STOCK;
 exports.CLAVES_STOCK = CLAVES_STOCK;
@@ -2657,6 +2917,7 @@ exports.MOTIVOS_SALIDA = MOTIVOS_SALIDA;
 exports.VACUNAS = VACUNAS;
 exports.abrirInforme = abrirInforme;
 exports.abrirPedido = abrirPedido;
+exports.abrirPlanilla = abrirPlanilla;
 exports.abrirStock = abrirStock;
 exports.alertasStock = alertasStock;
 exports.aplicarPedido = aplicarPedido;
@@ -2671,12 +2932,15 @@ exports.exportarStock = exportarStock;
 exports.exportarStockCat = exportarStockCat;
 exports.filasDePedido = filasDePedido;
 exports.filasDeTextoProductos = filasDeTextoProductos;
+exports.filasMovimientos = filasMovimientos;
+exports.filasPlanilla = filasPlanilla;
 exports.filasProductoDeTabla = filasProductoDeTabla;
 exports.filasProductoDeTexto = filasProductoDeTexto;
 exports.filasRemitoOCASA = filasRemitoOCASA;
 exports.filasStockDeTabla = filasStockDeTabla;
 exports.filasStockDeTexto = filasStockDeTexto;
 exports.formLote = formLote;
+exports.fuenteLote = fuenteLote;
 exports.importarPedido = importarPedido;
 exports.importarStock = importarStock;
 exports.leerProductosArchivo = leerProductosArchivo;
@@ -2687,6 +2951,7 @@ exports.numeroStock = numeroStock;
 exports.resumenProductos = resumenProductos;
 exports.revisarPedido = revisarPedido;
 exports.revisarStock = revisarStock;
+exports.sello = sello;
 exports.setConsumo = setConsumo;
 exports.setSalioMes = setSalioMes;
 exports.stockLote = stockLote;
@@ -2696,7 +2961,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var abrirPlanilla=__mod_03_stock_informe_mjs.abrirPlanilla;var filasPlanilla=__mod_03_stock_informe_mjs.filasPlanilla;var filasMovimientos=__mod_03_stock_informe_mjs.filasMovimientos;var fuenteLote=__mod_03_stock_informe_mjs.fuenteLote;var sello=__mod_03_stock_informe_mjs.sello;var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });

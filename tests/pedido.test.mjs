@@ -157,3 +157,17 @@ describe("Población estimada y tasas (datos inventados)", () => {
     w.eval(`delete S.ajustes.poblacion`);
   });
 });
+
+describe("planilla de stock (datos inventados)", () => {
+  it("fuente y filas por lote", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.lotes=[{id:"p1",categoria:"insumo",vacuna:"PRODUCTO A",unidad:"cajas",lote:"L1",vence:"2027-05-01",desde:"${hoy}",movs:[{tipo:"ingreso",cant:10,fecha:"${hoy}",ref:"Remito 123",ts:Date.now()},{tipo:"baja",cant:3,fecha:"${hoy}",motivo:"Consumo",ts:Date.now()}]},{id:"p2",categoria:"insumo",vacuna:"PRODUCTO B",lote:"",vence:"",desde:"${hoy}",movs:[{tipo:"ingreso",cant:5,fecha:"${hoy}"}]}]`);
+    const f = w.filasPlanilla("insumo");
+    expect(f.length).toBe(2);
+    const a = f.find((x) => x.Producto === "PRODUCTO A");
+    expect(a.Saldo).toBe(7);
+    expect(a.Fuente).toBe("Remito 123");
+    expect(f.find((x) => x.Producto === "PRODUCTO B").Fuente).toContain("Anterior");
+    expect(w.filasMovimientos("insumo").length).toBe(3);
+  });
+});
