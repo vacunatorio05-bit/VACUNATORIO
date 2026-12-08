@@ -217,3 +217,5 @@ function abrirInforme(){
   c.prepend(btnDocs("informes")); abrirOverlay("Informe mensual",c);
 }
 
+
+export { VACUNAS, MOTIVOS_BAJA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };
