@@ -674,6 +674,13 @@ var __mod_03_stock_informe_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 // src/js/03-stock-informe.mjs
+	const CATEGORIAS_STOCK = [
+		["vacuna", "Vacunas"],
+		["medicamento", "Medicamentos"],
+		["tbc", "Medicamentos de TBC"],
+		["insumo", "Insumos de enfermería"]
+	];
+	const catStock = (l) => l && l.categoria || "vacuna";
 	const VACUNAS = [...new Set(CAL.map((r) => r.vac))].sort((a, b) => a.localeCompare(b));
 	const MOTIVOS_BAJA = [
 		"Vencimiento",
@@ -751,7 +758,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			porvencer: 0,
 			poco: 0
 		};
-		(S.lotes || []).forEach((l) => {
+		(S.lotes || []).filter((l) => catStock(l) === "vacuna").forEach((l) => {
 			const e = estadoLote(l);
 			if (e.k === "vencido") a.vencidos++;
 			if (e.k === "porvencer") a.porvencer++;
@@ -760,7 +767,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		return a;
 	}
 	function lotesActivos(vac, fecha) {
-		return (S.lotes || []).filter((l) => l.vacuna === vac).map((l) => ({
+		return (S.lotes || []).filter((l) => catStock(l) === "vacuna" && l.vacuna === vac).map((l) => ({
 			l,
 			e: estadoLote(l)
 		})).filter((x) => x.e.st > 0 && (!x.l.vence || x.l.vence >= (fecha || iso(hoy)))).sort((a, b) => (a.l.vence || "9") < (b.l.vence || "9") ? -1 : 1);
@@ -866,6 +873,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				} else {
 					Almacen.save("lotes", {
 						id: d.id,
+						categoria: "vacuna",
 						vacuna: vac,
 						lote,
 						vence: form.querySelector("#l-vence").value,
@@ -1387,6 +1395,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			if (!ex) {
 				ex = {
 					id: uid(),
+					categoria: "vacuna",
 					vacuna: r.vac,
 					lote: r.lote,
 					vence: r.vence || "",
@@ -1616,6 +1625,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		abrirOverlay("Informe mensual", c);
 	}
 
+exports.CATEGORIAS_STOCK = CATEGORIAS_STOCK;
 exports.CLAVES_STOCK = CLAVES_STOCK;
 exports.GRUPOS_EDAD = GRUPOS_EDAD;
 exports.MAPA_STOCK = MAPA_STOCK;
@@ -1626,6 +1636,7 @@ exports.abrirStock = abrirStock;
 exports.alertasStock = alertasStock;
 exports.aplicarStock = aplicarStock;
 exports.avisoTemprano = avisoTemprano;
+exports.catStock = catStock;
 exports.contraindicacion = contraindicacion;
 exports.estadoLote = estadoLote;
 exports.exportarStock = exportarStock;
@@ -1645,7 +1656,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });

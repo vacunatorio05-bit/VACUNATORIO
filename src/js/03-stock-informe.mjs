@@ -1,4 +1,7 @@
 /* ===================== STOCK Y LOTES ===================== */
+// Categorías del stock. Lo que no trae categoría (todo lo cargado hasta ahora) es «vacuna».
+const CATEGORIAS_STOCK=[["vacuna","Vacunas"],["medicamento","Medicamentos"],["tbc","Medicamentos de TBC"],["insumo","Insumos de enfermería"]];
+const catStock=l=>(l&&l.categoria)||"vacuna";
 const VACUNAS=[...new Set(CAL.map(r=>r.vac))].sort((a,b)=>a.localeCompare(b));
 const MOTIVOS_BAJA=["Vencimiento","Ruptura de cadena de frío","Frasco abierto / dosis perdidas","Rotura","Envío a otro centro","Otro"];
 const vacDe=id=>{const r=regla(id); return r?r.vac:"";};
@@ -10,8 +13,8 @@ function estadoLote(l){ const st=stockLote(l).stock; const v=parseISO(l.vence); 
   if(dias!=null&&dias<=30) return {k:"porvencer",t:"Vence en "+dias+" días",c:"warn",dias,st};
   if(st<10) return {k:"poco",t:"Poco stock",c:"warn",dias,st};
   return {k:"ok",t:"En uso",c:"ok",dias,st}; }
-function alertasStock(){ const a={vencidos:0,porvencer:0,poco:0}; (S.lotes||[]).forEach(l=>{ const e=estadoLote(l); if(e.k==="vencido")a.vencidos++; if(e.k==="porvencer")a.porvencer++; if(e.k==="poco")a.poco++; }); return a; }
-function lotesActivos(vac,fecha){ return (S.lotes||[]).filter(l=>l.vacuna===vac).map(l=>({l,e:estadoLote(l)})).filter(x=>x.e.st>0&&(!x.l.vence||x.l.vence>=(fecha||iso(hoy)))).sort((a,b)=>(a.l.vence||"9")<(b.l.vence||"9")?-1:1); }
+function alertasStock(){ const a={vencidos:0,porvencer:0,poco:0}; (S.lotes||[]).filter(l=>catStock(l)==="vacuna").forEach(l=>{ const e=estadoLote(l); if(e.k==="vencido")a.vencidos++; if(e.k==="porvencer")a.porvencer++; if(e.k==="poco")a.poco++; }); return a; }
+function lotesActivos(vac,fecha){ return (S.lotes||[]).filter(l=>catStock(l)==="vacuna"&&l.vacuna===vac).map(l=>({l,e:estadoLote(l)})).filter(x=>x.e.st>0&&(!x.l.vence||x.l.vence>=(fecha||iso(hoy)))).sort((a,b)=>(a.l.vence||"9")<(b.l.vence||"9")?-1:1); }
 function abrirStock(){
   S.lotes=S.lotes||[];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
@@ -50,7 +53,7 @@ function formLote(l){
       const fi=form.querySelector("#l-fecha").value||iso(hoy);
       const ex=S.lotes.find(x=>x.vacuna===vac&&x.lote===lote);
       if(ex){ ex.movs.push({tipo:"ingreso",cant,fecha:fi}); toast("Se sumaron "+cant+" dosis al lote existente"); }
-      else { Almacen.save("lotes",{id:d.id,vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[{tipo:"ingreso",cant,fecha:fi}]}); toast("Lote cargado"); }
+      else { Almacen.save("lotes",{id:d.id,categoria:"vacuna",vacuna:vac,lote,vence:form.querySelector("#l-vence").value,desde:fi,movs:[{tipo:"ingreso",cant,fecha:fi}]}); toast("Lote cargado"); }
     } else { d.vence=form.querySelector("#l-vence").value; toast("Guardado"); }
     save(); abrirStock(); });
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"},form);
@@ -143,7 +146,7 @@ function revisarStock(filas,avisos){
 }
 function aplicarStock(rows){ const res={nuevos:0,sumas:0,ajustes:0};
   rows.forEach(r=>{ const f=r.fecha||iso(hoy); let ex=S.lotes.find(x=>x.vacuna===r.vac&&x.lote===r.lote);
-    if(!ex){ ex={id:uid(),vacuna:r.vac,lote:r.lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.cant>0) ex.movs.push({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""}); return; }
+    if(!ex){ ex={id:uid(),categoria:"vacuna",vacuna:r.vac,lote:r.lote,vence:r.vence||"",desde:f,movs:[]}; S.lotes.push(ex); res.nuevos++; if(r.cant>0) ex.movs.push({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""}); return; }
     if(r.vence&&!ex.vence) ex.vence=r.vence;
     if(r.modo==="ajustar"){ const d=r.cant-stockLote(ex).stock; if(d>0) ex.movs.push({tipo:"ingreso",cant:d,fecha:f,motivo:"Ajuste al stock del Excel",ref:r.ref||""}); else if(d<0) ex.movs.push({tipo:"baja",cant:-d,fecha:f,motivo:"Otro",ref:r.ref||""}); if(d) res.ajustes++; }
     else if(r.cant>0){ ex.movs.push({tipo:"ingreso",cant:r.cant,fecha:f,ref:r.ref||""}); res.sumas++; } });
@@ -218,4 +221,4 @@ function abrirInforme(){
 }
 
 
-export { VACUNAS, MOTIVOS_BAJA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };
+export { CATEGORIAS_STOCK, catStock, VACUNAS, MOTIVOS_BAJA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };
