@@ -26,7 +26,7 @@ function abrirStock(cat){
   if(cat!=="vacuna"){
     const nom=(CATEGORIAS_STOCK.find(x=>x[0]===cat)||[])[1]||"";
     const ls=S.lotes.filter(l=>catStock(l)===cat);
-    c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null,cat)},"+ Ingreso"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido(cat)},"📷 Cargar con foto o archivos"),ls.length?el("button",{class:"btn ghost sm",onclick:()=>exportarStockCat(cat)},"Descargar en Excel"):null));
+    c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null,cat)},"+ Ingreso"),el("button",{class:"btn ghost sm",onclick:()=>abrirPedido(cat)},"🧮 Pedido mensual"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido(cat)},"📷 Cargar con foto o archivos"),ls.length?el("button",{class:"btn ghost sm",onclick:()=>exportarStockCat(cat)},"Descargar en Excel"):null));
     if(!ls.length) c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste nada en «"+nom+"». Tocá «Ingreso» para sumar un producto: nombre, cantidad y, si tiene, lote y vencimiento."),el("p",{class:"small muted"},"Las vacunas no se mezclan con esto: tienen su propia pestaña.")));
     const por={}; ls.forEach(l=>(por[l.vacuna]=por[l.vacuna]||[]).push(l));
     Object.keys(por).sort((x,y)=>x.localeCompare(y)).forEach(nm=>{
@@ -42,7 +42,7 @@ function abrirStock(cat){
     c.prepend(btnDocs("stock")); abrirOverlay("Stock · "+nom,c); return;
   }
   const a=alertasStock();
-  c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido("vacuna")},"📷 Cargar remito con foto o archivos"),el("button",{class:"btn ghost sm",onclick:importarStock},"📥 Importar remito o Excel"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
+  c.append(el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formLote(null)},"+ Ingreso de lote"),el("button",{class:"btn ghost sm",onclick:()=>abrirPedido("vacuna")},"🧮 Pedido mensual"),el("button",{class:"btn ghost sm",onclick:()=>importarPedido("vacuna")},"📷 Cargar remito con foto o archivos"),el("button",{class:"btn ghost sm",onclick:importarStock},"📥 Importar remito o Excel"),S.lotes.length?el("button",{class:"btn ghost sm",onclick:exportarStock},"Descargar stock en Excel"):null));
   if(a.vencidos||a.porvencer||a.poco) c.append(el("div",{class:"chips"},a.vencidos?el("span",{class:"chip bad"},a.vencidos+" lotes vencidos con dosis"):null,a.porvencer?el("span",{class:"chip warn"},a.porvencer+" lotes vencen en 30 días"):null,a.poco?el("span",{class:"chip warn"},a.poco+" lotes con menos de 10 dosis"):null));
   c.append(el("p",{class:"small muted"},"El stock baja solo cada vez que registrás una aplicación con ese número de lote. Las dosis perdidas o descartadas se cargan con «Dar de baja»."));
   const lv=S.lotes.filter(l=>catStock(l)==="vacuna");
@@ -195,6 +195,38 @@ function filasDePedido(A){
     if(/^agua destilada/i.test(desc)) cat="insumo";
     const st=numeroStock(r[3]); out.push({cat,nombre:desc.replace(/\s+/g," "),codigo:/^[A-Z0-9.\-]{2,14}$/.test(cod)?cod:"",stock:st}); }
   return out; }
+// ---- Control y pedido mensual: ingreso, salida, saldo y cuánto pedir (a solicitar = consumo estimado − saldo) ----
+const mesDe=()=>iso(hoy).slice(0,7);
+function usadasEnFecha(l,desde,hasta){ if(catStock(l)!=="vacuna") return 0; let n=0; S.pacientes.forEach(p=>(p.historial||[]).forEach(h=>{ if(h.lote&&h.lote===l.lote&&vacDe(h.dosis)===l.vacuna&&(!l.desde||h.fecha>=l.desde)&&h.fecha>=desde&&h.fecha<=hasta) n++; })); return n; }
+function resumenProductos(cat){ const mes=mesDe(), d90=iso(new Date(hoy.getTime()-90*86400000)), por={};
+  (S.lotes||[]).filter(l=>catStock(l)===cat).forEach(l=>(por[l.vacuna]=por[l.vacuna]||[]).push(l));
+  return Object.keys(por).sort((a,b)=>a.localeCompare(b)).map(nombre=>{ const ls=por[nombre]; let saldo=0,ing=0,bajMes=0,apMes=0,sal90=0,otras=0;
+    ls.forEach(l=>{ const e=estadoLote(l); if(e.k!=="vencido") saldo+=Math.max(0,e.st);
+      (l.movs||[]).forEach(m=>{ const f=m.fecha||""; if(m.tipo==="ingreso"&&f.startsWith(mes)) ing+=m.cant; if(m.tipo==="baja"){ if(f.startsWith(mes)){ bajMes+=m.cant; if(m.motivo!=="Consumo del mes") otras+=m.cant; } if(f>=d90) sal90+=m.cant; } });
+      apMes+=usadasEnFecha(l,mes+"-01",mes+"-31"); sal90+=usadasEnFecha(l,d90,iso(hoy)); });
+    const salMes=bajMes+apMes, auto=Math.round(sal90/3)||salMes, man=ls.find(l=>l.consumo!=null&&l.consumo!=="");
+    const consumo=man?Number(man.consumo):auto; return {nombre,lotes:ls,codigo:(ls.find(l=>l.codigo)||{}).codigo||"",unidad:ls[0].unidad||(cat==="vacuna"?"dosis":"unidades"),saldo,ing,salMes,apMes,otras,auto,manual:!!man,consumo,pedir:Math.max(0,consumo-saldo)}; }); }
+function setSalioMes(g,n){ const mes=mesDe(); g.lotes.forEach(l=>{ l.movs=(l.movs||[]).filter(m=>!(m.tipo==="baja"&&m.motivo==="Consumo del mes"&&(m.fecha||"").startsWith(mes))); });
+  const cant=Math.max(0,n-g.otras-g.apMes); if(cant>0) g.lotes[0].movs.push({tipo:"baja",cant,fecha:iso(hoy),motivo:"Consumo del mes"}); save(); }
+function setConsumo(g,n){ g.lotes.forEach(l=>{ if(n==null) delete l.consumo; else l.consumo=n; }); save(); }
+function filasPedido(cat){ return resumenProductos(cat).map(g=>cat==="tbc"?{"Descripción":g.nombre,"Total mensual":g.consumo,"Stock del servicio":g.saldo,"Total a solicitar":g.pedir}:{"Codificación":g.codigo,"Descripción":g.nombre,"Stock existente al día del pedido":g.saldo,"Consumo estimado mensual":g.consumo,"Cantidad solicitada":g.pedir,"Alerta":""}); }
+function abrirPedido(cat){ if(cat) STOCK_CAT=cat; cat=STOCK_CAT;
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  c.append(el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},CATEGORIAS_STOCK.map(([k,n])=>el("button",{class:"btn"+(k===cat?"":" ghost"),type:"button",onclick:()=>abrirPedido(k)},n))));
+  const gs=resumenProductos(cat);
+  c.append(el("p",{class:"small muted"},cat==="vacuna"?"Las salidas son las aplicaciones que registrás (más las bajas). Podés corregir el consumo estimado.":"1) Cargá los remitos con foto. 2) Escribí cuánto salió este mes. 3) Yo calculo el saldo y cuánto pedir: consumo estimado − saldo."+(cat==="tbc"?" En TBC escribí el total mensual de cada medicamento en «Consumo estimado».":"")));
+  if(!gs.length){ c.append(el("div",{class:"card"},el("p",{},"Todavía no hay productos en esta categoría. Cargalos con un remito o con «+ Ingreso»."))); }
+  else c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost sm",onclick:()=>exportarFilas(filasPedido(cat),"pedido_"+cat+"_"+mesDe())},"Descargar pedido en Excel"),el("button",{class:"btn ghost sm",onclick:()=>{ const t=gs.filter(g=>g.pedir>0).map(g=>g.nombre+": "+g.pedir).join("\n"); if(navigator.clipboard) navigator.clipboard.writeText(t||"Nada para pedir").then(()=>toast("Lista copiada")); }},"Copiar lo que hay que pedir")));
+  gs.forEach(g=>{ const res=el("b",{style:"font-size:1.1rem"}); const chip=el("span",{class:"chip"});
+    const pintar=()=>{ res.textContent="Pedir: "+g.pedir+" "+g.unidad; chip.className="chip "+(g.pedir>0?(g.saldo<=0?"bad":"warn"):"ok"); chip.textContent=g.pedir>0?(g.saldo<=0?"Sin stock":"Hay que pedir"):"Alcanza"; };
+    const calc=()=>{ g.pedir=Math.max(0,g.consumo-g.saldo); pintar(); };
+    const salio=cat==="vacuna"?el("div",{class:"small"},"Salieron este mes: "+g.salMes+" (automático)"):el("label",{class:"small"},"Salió este mes ",el("input",{type:"number",min:0,inputmode:"numeric",style:"width:90px",value:g.salMes,onchange:e=>{ if(!soloAdmin("cambiar el stock")){ e.target.value=g.salMes; return; } const n=Math.max(0,parseInt(e.target.value,10)||0); setSalioMes(g,n); abrirPedido(cat); }}));
+    const cons=el("label",{class:"small"},"Consumo estimado (por mes) ",el("input",{type:"number",min:0,inputmode:"numeric",style:"width:90px",value:g.consumo,onchange:e=>{ const v=e.target.value.trim(); if(!soloAdmin("cambiar el stock")){ e.target.value=g.consumo; return; } if(v===""){ setConsumo(g,null); g.manual=false; g.consumo=g.auto; e.target.value=g.consumo; } else { g.consumo=Math.max(0,parseInt(v,10)||0); g.manual=true; setConsumo(g,g.consumo); } calc(); }}));
+    pintar(); c.append(el("div",{class:"card",style:"display:flex;flex-direction:column;gap:6px"},el("div",{class:"name"},g.nombre),
+      el("div",{class:"small muted"},"Entró este mes "+g.ing+" · Saldo "+g.saldo+" "+g.unidad+(g.manual?" · consumo cargado a mano":" · consumo = promedio de los últimos 3 meses")),
+      salio,cons,el("div",{style:"display:flex;align-items:center;gap:10px;flex-wrap:wrap"},res,chip))); });
+  c.prepend(btnDocs("stock")); abrirOverlay("Pedido mensual · "+(CATEGORIAS_STOCK.find(x=>x[0]===cat)||[])[1],c); }
+
 // Lectura de remitos, listas y pedidos de medicamentos/insumos: foto, captura, PDF, Word, texto o Excel.
 function filasProductoDeTexto(t,cat,ref){ const out=[],vistos=new Set();
   t.split(/\n/).map(x=>x.trim()).filter(Boolean).forEach(L=>{
@@ -379,4 +411,4 @@ function abrirInforme(){
 }
 
 
-export { CATEGORIAS_STOCK, catStock, VACUNAS, MOTIVOS_BAJA, MOTIVOS_SALIDA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, exportarStockCat, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, importarPedido, filasDePedido, filasProductoDeTexto, filasRemitoOCASA, filasDeTextoProductos, filasProductoDeTabla, leerProductosArchivo, revisarPedido, aplicarPedido, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };
+export { CATEGORIAS_STOCK, catStock, VACUNAS, MOTIVOS_BAJA, MOTIVOS_SALIDA, vacDe, usadas, stockLote, estadoLote, alertasStock, lotesActivos, abrirStock, exportarStockCat, formLote, movLote, exportarStock, CLAVES_STOCK, venceDesde, MAPA_STOCK, vacDeTextoStock, numeroStock, filasStockDeTabla, filasStockDeTexto, leerStockArchivo, importarStock, abrirPedido, resumenProductos, setSalioMes, setConsumo, importarPedido, filasDePedido, filasProductoDeTexto, filasRemitoOCASA, filasDeTextoProductos, filasProductoDeTabla, leerProductosArchivo, revisarPedido, aplicarPedido, revisarStock, aplicarStock, avisoTemprano, contraindicacion, GRUPOS_EDAD, abrirInforme };
