@@ -7,7 +7,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 export async function cargarApp() {
   const script = (f) => "<script>" + readFileSync(f, "utf8").replaceAll("</script", "<\\/script") + "</script>";
   const css = "<style>" + readFileSync("src/estilo.css", "utf8") + "</style>";
-  const html = readFileSync("src/index.html", "utf8").replace(/<link rel="stylesheet" href="\.\/estilo\.css">/, css).replace(/<script src="baseNormativas\.js[^"]*"><\/script>/, script("public/baseNormativas.js")).replace(/<script src="app\.js[^"]*"><\/script>/, "<script>" + juntar().replaceAll("</script", "<\\/script") + "</script>");
+  const html = readFileSync("src/index.html", "utf8").replace(/<link rel="stylesheet" href="\.\/estilo\.css">/, css).replace(/<script src="baseNormativas\.js[^"]*"><\/script>/, script("public/baseNormativas.js")).replace(/<script src="app\.js[^"]*"><\/script>/, "<script>" + (await juntar()).replaceAll("</script", "<\\/script") + "</script>");
   const errores = [];
   const vc = new VirtualConsole();
   vc.on("jsdomError", (e) => errores.push(String((e && e.message) || e)));
