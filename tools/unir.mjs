@@ -5,10 +5,11 @@ import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { rolldown } from "rolldown";
 const dir = "src/js";
 async function modulo(f) {
+  const id = "__mod_" + f.replace(/\W/g, "_");
   const b = await rolldown({ input: `${dir}/${f}`, logLevel: "silent" });
-  const { output } = await b.generate({ format: "iife", name: "__mod", minify: false });
+  const { output } = await b.generate({ format: "iife", name: id, minify: false });
   const nombres = [...readFileSync(`${dir}/${f}`, "utf8").matchAll(/^export\s*\{([^}]*)\}/gm)].flatMap((m) => m[1].split(",").map((x) => x.trim()).filter(Boolean));
-  return `${output[0].code}\n${nombres.map((n) => `var ${n}=__mod.${n};`).join("")}\n`;
+  return `${output[0].code}\n${nombres.map((n) => `var ${n}=${id}.${n};`).join("")}\n`;
 }
 export async function juntar() {
   const archivos = readdirSync(dir).filter((f) => f.endsWith(".js") || f.endsWith(".mjs")).sort();
