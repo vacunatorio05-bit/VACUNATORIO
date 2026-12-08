@@ -2751,6 +2751,42 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 	let PLAN_CAT = "";
 	let PLAN_BUSCA = "";
 	let PLAN_ORD = "producto";
+	function filasRemitos(cat) {
+		const g = {};
+		(S.lotes || []).filter((l) => !cat || catStock(l) === cat).forEach((l) => (l.movs || []).filter((m) => m.tipo === "ingreso" && m.ref).forEach((m) => {
+			const k = m.ref;
+			const x = g[k] = g[k] || {
+				Remito: k,
+				Fecha: m.fecha || "",
+				Cargado: m.ts || 0,
+				Renglones: 0,
+				Unidades: 0
+			};
+			x.Renglones++;
+			x.Unidades += m.cant;
+			if (m.fecha && m.fecha > x.Fecha) x.Fecha = m.fecha;
+			if (m.ts > x.Cargado) x.Cargado = m.ts;
+		}));
+		return Object.values(g).sort((a, b) => b.Cargado - a.Cargado).map((x) => ({
+			Remito: x.Remito,
+			Fecha: x.Fecha ? fmt(x.Fecha) : "",
+			Renglones: x.Renglones,
+			Unidades: x.Unidades,
+			Cargado: x.Cargado ? fmtTs(x.Cargado) : ""
+		}));
+	}
+	function abrirRemitos() {
+		const fs = filasRemitos(PLAN_CAT);
+		abrirOverlay("Remitos cargados", el("div", { style: "display:flex;flex-direction:column;gap:10px" }, fs.length ? el("div", { class: "list" }, fs.map((x) => el("div", { class: "row" }, el("div", { class: "main" }, el("div", { class: "name" }, x.Remito), el("div", { class: "small muted" }, x.Renglones + " renglones · " + x.Unidades + " unidades · ingreso " + x.Fecha + (x.Cargado ? " · cargado " + x.Cargado : "")))))) : el("p", { class: "muted" }, "Todavía no hay remitos con nombre de archivo cargados."), el("div", { class: "toolbar" }, fs.length ? el("button", {
+			class: "btn",
+			type: "button",
+			onclick: () => exportarFilas(fs, "remitos_cargados_" + iso(hoy))
+		}, "Descargar en Excel") : null, el("button", {
+			class: "btn ghost",
+			type: "button",
+			onclick: () => abrirPlanilla()
+		}, "Volver a la planilla"))));
+	}
 	function abrirPlanilla(cat) {
 		if (cat !== void 0) PLAN_CAT = cat;
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
@@ -2830,7 +2866,11 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			class: "btn ghost",
 			type: "button",
 			onclick: () => planillaPDF(sacarAux(lista()))
-		}, "Bajar PDF")), el("p", { class: "small muted" }, "Lo cargado antes de esta versión figura como «anterior»: no se guardó de dónde vino. Todo lo nuevo queda con fuente y fecha."));
+		}, "Bajar PDF"), el("button", {
+			class: "btn ghost",
+			type: "button",
+			onclick: abrirRemitos
+		}, "🧾 Remitos cargados")), el("p", { class: "small muted" }, "Lo cargado antes de esta versión figura como «anterior»: no se guardó de dónde vino. Todo lo nuevo queda con fuente y fecha."));
 		pintar();
 		abrirOverlay("Planilla de stock", c);
 	}
@@ -2915,6 +2955,7 @@ exports.VACUNAS = VACUNAS;
 exports.abrirInforme = abrirInforme;
 exports.abrirPedido = abrirPedido;
 exports.abrirPlanilla = abrirPlanilla;
+exports.abrirRemitos = abrirRemitos;
 exports.abrirStock = abrirStock;
 exports.alertasStock = alertasStock;
 exports.aplicarPedido = aplicarPedido;
@@ -2934,6 +2975,7 @@ exports.filasPlanilla = filasPlanilla;
 exports.filasProductoDeTabla = filasProductoDeTabla;
 exports.filasProductoDeTexto = filasProductoDeTexto;
 exports.filasRemitoOCASA = filasRemitoOCASA;
+exports.filasRemitos = filasRemitos;
 exports.filasStockDeTabla = filasStockDeTabla;
 exports.filasStockDeTexto = filasStockDeTexto;
 exports.formLote = formLote;
@@ -2958,7 +3000,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var abrirPlanilla=__mod_03_stock_informe_mjs.abrirPlanilla;var filasPlanilla=__mod_03_stock_informe_mjs.filasPlanilla;var filasMovimientos=__mod_03_stock_informe_mjs.filasMovimientos;var fuenteLote=__mod_03_stock_informe_mjs.fuenteLote;var sello=__mod_03_stock_informe_mjs.sello;var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var abrirPlanilla=__mod_03_stock_informe_mjs.abrirPlanilla;var abrirRemitos=__mod_03_stock_informe_mjs.abrirRemitos;var filasRemitos=__mod_03_stock_informe_mjs.filasRemitos;var filasPlanilla=__mod_03_stock_informe_mjs.filasPlanilla;var filasMovimientos=__mod_03_stock_informe_mjs.filasMovimientos;var fuenteLote=__mod_03_stock_informe_mjs.fuenteLote;var sello=__mod_03_stock_informe_mjs.sello;var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var abrirPedido=__mod_03_stock_informe_mjs.abrirPedido;var exportarPedidoOficial=__mod_03_stock_informe_mjs.exportarPedidoOficial;var chipsAlertas=__mod_03_stock_informe_mjs.chipsAlertas;var resumenProductos=__mod_03_stock_informe_mjs.resumenProductos;var setSalioMes=__mod_03_stock_informe_mjs.setSalioMes;var setConsumo=__mod_03_stock_informe_mjs.setConsumo;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });

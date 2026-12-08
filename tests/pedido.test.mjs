@@ -171,3 +171,14 @@ describe("planilla de stock (datos inventados)", () => {
     expect(w.filasMovimientos("insumo").length).toBe(3);
   });
 });
+
+describe("remitos cargados (datos inventados)", () => {
+  it("agrupa por remito", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.lotes=[{id:"r1",categoria:"insumo",vacuna:"A",lote:"L",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:4,fecha:"${hoy}",ref:"remito1.pdf",ts:1}]},{id:"r2",categoria:"insumo",vacuna:"B",lote:"M",vence:"2027-01-01",movs:[{tipo:"ingreso",cant:6,fecha:"${hoy}",ref:"remito1.pdf",ts:2}]}]`);
+    const r = w.filasRemitos("");
+    expect(r.length).toBe(1);
+    expect(r[0].Unidades).toBe(10);
+    expect(r[0].Renglones).toBe(2);
+  });
+});
