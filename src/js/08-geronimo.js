@@ -43,7 +43,7 @@ function abrirGuia(nombre){
 
 /* ===================== ASISTENTE DE CONSULTAS (sin internet: usa la Guía y las reglas del calendario) ===================== */
 const VIVAS_INY=["Triple Viral","Varicela","Fiebre Amarilla","Tetravalente contra el Dengue","Doble Viral"];
-const PREG_FREC=["¿Cuántos hipertensos hay y cuántos se controlaron?","¿Cuántos casos hay sin notificar?","Casos de dengue esta semana","Cruce: ¿a quién visitar y hay stock?","Próximas dosis de esta semana","Visitas programadas o para volver","Esquemas incompletos","Novedades 2026 de las circulares","¿Cuándo va la 2ª dosis de triple viral?","Puesta al día 2026","¿Cuánto stock hay de vacunas?","¿Qué lotes vencen pronto?","Resumen de hoy","¿Qué campañas hay?","¿Qué vacunas le tocan a un nene de 5 años?","¿Qué vacunas le tocan a los 11 años?","¿Qué vacunas recibe una embarazada?","Se atrasó la 2ª dosis, ¿qué hago?","Intervalo entre triple viral y varicela","Contraindicaciones de la varicela","¿Cómo notifico un ESAVI?","Cadena de frío: ¿qué hago si se cortó la luz?","¿Cuánto dura un frasco abierto?","¿Qué le falta a un paciente? (escribí su DNI o apellido)"];
+const PREG_FREC=["¿Cuántos hipertensos hay y cuántos se controlaron?","¿Cuántos casos hay sin notificar?","Casos de dengue esta semana","Cruce: ¿a quién visitar y hay stock?","Próximas dosis de esta semana","¿Qué tengo que pedir este mes?","¿Qué medicamentos o insumos vencen?","Visitas programadas o para volver","Esquemas incompletos","Novedades 2026 de las circulares","¿Cuándo va la 2ª dosis de triple viral?","Puesta al día 2026","¿Cuánto stock hay de vacunas?","¿Qué lotes vencen pronto?","Resumen de hoy","¿Qué campañas hay?","¿Qué vacunas le tocan a un nene de 5 años?","¿Qué vacunas le tocan a los 11 años?","¿Qué vacunas recibe una embarazada?","Se atrasó la 2ª dosis, ¿qué hago?","Intervalo entre triple viral y varicela","Contraindicaciones de la varicela","¿Cómo notifico un ESAVI?","Cadena de frío: ¿qué hago si se cortó la luz?","¿Cuánto dura un frasco abierto?","¿Qué le falta a un paciente? (escribí su DNI o apellido)"];
 function vacunasEnTexto(t){ const n=" "+norm(t)+" "; const out=[];
   GRILLA.forEach(g=>{ const keys=[g[0],g[1],g[2],...(g[4]||[])].map(x=>norm(x)).filter(k=>k.length>=3); if(keys.some(k=>n.includes(" "+k)||n.includes(k+" "))) out.push(g[0]); });
   const extra=[["sarampion","Triple Viral"],["srp","Triple Viral"],["polio","IPV SALK"],["neumo","Neumococo Conjugada VCN 20"],["mening","Meningocócica Tetravalente Conjugada"],["gripe","Antigripal"],["hepatitis b","Hepatitis B"],["hepatitis a","Hepatitis A"],["papiloma","VPH Nonavalente"],["dtpa","Triple Bacteriana Acelular"],["triple bacteriana acelular","Triple Bacteriana Acelular"],["dtp","Triple Bacteriana Celular"],["doble adulto","Doble Bacteriana"],["dt ","Doble Bacteriana"],["tetanos","Doble Bacteriana"],["pentavalente","Quintuple"],["quintuple","Quintuple"],["rabia","Antirrábica"],["sincicial","Virus Sincicial Respiratorio"],["vsr","Virus Sincicial Respiratorio"],["amarilla","Fiebre Amarilla"],["dengue","Tetravalente contra el Dengue"]];
@@ -152,14 +152,15 @@ function herramientasHark(q,n){
   const cita=t=>el("p",{class:"small muted"},t);
   const btn=(t,f)=>el("button",{class:"btn ghost sm",type:"button",onclick:f},t);
   // Stock y lotes
+  { const spr=stockProductosRespuesta(n,btn); if(spr) return spr; }
   if(/\b(stock|lotes?|disponibilidad|disponibles?|vencid\w*|vencen|por vencer|vencimiento|cuantas dosis|dosis (hay|quedan|tengo))\b/.test(n)){
-    S.lotes=S.lotes||[]; const v=vacDeTextoStock(n).vac; const ls=S.lotes.filter(l=>!v||l.vacuna===v);
+    S.lotes=S.lotes||[]; const v=vacDeTextoStock(n).vac; const ls=S.lotes.filter(l=>(l.categoria||"vacuna")==="vacuna"&&(!v||l.vacuna===v));
     if(!S.lotes.length) return [el("p",{class:"sin-hark"},"Todavía no cargaste lotes. En Stock podés importar el remito o el Excel."),btn("Abrir Stock",abrirStock)];
     if(!ls.length) return [el("p",{},"No tengo lotes cargados de "+v+"."),btn("Abrir Stock",abrirStock)];
     const out=[el("p",{},el("b",{},v?"Stock de "+v+":":"Stock de vacunas:"))];
     const pv={}; ls.forEach(l=>{ const e=estadoLote(l); (pv[l.vacuna]=pv[l.vacuna]||{t:0,l:[]}); pv[l.vacuna].t+=Math.max(0,e.st); pv[l.vacuna].l.push([l,e]); });
     out.push(el("ul",{},Object.keys(pv).sort().map(k=>el("li",{},el("b",{},k+": "+pv[k].t+" dosis"),el("div",{class:"small muted"},pv[k].l.filter(x=>x[1].st>0||x[1].k==="vencido").map(([l,e])=>"Lote "+l.lote+" · vence "+fmt(l.vence)+" · "+Math.max(0,e.st)+" dosis · "+e.t).join(" | ")||"Sin dosis disponibles")))));
-    const a=alertasStock(); if(a.vencidos||a.porvencer||a.poco) out.push(el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},[a.vencidos&&a.vencidos+" lotes vencidos con dosis",a.porvencer&&a.porvencer+" lotes vencen en 30 días",a.poco&&a.poco+" lotes con menos de 10 dosis"].filter(Boolean).join(" · ")));
+    const a=alertasStock("vacuna"); if(a.vencidos||a.porvencer||a.poco) out.push(el("div",{class:"note",style:"background:var(--warn-soft);color:var(--warn)"},[a.vencidos&&a.vencidos+" lotes vencidos con dosis",a.porvencer&&a.porvencer+" lotes vencen en 30 días",a.poco&&a.poco+" lotes con menos de 10 dosis"].filter(Boolean).join(" · ")));
     out.push(btn("Abrir Stock",abrirStock),cita("Datos de este celular (lotes cargados menos las aplicaciones registradas).")); return out; }
   // Turnos / agenda
   if(/\b(turnos?|agendar|agenda|citas?|sacar turno|reservar)\b/.test(n)){
@@ -187,6 +188,40 @@ function harkConfig(){ const a=S.ajustes; if(a.hark===undefined){ let v={}; try{
 function harkGuardar(c){ S.ajustes.hark=c; save(true); return true; }
 const harkMin=()=>{ const m=parseInt(harkConfig().stockMin,10); return m>0?m:10; };
 const tareasHark=()=>{ S.ajustes.tareas=S.ajustes.tareas||[]; return S.ajustes.tareas; };
+/* ===== Gerónimo: medicamentos, TBC e insumos (saldo, vencimientos, qué pedir). Todo local; no hay nombres de personas acá. ===== */
+const NOMBRES_CAT_STOCK={medicamento:"Medicamentos",tbc:"Medicamentos de TBC",insumo:"Insumos de enfermería",vacuna:"Vacunas"};
+function stockProductosRespuesta(n,btn){
+  const pidePedir=/\b(pedir|pedido|pedidos|solicitar|necesito pedir|hay que pedir|me falta|me faltan|que falta|que faltan)\b/.test(n);
+  const pideVence=/\b(vencid\w*|vencen|por vencer|vencimientos?|vence)\b/.test(n);
+  const pideSalida=/\b(salio|salieron|consumo|gaste|gastamos|se uso|se usaron|usamos)\b/.test(n);
+  const pideStock=/\b(stock|saldo|cuanto|cuantos|cuantas|queda|quedan|hay|tengo|tenemos|disponible\w*)\b/.test(n);
+  const cats=[]; if(/\btbc\b|tuberculosis|isoniazida|rifampicina|pirazinamida|etambutol/.test(n)) cats.push("tbc");
+  if(/medicament|remedio|pastilla|comprimid/.test(n)&&!cats.includes("tbc")) cats.push("medicamento");
+  if(/insumo|materiales?\b|enfermeria|jeringa|aguja|gasa|guante|algodon|barbijo|agua destilada|descartador/.test(n)) cats.push("insumo");
+  const todos=["medicamento","tbc","insumo"].flatMap(c=>resumenProductos(c).map(g=>({...g,cat:c})));
+  const ignora=new Set(["comp","amp","jbe","frasco","sachet","susp","gotas","crema","mg","ml","x1","dosis","para","pedir","stock","tengo","cuanto","cuantos","cuantas","queda","quedan","hay","saldo","salio","vence","vencen"]);
+  const sig=g=>norm(g.nombre).split(/[^a-z0-9]+/).filter(w=>w.length>=5&&!/^\d/.test(w)&&!ignora.has(w));
+  let prods=[]; if(!pidePedir||/(cuanto|stock|saldo|hay|queda)/.test(n)){ const sc=todos.map(g=>({g,k:sig(g).filter(w=>n.includes(w)).length})).filter(x=>x.k>0); const mx=Math.max(0,...sc.map(x=>x.k)); prods=sc.filter(x=>x.k===mx).map(x=>x.g).slice(0,6); }
+  const vac=vacDeTextoStock(n).vac;
+  if(!prods.length&&!cats.length&&!(pidePedir||pideVence||pideSalida)) return null;
+  if(!prods.length&&!cats.length&&vac&&!pidePedir) return null; // lo de una vacuna lo contesta el bloque de vacunas
+  if(!todos.length&&!(S.lotes||[]).length) return [el("p",{class:"sin-hark"},"Todavía no cargaste stock. En Stock podés cargar un remito con foto o a mano."),btn("Abrir Stock",abrirStock)];
+  const li=g=>el("li",{},el("b",{},g.nombre+": "+g.saldo+" "+g.unidad),el("div",{class:"small muted"},NOMBRES_CAT_STOCK[g.cat]+" · entró este mes "+g.ing+" · salió "+g.salMes+" · consumo estimado "+g.consumo+(g.pedir>0?" · pedir "+g.pedir:" · alcanza")));
+  const bot=cat=>[btn("Abrir Pedido mensual",()=>abrirPedido(cat||"medicamento")),btn("Abrir Stock",()=>abrirStock(cat))];
+  if(prods.length&&!pidePedir){ const pr=prods;
+    if(pideVence){ const out=[el("p",{},el("b",{},"Vencimientos de "+pr.map(x=>x.nombre).join(", ")+":"))]; pr.forEach(g=>out.push(el("ul",{},g.lotes.filter(l=>estadoLote(l).st>0).map(l=>{ const e=estadoLote(l); return el("li",{},(l.lote?"Lote "+l.lote+" · ":"")+(l.vence?"vence "+fmt(l.vence):"sin vencimiento")+" · "+Math.max(0,e.st)+" "+g.unidad+" · "+e.t); })))); return [...out,...bot(pr[0].cat)]; }
+    return [el("p",{},el("b",{},pideSalida?"Lo que salió este mes:":"Stock:")),el("ul",{},pr.map(li)),...bot(pr[0].cat)]; }
+  const lista=cats.length?cats:["medicamento","tbc","insumo"];
+  if(pidePedir){ const out=[el("p",{},el("b",{},"Qué hay que pedir"+(cats.length?" ("+lista.map(c=>NOMBRES_CAT_STOCK[c]).join(", ")+")":"")+":"))]; let hay=0;
+    lista.forEach(c=>{ const xs=todos.filter(g=>g.cat===c&&g.pedir>0); if(xs.length){ hay+=xs.length; out.push(el("div",{class:"small muted"},NOMBRES_CAT_STOCK[c]),el("ul",{},xs.map(g=>el("li",{},g.nombre+": pedir "+g.pedir+" "+g.unidad+" (saldo "+g.saldo+", consumo estimado "+g.consumo+")")))); } });
+    if(!hay) out.push(el("p",{},"Con el consumo estimado que tengo, nada para pedir. Si no cargaste lo que salió, escribilo en «Pedido mensual»."));
+    return [...out,...bot(lista[0])]; }
+  if(pideVence){ const out=[el("p",{},el("b",{},"Vencimientos:"))]; let hay=0; lista.forEach(c=>{ const xs=(S.lotes||[]).filter(l=>catStock(l)===c).map(l=>[l,estadoLote(l)]).filter(([l,e])=>e.k==="vencido"||e.k==="porvencer"); if(xs.length){ hay+=xs.length; out.push(el("div",{class:"small muted"},NOMBRES_CAT_STOCK[c]),el("ul",{},xs.map(([l,e])=>el("li",{},l.vacuna+(l.lote?" · lote "+l.lote:"")+": "+Math.max(0,e.st)+" · "+e.t)))); } });
+    if(!hay) out.push(el("p",{},"Nada vencido ni por vencer en 30 días en esas categorías.")); return [...out,...bot(lista[0])]; }
+  if(pideSalida||pideStock){ const out=[el("p",{},el("b",{},(pideSalida?"Salidas del mes":"Stock")+" · "+lista.map(c=>NOMBRES_CAT_STOCK[c]).join(", ")+":"))];
+    lista.forEach(c=>{ const xs=todos.filter(g=>g.cat===c); out.push(el("div",{class:"small muted"},NOMBRES_CAT_STOCK[c]+" · "+xs.length+" productos"+(pideSalida?" · salieron "+xs.reduce((t,g)=>t+g.salMes,0):" · con saldo "+xs.filter(g=>g.saldo>0).length+" · sin saldo "+xs.filter(g=>g.saldo<=0).length))); const top=xs.slice().sort((a,b)=>pideSalida?b.salMes-a.salMes:a.saldo-b.saldo).slice(0,8); if(top.length) out.push(el("ul",{},top.map(li))); });
+    return [...out,...bot(lista[0])]; }
+  return null; }
 function stockPorVacuna(){ const m={}; (S.lotes||[]).filter(l=>(l.categoria||"vacuna")==="vacuna").forEach(l=>{ const e=estadoLote(l); const v=m[l.vacuna]=m[l.vacuna]||{t:0,venc:0,porv:0}; if(e.k!=="vencido") v.t+=Math.max(0,e.st); if(e.st>0&&e.k==="vencido") v.venc+=e.st; if(e.k==="porvencer") v.porv+=e.st; }); return m; }
 // Datos de gestión SIN personas, para que la IA los lea al responder
 function harkContexto(){ const H=harkConfig(); let t=""; if((H.reglas||"").trim()) t+="\nReglas fijas del equipo (respetalas siempre): "+H.reglas.trim().slice(0,900); if((H.tono||"").trim()) t+="\nTono de respuesta pedido: "+H.tono.trim().slice(0,120);
@@ -195,6 +230,7 @@ function harkContexto(){ const H=harkConfig(); let t=""; if((H.reglas||"").trim(
 function resumenDiaNodos(){
   const min=harkMin(); const sp=stockPorVacuna(); const items=[]; const urg=[];
   Object.keys(sp).forEach(k=>{ const v=sp[k]; if(v.venc) urg.push("⛔ "+k+": "+v.venc+" dosis en lotes VENCIDOS (no usar)"); if(v.porv) items.push("⏳ "+k+": "+v.porv+" dosis vencen en 30 días"); if(v.t<min) items.push("📉 "+k+": quedan "+v.t+" dosis (mínimo "+min+")"); });
+  ["medicamento","tbc","insumo"].forEach(c=>{ const a=alertasStock(c); const nm=NOMBRES_CAT_STOCK[c]; if(a.vencidos) urg.push("⛔ "+nm+": "+a.vencidos+" vencidos con stock (no usar)"); if(a.porvencer) items.push("⏳ "+nm+": "+a.porvencer+" vencen en 30 días"); if(a.poco) items.push("🧮 "+nm+": "+a.poco+" para pedir"); });
   const vol=(S.visitas||[]).filter(x=>x.resultado==="volver"&&!x.ejemplo).length; const pasar=paraPasar().length; const ab=tareasHark().filter(x=>!x.hecho);
   const base=S.pacientes.filter(p=>!p.ejemplo&&p.nac); let atr=0; base.forEach(p=>{ try{ if(resumen(p).atrasada.length) atr++; }catch(e){} });
   if(pasar) items.push("🔄 "+pasar+" aplicaciones sin cargar en SISA/Acuario");
@@ -206,7 +242,7 @@ function resumenDiaNodos(){
   const todo=[...urg,...items]; const fh=hoy.toLocaleDateString("es-AR",{weekday:"long",day:"numeric",month:"long"});
   return [el("p",{},el("b",{},"Buen día. Estado del "+fh+":")),todo.length?el("ul",{},todo.slice(0,10).map(x=>el("li",{},x))):el("p",{},"✅ Todo en orden: sin alertas de stock ni pendientes urgentes."),todo.length>10?el("p",{class:"small muted"},"y "+(todo.length-10)+" avisos más."):null,el("p",{class:"small muted"},"Calculado en este celular; no se envió nada a internet.")].filter(Boolean); }
 function faltaStockNodos(){ const min=harkMin(); const sp=stockPorVacuna(); const sin=VACUNAS.filter(v=>!sp[v]), bajo=Object.keys(sp).filter(k=>sp[k].t<min).sort();
-  return [el("p",{},el("b",{},"Qué falta en stock (mínimo "+min+" dosis):")),bajo.length?el("ul",{},bajo.map(k=>el("li",{},k+": "+sp[k].t+" dosis"))):el("p",{},"Ninguna vacuna cargada está bajo el mínimo."),sin.length?el("p",{class:"small muted"},"Sin lotes cargados: "+sin.join(", ")+"."):null,el("button",{class:"btn ghost sm",type:"button",onclick:abrirStock},"Abrir Stock")].filter(Boolean); }
+  return [el("p",{},el("b",{},"Qué falta en stock (mínimo "+min+" dosis):")),bajo.length?el("ul",{},bajo.map(k=>el("li",{},k+": "+sp[k].t+" dosis"))):el("p",{},"Ninguna vacuna cargada está bajo el mínimo."),sin.length?el("p",{class:"small muted"},"Sin lotes cargados: "+sin.join(", ")+"."):null,(()=>{ const ot=["medicamento","tbc","insumo"].map(c=>[c,resumenProductos(c).filter(g=>g.pedir>0).length]).filter(x=>x[1]); return ot.length?el("p",{},"Para pedir (consumo estimado − saldo): "+ot.map(([c,k])=>NOMBRES_CAT_STOCK[c]+" "+k).join(" · ")+"."):null; })(),el("button",{class:"btn ghost sm",type:"button",onclick:abrirStock},"Abrir Stock")].filter(Boolean); }
 function tareasNodos(){ const T=tareasHark(); const ab=T.filter(x=>!x.hecho), hc=T.filter(x=>x.hecho).slice(-3);
   const fila=(x,i)=>el("li",{style:"margin:6px 0"},el("span",{style:x.hecho?"text-decoration:line-through;color:var(--muted)":""},(i+1)+". "+x.t),esAdmin()?el("span",{style:"margin-left:8px"},!x.hecho?el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ x.hecho=iso(hoy); save(); toast("Tachado"); abrirAsistente("pendientes de hoy"); }},"✓ Tachar"):null,el("button",{class:"btn ghost sm",type:"button",onclick:()=>{ S.ajustes.tareas=T.filter(y=>y!==x); save(); abrirAsistente("pendientes de hoy"); }},"🗑")):null);
   return [el("p",{},el("b",{},"Tus pendientes:")),ab.length?el("ul",{style:"list-style:none;padding:0"},ab.map(fila)):el("p",{},"No tenés pendientes anotados."),hc.length?el("p",{class:"small muted"},"Tachados hace poco: "+hc.map(x=>x.t).join(" · ")):null,el("p",{class:"small muted"},"Para anotar uno escribí: «agregar pendiente: llamar al depósito». Para tachar: «tachar pendiente 1».")].filter(Boolean); }

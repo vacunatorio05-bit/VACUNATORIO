@@ -44,3 +44,25 @@ describe("pedido mensual (datos inventados)", () => {
     expect(w.eval("CATALOGO_PEDIDO.length")).toBe(198);
   });
 });
+
+describe("Gerónimo y el stock de medicamentos, TBC e insumos (datos inventados)", () => {
+  const texto = (arr) => arr.map((x) => (x && x.textContent) || "").join(" | ");
+  it("responde qué hay que pedir, saldo de un producto y vencimientos", () => {
+    const hoy = w.eval("iso(hoy)");
+    const en = (d) => w.eval(`iso(new Date(hoy.getTime()+${d}*86400000))`);
+    w.eval(`S.lotes=[
+      {id:"a",categoria:"medicamento",vacuna:"IBUPROFENO 400 MG COMP",unidad:"comprimidos",lote:"",vence:"",desde:"${hoy}",consumo:100,movs:[{tipo:"ingreso",cant:40,fecha:"${hoy}"}]},
+      {id:"b",categoria:"insumo",vacuna:"GASA ESTERIL 10X10",unidad:"unidades",lote:"L1",vence:"${en(10)}",desde:"${hoy}",movs:[{tipo:"ingreso",cant:30,fecha:"${hoy}"}]},
+      {id:"c",categoria:"tbc",vacuna:"ISONIAZIDA 300 MG COMP",unidad:"comprimidos",lote:"L2",vence:"${en(200)}",desde:"${hoy}",consumo:60,movs:[{tipo:"ingreso",cant:60,fecha:"${hoy}"}]}]`);
+    const pedir = texto(w.responder("qué tengo que pedir este mes"));
+    expect(pedir).toContain("IBUPROFENO");
+    expect(pedir).toContain("pedir 60");
+    expect(pedir).not.toContain("ISONIAZIDA");
+    const saldo = texto(w.responder("cuántas gasas tengo"));
+    expect(saldo).toContain("GASA ESTERIL 10X10: 30");
+    const venc = texto(w.responder("qué insumos vencen"));
+    expect(venc).toContain("GASA");
+    const tbc = texto(w.responder("stock de tbc"));
+    expect(tbc).toContain("ISONIAZIDA");
+  });
+});
