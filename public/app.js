@@ -833,6 +833,9 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			onclick: () => formLote(null)
 		}, "+ Ingreso de lote"), el("button", {
 			class: "btn ghost sm",
+			onclick: () => importarPedido("vacuna")
+		}, "📷 Cargar remito con foto o archivos"), el("button", {
+			class: "btn ghost sm",
 			onclick: importarStock
 		}, "📥 Importar remito o Excel"), S.lotes.length ? el("button", {
 			class: "btn ghost sm",
@@ -1675,6 +1678,107 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		}
 		return null;
 	}
+	const RE_COD_STOCK = /\b[A-Z][A-Z0-9]{2,8}\.\d{1,3}\b/;
+	function codigoRemito(t) {
+		const m = RE_COD_STOCK.exec(String(t).toUpperCase());
+		return m ? m[0].replace(/^([A-Z])O(\d)/, "$10$2").replace(/^([A-Z]\d{2}[A-Z]{2})([O])(\d)/, "$10$3") : "";
+	}
+	function catDeProductoRemito(cod, nombre) {
+		const n = norm(nombre), c = String(cod || "").toUpperCase().replace(/O/g, "0").replace(/Z/g, "2");
+		if (/solvente|diluyente|jeringa|aguja|descart|cortopunz/.test(n)) return "insumo";
+		if (/^J07/.test(c) || /^JO7/.test(String(cod || "").toUpperCase()) || /\bvacuna\b|\bvac\b|antigripal/.test(n)) return "vacuna";
+		if (/^J04/.test(c) || /isoniazida|rifampicina|pirazinamida|etambutol|rifapentina|estreptomicina|bedaquilina/.test(n)) return "tbc";
+		if (/^N?I?R\d?C\d/.test(c) || /^NI\.?R|^IR\d|^FA\./.test(c)) return "insumo";
+		if (/^V07/.test(c)) return "insumo";
+		if (/^[A-Z]\d{2}[A-Z]{2}\d{2}/.test(c)) return "medicamento";
+		if (/vacuna|vac\b|antigripal|triple|sabin|hexavalente|pentavalente|neumo|hepatitis|dtp|covid|rotavirus|bcg|hpv/.test(n)) return "vacuna";
+		if (/gasa|guante|barbijo|algodon|tira|lanceta|alcohol|apositos?|venda|sonda|tubo|jabon|termometro|cinta|bolsa/.test(n)) return "insumo";
+		return "medicamento";
+	}
+	function filasRemitoOCASA(texto, ref) {
+		const L = String(texto || "").split(/\n/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+		if (!/ocasa|courier|remitimos a ud/i.test(texto)) return [];
+		const RT = /(\d{1,5})\s+((?=[A-Za-z0-9\-\/]*\d)[A-Za-z0-9][A-Za-z0-9\-\/]{2,})\s+(\d{2}[.\/]\d{2}[.\/]\d{4})/, RT2 = /((?=[A-Za-z0-9\-\/]*\d)[A-Za-z0-9][A-Za-z0-9\-\/]{3,})\s+(\d{2}[.\/]\d{2}[.\/]\d{4})/;
+		const FIN = /valor declarado|observaciones|ref it|hoja n|cai n|firma|aclaraci|recibe|entrega \(|organizaci|r\.?n\.?p|echeverria|documento no|conforme|^i\.?v\.?a|c\.?u\.?i\.?t/i, SKIP = /fecha de (emisi|vto)|emisi.n|cai\b/i;
+		let ini = L.findIndex((x) => /vencimiento/i.test(x));
+		const trip = [];
+		L.forEach((x, i) => {
+			if (SKIP.test(x) || ini >= 0 && i <= ini && !RT.test(x)) return;
+			let m = RT.exec(x), qty = 0, lote = "", fe = "";
+			if (m) {
+				qty = parseInt(m[1], 10);
+				lote = m[2];
+				fe = m[3];
+			} else if (m = RT2.exec(x)) {
+				lote = m[1];
+				fe = m[2];
+			} else return;
+			trip.push({
+				i,
+				qty,
+				lote: lote.toUpperCase(),
+				fe,
+				resto: x.replace(m[0], "")
+			});
+		});
+		const out = [];
+		trip.forEach((t, k) => {
+			const sig = k + 1 < trip.length ? trip[k + 1].i : L.length;
+			const bloque = [t.resto];
+			const tieneNombre = /[A-Za-z]{4,}/.test(t.resto.replace(/\b(N\/?A|NIA|NA|triplcado)\b/gi, ""));
+			for (let j = t.i + 1; j < sig && bloque.length < 5; j++) {
+				if (FIN.test(L[j])) break;
+				if (!tieneNombre || !codigoRemito(L[j]) || !codigoRemito(t.resto)) bloque.push(L[j]);
+				else break;
+			}
+			let txt = bloque.join(" ").replace(/\b(N\/?A|NIA|NA|TRIPLCADO|OBSERVACIONES)\b/gi, " ").replace(/^\s*\d{8}\s+/, "").replace(/\s\d{8}\s/g, " ");
+			const cod = codigoRemito(txt);
+			let nombre = txt;
+			if (cod) {
+				const m2 = RE_COD_STOCK.exec(txt.toUpperCase());
+				if (m2) nombre = txt.slice(m2.index + m2[0].length);
+			}
+			nombre = nombre.replace(/[|!\\]/g, " ").replace(/\/\s*/g, " ").replace(/\s+/g, " ").trim().replace(/^[\s\-.:]+|[\s\-.:]+$/g, "");
+			if (nombre.length < 3) return;
+			const cat = catDeProductoRemito(cod, nombre);
+			const fe = venceDesde(t.fe.replace(/\./g, "/")) || "";
+			let nom = nombre, nota = t.qty ? "" : "no encontré la cantidad";
+			if (cat === "vacuna") {
+				const rv = vacDeTextoStock(norm(nombre));
+				if (rv.vac) nom = rv.vac;
+				else nota = (nota ? nota + "; " : "") + "elegí la vacuna";
+			}
+			out.push({
+				cat,
+				nombre: nom,
+				detalle: nombre,
+				codigo: cod,
+				stock: t.qty,
+				lote: t.lote,
+				vence: fe,
+				modo: "sumar",
+				nota,
+				ref
+			});
+		});
+		return out;
+	}
+	function filasDeTextoProductos(t, cat, nom) {
+		const r = filasRemitoOCASA(t, nom);
+		if (r.length) return r;
+		if (cat === "vacuna") return filasStockDeTexto(t, nom).map((x) => ({
+			cat: "vacuna",
+			nombre: x.vac,
+			codigo: "",
+			stock: x.cant,
+			lote: x.lote,
+			vence: x.vence,
+			modo: "sumar",
+			nota: x.nota || "",
+			ref: nom
+		}));
+		return filasProductoDeTexto(t, cat, nom);
+	}
 	async function leerProductosArchivo(file, cat, prog) {
 		const nom = file.name || "archivo";
 		const ext = (nom.split(".").pop() || "").toLowerCase();
@@ -1685,22 +1789,22 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		if (/^image\//.test(file.type) || /^(jpe?g|png|webp|heic)$/.test(ext)) {
 			prog("Leyendo la foto…");
 			const cv = await imagenACanvas(file);
-			res.filas = filasProductoDeTexto(await ocrDe(cv), cat, nom);
+			res.filas = filasDeTextoProductos(await ocrDe(cv), cat, nom);
 			res.avisos.push("Leí la foto con el lector de imágenes: revisá bien nombres y cantidades.");
 			return res;
 		}
 		if (ext === "pdf") {
 			const r = await textoDePDF(file, prog);
 			if (r.ocr) res.avisos.push("El PDF era una imagen: lo leí con el lector de imágenes, revisalo bien.");
-			res.filas = filasProductoDeTexto(r.texto, cat, nom);
+			res.filas = filasDeTextoProductos(r.texto, cat, nom);
 			return res;
 		}
 		if (ext === "docx") {
-			res.filas = filasProductoDeTexto(await textoDeDocx(file), cat, nom);
+			res.filas = filasDeTextoProductos(await textoDeDocx(file), cat, nom);
 			return res;
 		}
 		if (ext === "txt") {
-			res.filas = filasProductoDeTexto(await file.text(), cat, nom);
+			res.filas = filasDeTextoProductos(await file.text(), cat, nom);
 			return res;
 		}
 		if (/^(xlsx|xls|csv)$/.test(ext)) {
@@ -1736,10 +1840,22 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 						x.lote = "";
 						x.vence = "";
 						x.ref = nom;
+						x.compacto = true;
 						if (cat !== "medicamento" && cat !== "insumo") x.cat = cat;
 					});
 					res.avisos.push("Reconocí el Excel de pedido: el «Stock existente» queda como stock de cada producto.");
-				} else f = filasProductoDeTabla(A, cat, nom) || [];
+				} else if (cat === "vacuna") f = (filasStockDeTabla(A, nom) || []).map((x) => ({
+					cat: "vacuna",
+					nombre: x.vac,
+					codigo: "",
+					stock: x.cant,
+					lote: x.lote,
+					vence: x.vence,
+					modo: x.modo,
+					nota: x.nota || "",
+					ref: nom
+				}));
+				else f = filasProductoDeTabla(A, cat, nom) || [];
 				res.filas.push(...f);
 			}
 			return res;
@@ -1819,7 +1935,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		S.lotes = S.lotes || [];
 		avisos = avisos || [];
 		let conCero = false;
-		const detalle = filas.length <= 40;
+		const detalle = !filas.some((r) => r.compacto);
 		filas.forEach((r) => {
 			r.on = detalle || r.stock > 0;
 		});
@@ -1875,14 +1991,20 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				lista.append(el("div", {
 					class: "card",
 					style: "display:flex;flex-direction:column;gap:6px"
-				}, el("label", { class: "check" }, chk, el("b", {}, "Producto"), r.nota ? el("span", { class: "small muted" }, " · " + r.nota) : null), el("div", { class: "form" }, el("label", { class: "full" }, "Nombre", el("input", {
+				}, el("label", { class: "check" }, chk, el("b", {}, "Producto"), r.nota ? el("span", { class: "small muted" }, " · " + r.nota) : null), el("div", { class: "form" }, r.cat === "vacuna" ? el("label", { class: "full" }, "Vacuna", el("select", { onchange: (e) => {
+					r.nombre = e.target.value;
+				} }, [el("option", { value: "" }, "— elegir —"), ...VACUNAS.map((v) => el("option", {
+					value: v,
+					selected: r.nombre === v
+				}, v))])) : el("label", { class: "full" }, "Nombre", el("input", {
 					value: r.nombre,
 					onchange: (e) => {
 						r.nombre = e.target.value.trim();
 					}
-				})), el("label", {}, "Categoría", el("select", { onchange: (e) => {
+				})), r.detalle && r.cat === "vacuna" ? el("p", { class: "small muted full" }, "El remito dice: " + r.detalle) : null, el("label", {}, "Categoría", el("select", { onchange: (e) => {
 					r.cat = e.target.value;
-				} }, CATEGORIAS_STOCK.filter((x) => x[0] !== "vacuna").map(([k, n]) => el("option", {
+					pintar();
+				} }, CATEGORIAS_STOCK.map(([k, n]) => el("option", {
 					value: k,
 					selected: r.cat === k
 				}, n)))), el("label", {}, "Cantidad", el("input", {
@@ -1934,8 +2056,12 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				toast("No hay nada tildado");
 				return;
 			}
-			if (ok.some((r) => !r.nombre)) {
-				toast("Falta el nombre en alguna fila");
+			if (ok.some((r) => !r.nombre || r.cat === "vacuna" && !VACUNAS.includes(r.nombre))) {
+				toast("Falta el nombre o elegir la vacuna en alguna fila");
+				return;
+			}
+			if (ok.some((r) => r.cat === "vacuna" && !r.lote)) {
+				toast("Falta el lote en alguna vacuna");
 				return;
 			}
 			const res = aplicarPedido(ok);
@@ -1952,6 +2078,19 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			ajustes: 0
 		};
 		rows.forEach((r) => {
+			if (r.cat === "vacuna") {
+				const x = aplicarStock([{
+					vac: r.nombre,
+					lote: (r.lote || "").toUpperCase(),
+					vence: r.vence || "",
+					cant: r.stock,
+					modo: r.modo || "sumar",
+					ref: r.ref || ""
+				}]);
+				res.nuevos += x.nuevos;
+				res.ajustes += x.sumas + x.ajustes;
+				return;
+			}
 			const f = iso(hoy), lote = (r.lote || "").toUpperCase();
 			let ex = S.lotes.find((x) => catStock(x) === r.cat && norm(x.vacuna) === norm(r.nombre) && (x.lote || "") === lote);
 			if (!ex) {
@@ -2209,8 +2348,10 @@ exports.estadoLote = estadoLote;
 exports.exportarStock = exportarStock;
 exports.exportarStockCat = exportarStockCat;
 exports.filasDePedido = filasDePedido;
+exports.filasDeTextoProductos = filasDeTextoProductos;
 exports.filasProductoDeTabla = filasProductoDeTabla;
 exports.filasProductoDeTexto = filasProductoDeTexto;
+exports.filasRemitoOCASA = filasRemitoOCASA;
 exports.filasStockDeTabla = filasStockDeTabla;
 exports.filasStockDeTexto = filasStockDeTexto;
 exports.formLote = formLote;
@@ -2230,7 +2371,7 @@ exports.vacDeTextoStock = vacDeTextoStock;
 exports.venceDesde = venceDesde;
 return exports;
 })({});
-var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
+var CATEGORIAS_STOCK=__mod_03_stock_informe_mjs.CATEGORIAS_STOCK;var catStock=__mod_03_stock_informe_mjs.catStock;var VACUNAS=__mod_03_stock_informe_mjs.VACUNAS;var MOTIVOS_BAJA=__mod_03_stock_informe_mjs.MOTIVOS_BAJA;var MOTIVOS_SALIDA=__mod_03_stock_informe_mjs.MOTIVOS_SALIDA;var vacDe=__mod_03_stock_informe_mjs.vacDe;var usadas=__mod_03_stock_informe_mjs.usadas;var stockLote=__mod_03_stock_informe_mjs.stockLote;var estadoLote=__mod_03_stock_informe_mjs.estadoLote;var alertasStock=__mod_03_stock_informe_mjs.alertasStock;var lotesActivos=__mod_03_stock_informe_mjs.lotesActivos;var abrirStock=__mod_03_stock_informe_mjs.abrirStock;var exportarStockCat=__mod_03_stock_informe_mjs.exportarStockCat;var formLote=__mod_03_stock_informe_mjs.formLote;var movLote=__mod_03_stock_informe_mjs.movLote;var exportarStock=__mod_03_stock_informe_mjs.exportarStock;var CLAVES_STOCK=__mod_03_stock_informe_mjs.CLAVES_STOCK;var venceDesde=__mod_03_stock_informe_mjs.venceDesde;var MAPA_STOCK=__mod_03_stock_informe_mjs.MAPA_STOCK;var vacDeTextoStock=__mod_03_stock_informe_mjs.vacDeTextoStock;var numeroStock=__mod_03_stock_informe_mjs.numeroStock;var filasStockDeTabla=__mod_03_stock_informe_mjs.filasStockDeTabla;var filasStockDeTexto=__mod_03_stock_informe_mjs.filasStockDeTexto;var leerStockArchivo=__mod_03_stock_informe_mjs.leerStockArchivo;var importarStock=__mod_03_stock_informe_mjs.importarStock;var importarPedido=__mod_03_stock_informe_mjs.importarPedido;var filasDePedido=__mod_03_stock_informe_mjs.filasDePedido;var filasProductoDeTexto=__mod_03_stock_informe_mjs.filasProductoDeTexto;var filasRemitoOCASA=__mod_03_stock_informe_mjs.filasRemitoOCASA;var filasDeTextoProductos=__mod_03_stock_informe_mjs.filasDeTextoProductos;var filasProductoDeTabla=__mod_03_stock_informe_mjs.filasProductoDeTabla;var leerProductosArchivo=__mod_03_stock_informe_mjs.leerProductosArchivo;var revisarPedido=__mod_03_stock_informe_mjs.revisarPedido;var aplicarPedido=__mod_03_stock_informe_mjs.aplicarPedido;var revisarStock=__mod_03_stock_informe_mjs.revisarStock;var aplicarStock=__mod_03_stock_informe_mjs.aplicarStock;var avisoTemprano=__mod_03_stock_informe_mjs.avisoTemprano;var contraindicacion=__mod_03_stock_informe_mjs.contraindicacion;var GRUPOS_EDAD=__mod_03_stock_informe_mjs.GRUPOS_EDAD;var abrirInforme=__mod_03_stock_informe_mjs.abrirInforme;
 var __mod_04_pdf_mjs = (function(exports) {
 
 Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
