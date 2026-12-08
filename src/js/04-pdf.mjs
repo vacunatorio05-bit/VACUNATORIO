@@ -243,3 +243,5 @@ async function certificadosPDF(lista,nombre,opt){
   return guardarArchivo(nombre+"_"+iso(hoy)+".pdf",doc.output("blob"),"application/pdf"); }
 function vacunadosEn(lista,desde,hasta){ return lista.filter(p=>(p.historial||[]).some(h=>(!desde||h.fecha>=desde)&&(!hasta||h.fecha<=hasta))); }
 
+
+export { aplicacionesDe, dibujarCarnet, slug, telWA, registrosConstancia, textoConstancia, dibujarConstancia, constanciaDialogo, marcaDeAgua, ORDEN_VAC, rangoVac, CARNET_NINOS, CARNET_ADULTOS, claveDosis, dibujarCarnetNuevo, R, CPL, COVER_Y, _imgsCarnet, imgCarnet, asignarCarnet, dibujarCarnetPlantilla, dibujarConstanciaVisita, constanciaVisitaPDF, carnetPDF, certificadosPDF, vacunadosEn };
