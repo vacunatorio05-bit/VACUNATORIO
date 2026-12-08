@@ -172,11 +172,15 @@ function abrirSala(){
       tarjeta("💉 Vacunación",fila(num(D.dosis,"dosis aplicadas"),num(D.vacunados,"personas vacunadas"),num(D.pctAldia!=null?D.pctAldia+"%":"—","con esquema al día (padrón cargado)")),lista(D.porVac)),
       tarjeta("📋 Padrones y crónicos",fila(num(D.cronicos,"crónicos en padrón"),num(D.cronicosSin,"sin control reciente",D.cronicosSin?rojo:"")),D.padrones.length?el("div",{class:"small"},D.padrones.map(g=>g.n+": "+g.total+(g.controlados!=null?" ("+g.controlados+" controlados)":"")+(g.atrasados?" · "+g.atrasados+" atrasados":"")).join(" · ")):el("div",{class:"small muted"},"Todavía no hay padrones cargados."),el("button",{class:"btn ghost sm",type:"button",onclick:abrirPadrones},"Abrir Padrones")),
       tarjeta("🩺 Vigilancia",fila(num(D.casos,"casos"),num(D.casosSinNotif,"sin notificar al SNVS",D.casosSinNotif?rojo:"")),...D.alertas.map(a=>el("div",{class:"note",style:"background:#fde8e8;color:#222"},"⚠ "+a)),lista(D.casosPat),D.casosBarrio.length?el("div",{class:"small"},"Por barrio: "+D.casosBarrio.slice(0,6).map(([k,v])=>k+" "+v).join(" · ")):null,D.casosSE.length?el("div",{class:"small"},"Por semana: "+D.casosSE.map(([k,v])=>k+" "+v).join(" · ")):null,el("button",{class:"btn ghost sm",type:"button",onclick:abrirVigilancia},"Abrir Vigilancia")),
+      salaTarjetaAlertas(),
+      salaTarjetaTendencia(SALA_P),
+      salaTarjetaSemanas(),
+      salaTarjetaGripe(),
       tarjeta("📍 Visitas",fila(num(D.visitas,"visitas hechas"),num(D.visitasVolver,"para volver o sin encontrar")),lista(D.visitasRes)),
       tarjeta("📦 Stock",fila(num(D.stockBajo.length,"vacunas con stock bajo",D.stockBajo.length?rojo:""),num(D.vencidos.length,"con dosis vencidas",D.vencidos.length?rojo:""),num(D.porVencer.length,"por vencer")),D.stockBajo.length?el("div",{class:"small"},"Stock bajo: "+D.stockBajo.join(", ")):null,D.porVencer.length?el("div",{class:"small"},"Por vencer: "+D.porVencer.join(", ")):null),
       tarjeta("❄️ Cadena de frío",fila(num(D.frioLecturas,"lecturas"),num(D.frioFuera,"fuera de 2–8 °C",D.frioFuera?rojo:""),num(D.frioDias,"días con alerta",D.frioDias?rojo:"")))); }
   c.append(el("p",{class:"small muted"},"Todo se calcula en este celular y solo muestra números, sin nombres de pacientes."),el("label",{},"Período",sel),
-    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>salaPDF(D)},"📄 Bajar PDF"),el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(salaFilas(D),"sala_de_situacion_"+SALA_P+"_"+iso(hoy))},"⬇ Excel")),cuerpo);
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>salaPDF(D)},"📄 Bajar PDF"),el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas([...salaFilas(D),...salaFilasTend(SALA_P)],"sala_de_situacion_"+SALA_P+"_"+iso(hoy))},"⬇ Excel")),cuerpo);
   pintar(); abrirOverlay("Sala de situación",c); }
 function cargarPadronDesdeArchivo(){
   const sel=new Set(); const caja=el("div",{class:"chips",style:"gap:6px"}); const btn=el("div");

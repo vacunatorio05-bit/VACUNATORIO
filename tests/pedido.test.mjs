@@ -100,3 +100,47 @@ describe("Planilla C2 semanal (datos inventados)", () => {
     expect(t).toContain("Planilla C2");
   });
 });
+
+describe("Sala de situación: comparación y semáforo (datos inventados)", () => {
+  it("clasifica como el Boletín Nacional", () => {
+    expect(w.eval("salaSemaforo(5,3)").k).toBe("poca");
+    expect(w.eval("salaSemaforo(100,50)").k).toBe("alto");
+    expect(w.eval("salaSemaforo(130,100)").k).toBe("aumento");
+    expect(w.eval("salaSemaforo(105,100)").k).toBe("esperado");
+    expect(w.eval("salaSemaforo(60,100)").k).toBe("bajo");
+    expect(w.eval("salaSemaforo(40,0)").k).toBe("aumento");
+  });
+  it("el período anterior tiene la misma duración", () => {
+    const r = w.eval('salaRangos("mes")');
+    const dias = (x) => Math.round((new Date(x[1]) - new Date(x[0])) / 86400000) + 1;
+    expect(dias(r.ant)).toBe(dias(r.act));
+    expect(r.aa[0].slice(0, 4)).toBe(String(Number(r.act[0].slice(0, 4)) - 1));
+  });
+});
+
+describe("Sala de situación: series por semana (datos inventados)", () => {
+  it("devuelve 12 semanas seguidas y cuenta dosis y casos", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.pacientes=[{id:"p1",apellido:"Prueba",nombre:"Uno",nac:"2020-01-01",historial:[{dosis:CAL[0].id,fecha:"${hoy}"},{dosis:CAL[0].id,fecha:"${hoy}"}]}]; S.casos=[{id:"c1",patologia:"varicela",estado:"confirmado",inicio:"${hoy}"}]`);
+    const s = w.eval("salaSeries(12)");
+    expect(s.length).toBe(12);
+    expect(s[11].dosis).toBe(2);
+    expect(s[11].casos).toBe(1);
+  });
+});
+
+describe("Alertas epidemiológicas y gripe (datos inventados)", () => {
+  it("las alertas quedan ordenadas por fecha y Gerónimo las lista", () => {
+    w.eval(`S.alertasEpi=[{id:"a1",fecha:"2026-11-18",titulo:"Alerta sarampión",fuente:"Epidemiología"},{id:"a2",fecha:"2026-12-01",titulo:"Alerta IRA"}]`);
+    expect(w.eval("alertasEpi()[0].titulo")).toBe("Alerta IRA");
+    const t = w.responder("alertas epidemiológicas").map((x) => (x && x.textContent) || "").join(" ");
+    expect(t).toContain("Alerta sarampión");
+  });
+  it("tablero de gripe cuenta dosis antigripales del año", () => {
+    const hoy = w.eval("iso(hoy)");
+    w.eval(`S.pacientes=[{id:"p1",apellido:"Prueba",nombre:"Uno",nac:"1950-01-01",historial:[{dosis:"gripe_65",fecha:"${hoy}"}]}]`);
+    const g = w.eval("salaGripe()");
+    expect(g.dosis).toBe(1);
+    expect(g.personas).toBe(1);
+  });
+});

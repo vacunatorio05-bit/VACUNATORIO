@@ -9432,11 +9432,15 @@ function abrirSala(){
       tarjeta("💉 Vacunación",fila(num(D.dosis,"dosis aplicadas"),num(D.vacunados,"personas vacunadas"),num(D.pctAldia!=null?D.pctAldia+"%":"—","con esquema al día (padrón cargado)")),lista(D.porVac)),
       tarjeta("📋 Padrones y crónicos",fila(num(D.cronicos,"crónicos en padrón"),num(D.cronicosSin,"sin control reciente",D.cronicosSin?rojo:"")),D.padrones.length?el("div",{class:"small"},D.padrones.map(g=>g.n+": "+g.total+(g.controlados!=null?" ("+g.controlados+" controlados)":"")+(g.atrasados?" · "+g.atrasados+" atrasados":"")).join(" · ")):el("div",{class:"small muted"},"Todavía no hay padrones cargados."),el("button",{class:"btn ghost sm",type:"button",onclick:abrirPadrones},"Abrir Padrones")),
       tarjeta("🩺 Vigilancia",fila(num(D.casos,"casos"),num(D.casosSinNotif,"sin notificar al SNVS",D.casosSinNotif?rojo:"")),...D.alertas.map(a=>el("div",{class:"note",style:"background:#fde8e8;color:#222"},"⚠ "+a)),lista(D.casosPat),D.casosBarrio.length?el("div",{class:"small"},"Por barrio: "+D.casosBarrio.slice(0,6).map(([k,v])=>k+" "+v).join(" · ")):null,D.casosSE.length?el("div",{class:"small"},"Por semana: "+D.casosSE.map(([k,v])=>k+" "+v).join(" · ")):null,el("button",{class:"btn ghost sm",type:"button",onclick:abrirVigilancia},"Abrir Vigilancia")),
+      salaTarjetaAlertas(),
+      salaTarjetaTendencia(SALA_P),
+      salaTarjetaSemanas(),
+      salaTarjetaGripe(),
       tarjeta("📍 Visitas",fila(num(D.visitas,"visitas hechas"),num(D.visitasVolver,"para volver o sin encontrar")),lista(D.visitasRes)),
       tarjeta("📦 Stock",fila(num(D.stockBajo.length,"vacunas con stock bajo",D.stockBajo.length?rojo:""),num(D.vencidos.length,"con dosis vencidas",D.vencidos.length?rojo:""),num(D.porVencer.length,"por vencer")),D.stockBajo.length?el("div",{class:"small"},"Stock bajo: "+D.stockBajo.join(", ")):null,D.porVencer.length?el("div",{class:"small"},"Por vencer: "+D.porVencer.join(", ")):null),
       tarjeta("❄️ Cadena de frío",fila(num(D.frioLecturas,"lecturas"),num(D.frioFuera,"fuera de 2–8 °C",D.frioFuera?rojo:""),num(D.frioDias,"días con alerta",D.frioDias?rojo:"")))); }
   c.append(el("p",{class:"small muted"},"Todo se calcula en este celular y solo muestra números, sin nombres de pacientes."),el("label",{},"Período",sel),
-    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>salaPDF(D)},"📄 Bajar PDF"),el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas(salaFilas(D),"sala_de_situacion_"+SALA_P+"_"+iso(hoy))},"⬇ Excel")),cuerpo);
+    el("div",{class:"toolbar"},el("button",{class:"btn",type:"button",onclick:()=>salaPDF(D)},"📄 Bajar PDF"),el("button",{class:"btn ghost",type:"button",onclick:()=>exportarFilas([...salaFilas(D),...salaFilasTend(SALA_P)],"sala_de_situacion_"+SALA_P+"_"+iso(hoy))},"⬇ Excel")),cuerpo);
   pintar(); abrirOverlay("Sala de situación",c); }
 function cargarPadronDesdeArchivo(){
   const sel=new Set(); const caja=el("div",{class:"chips",style:"gap:6px"}); const btn=el("div");
@@ -12311,9 +12315,13 @@ function respSala(n,b){ const per=/(ano|año)/.test(n)?"anio":/3 meses|trimestre
     el("p",{class:"small muted"},"Solo números, sin nombres."),b("📈 Abrir Sala de situación",abrirSala)]; }
 function respC2(n,b){ const p=c2Pendiente(); const r=c2Semana(c2SemanaAnterior().id); const tot=r?C2_FILAS.reduce((t,_,i)=>t+c2Total(r.filas&&r.filas[i]),0):0;
   return [el("p",{},el("b",{},"Planilla C2: "+(p?(p.atrasada?"la de la SE "+p.se+" está ATRASADA (debía mandarse hasta el "+fmt(p.vence)+")":"la de la SE "+p.se+" está pendiente (se manda hasta el "+fmt(p.vence)+")"):"la última semana ya figura como enviada"))),el("p",{class:"small muted"},"Casos cargados en esa semana: "+tot+(r&&r.negativa?" (marcada sin casos)":"")+"."),b("📋 Abrir planilla C2",()=>abrirC2())]; }
+function respAlertasEpi(n,b){ const L=alertasEpi().slice(0,6); return [el("p",{},el("b",{},"Alertas y comunicaciones epidemiológicas: "+alertasEpi().length)),L.length?el("ul",{},L.map(a=>el("li",{},fmt(a.fecha)+" · "+a.titulo+(a.fuente?" ("+a.fuente+")":"")))):el("p",{},"No cargaste ninguna todavía."),b("🚨 Abrir alertas",abrirAlertasEpi)]; }
+function respGripe(n,b){ const G=salaGripe(); return [el("p",{},el("b",{},"Campaña antigripal "+G.anio+": "+G.dosis+" dosis a "+G.personas+" personas")),G.porGrupo.length?el("ul",{},G.porGrupo.map(([k,v])=>el("li",{},k+": "+v))):null,el("p",{},G.faltan+" personas del padrón todavía sin la antigripal."),b("📈 Abrir Sala de situación",abrirSala)].filter(Boolean); }
 function todoRespuesta(q,n){
   const b=(t,f)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:f},t);
   try{
+    if(/\b(alertas?|comunicaciones?) (epidemiolog\w*|de epidemiologia|recibid\w*)|alertas? epi/.test(n)) return respAlertasEpi(n,b);
+    if(/\b(antigripal\w*|gripe|campana de gripe)\b/.test(n)&&/(campana|cuantas?|cuantos|faltan|tablero|como vamos|avance|cobertura)/.test(n)&&!/\b(stock|lote|quedan|vence\w*)\b/.test(n)) return respGripe(n,b);
     if(/\b(c2|planilla semanal|planilla c 2)\b/.test(n)) return respC2(n,b);
     if(/\bturnos?\b/.test(n)&&!/(dosis|stock|lote)/.test(n)) return respTurnos(n,b);
     if(/\b(heladeras?|temperaturas?|cadena de frio)\b/.test(n)&&/(hoy|fuera|ultim\w*|falta\w*|cargu\w*|lectur\w*|registr\w*|como (esta|estan|anda)|estado|rango|cuanto|cuantas)/.test(n)&&!/(corte|sin luz|rota|plan de contingencia|que hago|que se hace)/.test(n)) return respFrio(n,b);
@@ -12369,3 +12377,82 @@ function c2Fila(id,i){ const [anio,se]=id.split("-").map(Number); const r=c2Sema
     el("label",{},"Total de casos",inT),el("p",{class:"small muted"},"Si querés, cargá también por grupo de edad: el total se calcula solo."),el("div",{class:"form"},ins),
     el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{ const g=ins.map(l=>parseInt(l.querySelector("input").value,10)||0); const t=parseInt(inT.value,10)||0; const suma=g.reduce((a,b)=>a+b,0); if(suma||t){ r.filas[i]={g:suma?g:[],t:suma?suma:t}; r.negativa=false; } else delete r.filas[i]; save(); abrirC2(id); }},"Guardar"),el("button",{class:"btn ghost",onclick:()=>abrirC2(id)},"Cancelar")));
   abrirOverlay(C2_FILAS[i][0],c); }
+/* ===================== SALA DE SITUACIÓN: TENDENCIA (comparación con otros períodos) =====================
+   Compara el período elegido con el período inmediato anterior (misma duración) y con el mismo período del año anterior.
+   Semáforo como el Boletín Epidemiológico Nacional: por encima (>+40 %), en aumento (+20 a +40 %), dentro de lo esperado (±20 %), por debajo (<−20 %);
+   «poca cantidad» cuando hay menos de 30 casos. Solo números, sin nombres. */
+function salaRangos(per){ const d=salaDesde(per), h=iso(hoy); const A=new Date(d+"T00:00:00Z"), B=new Date(h+"T00:00:00Z"); const dias=Math.round((B-A)/86400000)+1;
+  const finAnt=new Date(A.getTime()-86400000), iniAnt=new Date(finAnt.getTime()-(dias-1)*86400000);
+  const yy=s=>{ const x=new Date(s+"T00:00:00Z"); x.setUTCFullYear(x.getUTCFullYear()-1); return x.toISOString().slice(0,10); };
+  return {act:[d,h],ant:[iniAnt.toISOString().slice(0,10),finAnt.toISOString().slice(0,10)],aa:[yy(d),yy(h)],dias}; }
+function salaConteos(r){ const en=f=>f&&f>=r[0]&&f<=r[1]; const o={dosis:0,casos:0,visitas:0,frioFuera:0,pat:{}};
+  (S.pacientes||[]).filter(p=>p&&p.deleted!==true&&!p.ejemplo).forEach(p=>(p.historial||[]).forEach(h=>{ if(en(h.fecha)) o.dosis++; }));
+  vigCasos().filter(c=>c.estado!=="descartado"&&en(vigFechaBase(c))).forEach(c=>{ o.casos++; o.pat[c.patologia]=(o.pat[c.patologia]||0)+1; });
+  o.visitas=(S.visitas||[]).filter(v=>!v.ejemplo&&v.deleted!==true&&en(v.fecha)).length;
+  o.frioFuera=(S.frio||[]).filter(x=>x&&x.deleted!==true&&en(x.fecha)&&(x.temp<2||x.temp>8)).length; return o; }
+function salaSemaforo(a,ref){ if(a<30&&ref<30) return {k:"poca",t:"Poca cantidad (menos de 30)",c:""};
+  if(ref===0) return a>0?{k:"aumento",t:"En aumento (antes no había)",c:"warn"}:{k:"esperado",t:"Sin casos",c:"ok"};
+  const p=Math.round((a-ref)/ref*100); if(p>40) return {k:"alto",t:"Por encima de lo esperado (+"+p+"%)",c:"bad"}; if(p>20) return {k:"aumento",t:"En aumento (+"+p+"%)",c:"warn"}; if(p<-20) return {k:"bajo",t:"Por debajo ("+p+"%)",c:"ok"}; return {k:"esperado",t:"Dentro de lo esperado ("+(p>0?"+":"")+p+"%)",c:"ok"}; }
+function salaTendencia(per){ const R=salaRangos(per); const A=salaConteos(R.act), P=salaConteos(R.ant), Y=salaConteos(R.aa); const hayAA=(Y.dosis+Y.casos+Y.visitas+Y.frioFuera)>0;
+  const ids=[...new Set([...Object.keys(A.pat),...Object.keys(P.pat),...Object.keys(Y.pat)])]; const nom=id=>((VIG_PAT.find(x=>x.id===id)||{}).n)||id;
+  const filas=[{n:"Dosis aplicadas",a:A.dosis,p:P.dosis,y:Y.dosis,sem:false},{n:"Visitas hechas",a:A.visitas,p:P.visitas,y:Y.visitas,sem:false},{n:"Casos de vigilancia (total)",a:A.casos,p:P.casos,y:Y.casos,sem:true},
+    ...ids.map(id=>({n:"· "+nom(id),a:A.pat[id]||0,p:P.pat[id]||0,y:Y.pat[id]||0,sem:true})),{n:"Lecturas de frío fuera de 2–8 °C",a:A.frioFuera,p:P.frioFuera,y:Y.frioFuera,sem:true}];
+  filas.forEach(f=>{ f.ref=hayAA?f.y:f.p; f.sf=f.sem?salaSemaforo(f.a,f.ref):null; });
+  return {R,filas,hayAA}; }
+function salaTarjetaTendencia(per){ const T=salaTendencia(per); const fm=r=>fmt(r[0]).slice(0,5)+" al "+fmt(r[1]).slice(0,5);
+  const flecha=f=>{ const r=f.ref; if(r===0&&f.a===0) return "="; if(r===0) return "↑ nuevo"; const p=Math.round((f.a-r)/r*100); return (p>0?"↑ +":p<0?"↓ ":"= ")+p+"%"; };
+  const filas=T.filas.map(f=>el("div",{style:"display:flex;justify-content:space-between;gap:8px;align-items:center;flex-wrap:wrap;border-top:1px solid var(--line,#8884);padding-top:6px"},
+    el("div",{style:"flex:1;min-width:150px"},el("b",{},f.n),el("div",{class:"small muted"},"ahora "+f.a+" · "+(T.hayAA?"mismo período del año pasado ":"período anterior ")+f.ref)),
+    f.sf?el("span",{class:"chip "+f.sf.c},f.sf.t):el("span",{class:"chip"},flecha(f))));
+  return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:8px"},el("b",{},"📈 Comparación"),
+    el("div",{class:"small muted"},"Período actual "+fm(T.R.act)+" contra "+(T.hayAA?"el mismo período del año anterior ("+fm(T.R.aa)+").":"el período anterior de igual duración ("+fm(T.R.ant)+"). Todavía no hay datos del año pasado.")),
+    ...filas,el("div",{class:"small muted"},"Semáforo como el Boletín Epidemiológico Nacional: por encima (más de +40 %), en aumento (+20 a +40 %), dentro de lo esperado (±20 %), por debajo (menos de −20 %). Con menos de 30 casos se marca «poca cantidad»: con pocos números, las variaciones engañan.")); }
+function salaFilasTend(per){ const T=salaTendencia(per); return T.filas.map(f=>({Sección:"Comparación",Indicador:f.n.replace("· ","")+" (ahora / "+(T.hayAA?"año anterior":"período anterior")+")",Valor:f.a+" / "+f.ref+(f.sf?" · "+f.sf.t:"")})); }
+
+/* ---- Gráficos por semana epidemiológica (últimas 12 semanas) ---- */
+function salaSeries(n){ n=n||12; const s0=semanaEpi(iso(hoy)); const sem=[]; let a=s0.anio,k=s0.se;
+  for(let i=0;i<n;i++){ sem.unshift({anio:a,se:k,id:c2Id(a,k)}); k--; if(k<1){ a--; k=semanaEpi(iso(new Date(Date.UTC(a,11,28)))).se; } }
+  const idx={}; sem.forEach((x,i)=>{ x.casos=0; x.dosis=0; idx[x.id]=i; });
+  vigCasos().filter(c=>c.estado!=="descartado").forEach(c=>{ const i=idx[vigSE(c)]; if(i!=null) sem[i].casos++; });
+  (S.pacientes||[]).filter(p=>p&&p.deleted!==true&&!p.ejemplo).forEach(p=>(p.historial||[]).forEach(h=>{ const q=semanaEpi(h.fecha); if(!q) return; const i=idx[c2Id(q.anio,q.se)]; if(i!=null) sem[i].dosis++; }));
+  return sem; }
+function salaBarras(sem,campo,titulo,color){ const max=Math.max(1,...sem.map(x=>x[campo])); const W=300,H=110,bw=W/sem.length;
+  const ns="http://www.w3.org/2000/svg"; const mk=(t,a)=>{ const e=document.createElementNS(ns,t); Object.entries(a).forEach(([k,v])=>e.setAttribute(k,v)); return e; };
+  const svg=mk("svg",{viewBox:"0 0 "+W+" "+(H+22),width:"100%",role:"img","aria-label":titulo+": "+sem.map(x=>"SE "+x.se+" "+x[campo]).join(", ")});
+  sem.forEach((x,i)=>{ const h=Math.round((x[campo]/max)*(H-16)); const bx=i*bw+3; svg.append(mk("rect",{x:bx,y:H-h,width:bw-6,height:h,rx:2,fill:color}));
+    const t1=mk("text",{x:bx+(bw-6)/2,y:H-h-3,"text-anchor":"middle","font-size":"9",fill:"currentColor"}); t1.textContent=x[campo]; svg.append(t1);
+    const t2=mk("text",{x:bx+(bw-6)/2,y:H+12,"text-anchor":"middle","font-size":"9",fill:"currentColor"}); t2.textContent=x.se; svg.append(t2); });
+  return el("div",{},el("div",{class:"small"},el("b",{},titulo)),svg); }
+function salaTarjetaSemanas(){ const sem=salaSeries(12); const hay=sem.some(x=>x.casos||x.dosis);
+  return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:10px"},el("b",{},"📊 Por semana epidemiológica (últimas 12)"),
+    hay?salaBarras(sem,"dosis","Dosis aplicadas por semana","var(--accent,#1D6FA5)"):null,hay?salaBarras(sem,"casos","Casos de vigilancia por semana","#b42318"):null,
+    hay?null:el("div",{class:"small muted"},"Todavía no hay datos para graficar."),el("div",{class:"small muted"},"El número de abajo es la semana epidemiológica (SE).")); }
+
+/* ---- Campaña antigripal (tablero) ---- */
+function salaGripe(){ const y=String(hoy.getFullYear()); const porGrupo={}, porMes={}; let dosis=0; const quienes=new Set();
+  const vivos=(S.pacientes||[]).filter(p=>p&&p.deleted!==true&&!p.ejemplo);
+  vivos.forEach(p=>(p.historial||[]).forEach(h=>{ if(!h.fecha||h.fecha.slice(0,4)!==y) return; const r=CAL.find(x=>x.id===h.dosis); if(!r||r.familia!=="gripe") return; dosis++; quienes.add(p.id); const g=r.grupo||"Otros"; porGrupo[g]=(porGrupo[g]||0)+1; const m=h.fecha.slice(5,7); porMes[m]=(porMes[m]||0)+1; }));
+  let faltan=0; vivos.forEach(p=>{ try{ const r=resumen(p); if([...r.atrasada,...r.pendiente].some(x=>x.vac==="Antigripal")) faltan++; }catch(e){} });
+  return {anio:y,dosis,personas:quienes.size,faltan,porGrupo:Object.entries(porGrupo).sort((a,b)=>b[1]-a[1]),porMes}; }
+function salaTarjetaGripe(){ const G=salaGripe(); const meses=["01","02","03","04","05","06","07","08","09","10","11","12"].map(m=>({se:["E","F","M","A","M","J","J","A","S","O","N","D"][+m-1],v:G.porMes[m]||0})); const hay=G.dosis>0;
+  return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:8px"},el("b",{},"🤧 Campaña antigripal "+G.anio),
+    el("div",{style:"display:flex;gap:8px;flex-wrap:wrap"},el("div",{class:"card",style:"padding:10px;flex:1;min-width:120px"},el("div",{style:"font-size:26px;font-weight:800"},String(G.dosis)),el("div",{class:"small muted"},"dosis aplicadas")),el("div",{class:"card",style:"padding:10px;flex:1;min-width:120px"},el("div",{style:"font-size:26px;font-weight:800"},String(G.personas)),el("div",{class:"small muted"},"personas vacunadas")),el("div",{class:"card",style:"padding:10px;flex:1;min-width:120px"},el("div",{style:"font-size:26px;font-weight:800;color:"+(G.faltan?"#b42318":"inherit")},String(G.faltan)),el("div",{class:"small muted"},"del padrón aún sin vacunar"))),
+    G.porGrupo.length?el("div",{class:"small"},"Por grupo: "+G.porGrupo.map(([k,v])=>k+" "+v).join(" · ")):el("div",{class:"small muted"},"Todavía no hay antigripales cargadas este año."),
+    hay?salaBarras(meses.map(m=>({se:m.se,v:m.v})).map(x=>({se:x.se,v:x.v,dosis:x.v})),"dosis","Dosis por mes","var(--accent,#1D6FA5)"):null); }
+
+/* ---- Alertas y comunicaciones epidemiológicas con fecha (las que recibís de Epidemiología) ---- */
+function alertasEpi(){ S.alertasEpi=Array.isArray(S.alertasEpi)?S.alertasEpi:[]; return S.alertasEpi.filter(x=>x&&!x.deleted).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")); }
+function abrirAlertasEpi(){ const L=alertasEpi(); const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"},
+  el("p",{class:"small muted"},"Anotá acá las alertas y comunicaciones que recibís (por ejemplo «Sarampión 18/11», «IRA», «Dengue»). Quedan con su fecha para la Sala de situación y Gerónimo."),
+  el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>formAlertaEpi(null)},"➕ Nueva alerta")));
+  if(!L.length) c.append(el("div",{class:"card"},el("p",{},"Todavía no cargaste alertas.")));
+  else c.append(el("div",{class:"list"},L.map(a=>el("button",{class:"row",type:"button",onclick:()=>formAlertaEpi(a)},el("div",{class:"main"},el("div",{class:"name"},a.titulo),el("div",{class:"small muted"},fmt(a.fecha)+(a.fuente?" · "+a.fuente:"")+(a.nota?" · "+a.nota:"")))))));
+  abrirOverlay("Alertas epidemiológicas",c); }
+function formAlertaEpi(a){ const nuevo=!a; const d=a||{id:uid(),fecha:iso(hoy),titulo:"",fuente:"",nota:""};
+  const f=el("form",{class:"form card"},el("label",{class:"full"},"Título",el("input",{id:"ae-t",required:true,value:d.titulo,placeholder:"Ej.: Alerta sarampión"})),el("label",{},"Fecha",el("input",{id:"ae-f",type:"date",value:d.fecha,required:true})),el("label",{},"Quién la mandó",el("input",{id:"ae-s",value:d.fuente,placeholder:"Ej.: Epidemiología de Salta"})),el("label",{class:"full"},"Nota",el("input",{id:"ae-n",value:d.nota})),
+    el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},"Guardar"),nuevo?null:el("button",{class:"btn danger",type:"button",onclick:()=>{ pedirPinAdmin(()=>{ d.deleted=true; save(); abrirAlertasEpi(); },"Borrar alerta"); }},"Borrar")));
+  f.addEventListener("submit",e=>{ e.preventDefault(); d.titulo=f.querySelector("#ae-t").value.trim(); d.fecha=f.querySelector("#ae-f").value; d.fuente=f.querySelector("#ae-s").value.trim(); d.nota=f.querySelector("#ae-n").value.trim(); if(nuevo){ S.alertasEpi=S.alertasEpi||[]; S.alertasEpi.push(d); } save(); abrirAlertasEpi(); });
+  abrirOverlay(nuevo?"Nueva alerta":"Alerta",f); }
+function salaTarjetaAlertas(){ const L=alertasEpi().slice(0,4); return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:6px"},el("b",{},"🚨 Alertas y comunicaciones"),
+  L.length?el("div",{class:"small"},L.map(a=>fmt(a.fecha)+" · "+a.titulo+(a.fuente?" ("+a.fuente+")":"")).join("  |  ")):el("div",{class:"small muted"},"Sin alertas cargadas."),
+  el("button",{class:"btn ghost sm",type:"button",onclick:abrirAlertasEpi},"Ver y cargar alertas")); }
