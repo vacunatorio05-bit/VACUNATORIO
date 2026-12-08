@@ -77,3 +77,31 @@ function formAlertaEpi(a){ const nuevo=!a; const d=a||{id:uid(),fecha:iso(hoy),t
 function salaTarjetaAlertas(){ const L=alertasEpi().slice(0,4); return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:6px"},el("b",{},"🚨 Alertas y comunicaciones"),
   L.length?el("div",{class:"small"},L.map(a=>fmt(a.fecha)+" · "+a.titulo+(a.fuente?" ("+a.fuente+")":"")).join("  |  ")):el("div",{class:"small muted"},"Sin alertas cargadas."),
   el("button",{class:"btn ghost sm",type:"button",onclick:abrirAlertasEpi},"Ver y cargar alertas")); }
+
+/* ---- Población ESTIMADA del área y tasas por 100.000 ----
+   Fuente: planilla «Población estimada 2026» del Nodo Castañares. Es una ESTIMACIÓN, no un dato real: se puede corregir desde la Sala. */
+const POB_GRUPOS=["< 1 año","1 año","2 a 4","5 a 9","10 a 14","15 a 19","20 a 49","50 a 64","65 y más"];
+const POB_EST_2026={c41:{g:[389,372,1074,1890,1968,2092,8656,2508,1615],total:20564,mef:5758},c55:{g:[129,159,645,1429,1687,1498,8281,2265,1166],total:17259,mef:4833}};
+function poblacionCentro(){ const id=centroActualId(); const a=(S.ajustes=S.ajustes||{}); const o=a.poblacion&&a.poblacion[id]; if(o&&o.total>0) return {...o,id,editada:true}; const d=POB_EST_2026[id]; return d?{...d,id,editada:false}:{g:[],total:0,mef:0,id,editada:false}; }
+function tasa100k(casos,pob){ return pob>0?Math.round(casos/pob*100000*10)/10:null; }
+function salaTasas(per){ const R=salaRangos(per); const A=salaConteos(R.act); const P=poblacionCentro(); const vivos=(S.pacientes||[]).filter(p=>p&&p.deleted!==true&&!p.ejemplo);
+  const ids=Object.keys(A.pat); const nom=id=>((VIG_PAT.find(x=>x.id===id)||{}).n)||id; const quienes=new Set();
+  vivos.forEach(p=>(p.historial||[]).forEach(h=>{ if(h.fecha&&h.fecha>=R.act[0]&&h.fecha<=R.act[1]) quienes.add(p.id); }));
+  return {P,casos:A.casos,tasa:tasa100k(A.casos,P.total),porPat:ids.map(id=>({n:nom(id),casos:A.pat[id],tasa:tasa100k(A.pat[id],P.total)})).sort((a,b)=>b.casos-a.casos),
+    dosisPor1000:P.total>0?Math.round(A.dosis/P.total*10000)/10:null,vacunadosPct:P.total>0?Math.round(quienes.size/P.total*1000)/10:null,padronPct:P.total>0?Math.round(vivos.length/P.total*1000)/10:null,vivos:vivos.length,dosis:A.dosis,vacunados:quienes.size}; }
+function salaTarjetaTasas(per){ const T=salaTasas(per); const c=centroPorId(centroActualId());
+  return el("div",{class:"card",style:"display:flex;flex-direction:column;gap:8px"},el("b",{},"👥 Población estimada y tasas"),
+    el("div",{class:"small"},c.corto+": población estimada "+T.P.total.toLocaleString("es-AR")+" habitantes"+(T.P.editada?" (corregida por vos)":" (planilla 2026 del Nodo Castañares)")+". ",el("b",{},"Es una estimación, no un dato real.")),
+    T.P.total>0?el("div",{class:"small"},"Tasa de casos en el período: "+(T.tasa!=null?T.tasa+" cada 100.000 habitantes":"—")+" ("+T.casos+" casos)."+(T.porPat.length?" Por enfermedad: "+T.porPat.slice(0,6).map(x=>x.n+" "+x.tasa).join(" · ")+".":"")):el("div",{class:"small muted"},"Cargá la población estimada para ver las tasas."),
+    T.P.total>0?el("div",{class:"small"},"Dosis aplicadas: "+T.dosisPor1000+" cada 1.000 habitantes · personas vacunadas: "+T.vacunadosPct+"% de la población estimada · padrón cargado en la app: "+T.vivos+" personas ("+T.padronPct+"%)."):null,
+    el("div",{class:"small muted"},"Con pocos casos la tasa salta mucho (un caso más cambia el número). Tomala como orientación."),
+    el("button",{class:"btn ghost sm",type:"button",onclick:()=>editarPoblacion()},"Editar población estimada")); }
+function editarPoblacion(){ const P=poblacionCentro(); const c=centroPorId(centroActualId());
+  const inT=el("input",{type:"number",min:0,inputmode:"numeric",value:P.total||"",style:"width:100%"}); const ins=POB_GRUPOS.map((g,k)=>el("label",{class:"small"},g,el("input",{type:"number",min:0,inputmode:"numeric",value:P.g[k]||"",style:"width:100%"})));
+  const f=el("div",{style:"display:flex;flex-direction:column;gap:12px"},el("p",{class:"small muted"},"Población ESTIMADA del área de "+c.corto+". Si tenés un dato mejor, escribilo acá. Si dejás vacío el total, se suman los grupos."),
+    el("label",{},"Población total estimada",inT),el("div",{class:"form"},ins),
+    el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{ const g=ins.map(l=>parseInt(l.querySelector("input").value,10)||0); const suma=g.reduce((a,b)=>a+b,0); const t=parseInt(inT.value,10)||suma; const a=(S.ajustes=S.ajustes||{}); a.poblacion=a.poblacion||{}; a.poblacion[centroActualId()]={g,total:t,mef:P.mef||0}; save(); toast("Población estimada guardada"); abrirSala(); }},"Guardar"),
+      el("button",{class:"btn ghost",onclick:()=>{ const a=(S.ajustes=S.ajustes||{}); if(a.poblacion) delete a.poblacion[centroActualId()]; save(); toast("Volvió a la planilla 2026"); abrirSala(); }},"Volver a la planilla 2026"),el("button",{class:"btn ghost",onclick:()=>abrirSala()},"Cancelar")));
+  abrirOverlay("Población estimada · "+c.corto,f); }
+
+function salaFilasTasas(per){ const T=salaTasas(per); const f=[{Sección:"Población",Indicador:"Población estimada (no es un dato real)",Valor:T.P.total}]; if(T.tasa!=null){ f.push({Sección:"Población",Indicador:"Casos por 100.000 habitantes (período)",Valor:T.tasa}); T.porPat.forEach(x=>f.push({Sección:"Población",Indicador:"Tasa por 100.000: "+x.n,Valor:x.tasa})); f.push({Sección:"Población",Indicador:"Dosis cada 1.000 habitantes",Valor:T.dosisPor1000}); } return f; }

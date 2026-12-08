@@ -144,3 +144,16 @@ describe("Alertas epidemiológicas y gripe (datos inventados)", () => {
     expect(g.personas).toBe(1);
   });
 });
+
+describe("Población estimada y tasas (datos inventados)", () => {
+  it("usa la planilla 2026 del Centro 41 y permite corregirla", () => {
+    w.eval(`S.ajustes=S.ajustes||{}; delete S.ajustes.poblacion; S.ajustes.centroActual="c41"`);
+    expect(w.eval("poblacionCentro().total")).toBe(20564);
+    expect(w.eval("tasa100k(5,20564)")).toBe(24.3);
+    w.eval(`S.ajustes.poblacion={c41:{g:[],total:10000,mef:0}}`);
+    expect(w.eval("poblacionCentro().total")).toBe(10000);
+    expect(w.eval("poblacionCentro().editada")).toBe(true);
+    expect(w.eval("tasa100k(5,10000)")).toBe(50);
+    w.eval(`delete S.ajustes.poblacion`);
+  });
+});
