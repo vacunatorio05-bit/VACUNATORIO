@@ -5570,7 +5570,7 @@ function parsePantallaSalud(texto){ const T=String(texto||""); const lineas=T.sp
   if((m=/[pn]acimiento\s*[:;.,]?\s*(\d{1,2}\s*[\/.\-]\s*\d{1,2}\s*[\/.\-]\s*\d{4})/i.exec(J))){ const f=fechaTextoALibre(m[1]); if(f) o.nac=f; }
   { let iD=J.search(/[dp]irecci[oó]n\s+particular/i); if(iD<0){ const mc=/\bcalle\s*[:;]/i.exec(J); if(mc) iD=mc.index; } if(iD>=0){ let r=J.slice(iD).replace(/^[dp]irecci[oó]n\s+particular\s*[:;!]?\s*/i,""); const cut=r.search(/\s*[tp]?el[eé]fono|\s*\.?efono|\s*e-?mail|\s*mail\b|sin conexi|datos\s+(materno|socio)/i); if(cut>=0) r=r.slice(0,cut);
       const e=r.search(/\b(calle|barrio|b°|manzana|mza|grupo|av\.|avenida|pasaje|psje|ruta|sector)\s*[:;]/i)>=0?r.search(/\b(calle|barrio|b°|manzana|mza|grupo|av\.|avenida|pasaje|psje|ruta|sector)\s*[:;]/i):r.search(/\bcalle\b/i); if(e>=0) r=r.slice(e); const fin=/^(.*?(?:,\s*SALTA(?:\s*,\s*[A-Za-zÁÉÍÓÚ]+)?))/i.exec(r); if(fin) r=fin[1]; r=r.slice(0,110);
-      let d=r.replace(/^calle\s*[:;]?\s*/i,"").replace(/(\d)[%*|]/g,"$1").replace(/[\s.,;:]+$/,"").trim(); if(domicilioValido(d)) o.domicilio=d; } }
+      let d=r.replace(/^[^A-Za-z0-9ÁÉÍÓÚÑ]+/,"").replace(/^calle\s*[:;]?\s*/i,"").replace(/(\d)[%*|]/g,"$1").replace(/[\s.,;:]+$/,"").trim(); if(domicilioValido(d)) o.domicilio=d; } }
   if((m=/(?:[tp]el[eé]fono|\.?efono)\s*(?:celular|cetular|particular|laboral|fijo)?\s*[:;]?\s*([+(\s]*\d[\d\s()+*\-]{5,28})/i.exec(J))){ let tl=m[1].replace(/[+(\s]*\+?\s*54\s*\)?\s*/,"").replace(/[()+*]/g," ").replace(/\s+/g," ").trim(); if(tl.replace(/\D/g,"").length>=7) o.telefono=tl; }
   // Nombre: línea(s) grande(s) en MAYÚSCULAS arriba de «Documento Nacional de Identidad» (termina con «()»). Viene «NOMBRE APELLIDO». En el celular puede partirse en 2 líneas.
   const palabrasNombre=ln=>{ if(/\(\s*\)/.test(ln)) ln=ln.slice(0,ln.search(/\(\s*\)/)); const w=ln.replace(/\(.*?\)/g," ").split(/[^A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/).filter(x=>x.length>=2); while(w.length>1&&w[0]!==w[0].toUpperCase()) w.shift(); return w; };
@@ -5624,6 +5624,17 @@ async function leerPantallaSalud(cv,prog){
       if(v.campos&&v.campos.dni) dniC.push(v.campos.dni);
       if(!u) u=v; else { for(const [kk,val] of Object.entries(v.campos)){ if(val&&!u.campos[kk]){ u.campos[kk]=val; u.dudas.add(kk); } } }
       if(u.pantalla&&u.campos.apellido&&u.campos.dni&&u.campos.nac&&(u.campos.domicilio||u.campos.telefono)) break; }
+    // Dirección y teléfono: si siguen sin leerse, se recorta SOLO ese bloque (entre «Número de Afiliado» y «Email») y se lee ampliado, con su propio tamaño de letra
+    if(!u||!u.campos.domicilio||!u.campos.telefono){ try{
+      let iA=L.findIndex((l,i)=>i>iDoc&&/afiliad/i.test(l.txt)); if(iA<0) iA=L.findIndex((l,i)=>i>iDoc&&/obra\s*soc/i.test(l.txt));
+      if(iA>=0){ let iB=L.findIndex((l,i)=>i>iA&&/e-?mail|mail\s*part|sin\s*conexi/i.test(l.txt)); if(iB<0) iB=Math.min(L.length,iA+5);
+        const fil=L.slice(iA+1,iB).filter(l=>l.txt.replace(/\s/g,"").length>=3);
+        if(fil.length&&fil.length<=6){ if(prog) prog("Leyendo la dirección y el teléfono…"); const pd=Math.round(8/k), bx0=Math.max(0,Math.floor(Math.min(...fil.map(l=>l.x0))/k)-pd), bx1=Math.min(cv.width,Math.ceil(Math.max(...fil.map(l=>l.xr))/k)+pd), by0=Math.max(0,Math.floor(Math.min(...fil.map(l=>l.y0))/k)-pd), by1=Math.min(cv.height,Math.ceil(Math.max(...fil.map(l=>l.y1))/k)+pd);
+          const hh=fil.map(l=>l.h).sort((a,b)=>a-b)[Math.floor(fil.length/2)]/k, sb=Math.max(1,Math.min(4,40/Math.max(8,hh)));
+          await w.setParameters({tessedit_pageseg_mode:"6"});
+          for(const f of [prepararGris,prepararAdaptativo]){ const r=await w.recognize(f(mk2(bx0,by0,bx1-bx0,by1-by0,sb))); const tx=r.data.text||""; texto+="\n"+tx;
+            const pp=parsePantallaSalud("Documento Nacional de Identidad: 00000000\nDirección Particular:\n"+tx); if(pp){ if(!u) u={campos:{},dudas:new Set(),pantalla:true}; for(const kk of ["domicilio","telefono"]){ if(pp[kk]&&!u.campos[kk]){ u.campos[kk]=pp[kk]; u.dudas.add(kk); } } }
+            if(u&&u.campos.domicilio&&u.campos.telefono) break; } } } }catch(e){} }
     // DNI: se relee solo el número, ampliado, y se vota dígito por dígito
     const numW=L[iDoc].w.find(x=>{ const d=String(x.text||"").replace(/\D/g,""); return d.length>=7&&d.length<=9; });
     if(numW){ try{ const bb=numW.bbox, pad=Math.round(6/k), cx0=Math.max(0,Math.floor(bb.x0/k)-pad), cx1=Math.min(cv.width,Math.ceil(bb.x1/k)+pad), cy0=Math.max(0,Math.floor(bb.y0/k)-pad), cy1=Math.min(cv.height,Math.ceil(bb.y1/k)+pad); const ss=Math.max(1,Math.min(4,70/Math.max(8,cy1-cy0)));
