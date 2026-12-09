@@ -181,7 +181,7 @@ function puntosDom(d){ d=String(d||"").trim(); if(!d) return -9; const T=d.split
 // Lotes: si el lote tiene números, una «O» pegada a un número es un cero (F01, no FO1); una «I» o «l» también es un 1.
 function arreglarLote(t){ t=String(t||""); if(!/\d/.test(t)) return t; return t.replace(/(?<=\d)[OQ](?=[\dA-Z]|$)|(?<=[A-Z])[OQ](?=\d)|^[OQ](?=\d)/g,"0").replace(/(?<=\d)[Il](?=\d)/g,"1"); }
 // Dosis con el número mal leído («Tra Dosis», «Zda Dosis»)
-function arreglarDosisOCR(t){ return String(t||"").replace(/\b[TtIil!|]ra\s+dosis/g,"1ra Dosis").replace(/\b[Zz]da\s+dosis/g,"2da Dosis").replace(/\b[3B]ra\s+dosis/g,"3ra Dosis").replace(/\b[4A]ta\s+dosis/g,"4ta Dosis"); }
+function arreglarDosisOCR(t){ return String(t||"").replace(/\b[TtIil!|]ra\s+dosis/gi,"1ra Dosis").replace(/\b[Zz]da\s+dosis/gi,"2da Dosis").replace(/\b[3B]ra\s+dosis/gi,"3ra Dosis").replace(/\b[4A]ta\s+dosis/gi,"4ta Dosis"); }
 // La tabla de Acuario tiene filas con fondo blanco y celeste alternadas: leída entera, el OCR se saltea las celestes.
 // Acá se detecta cada fila por el color de fondo, se recorta, se le saca el fondo y se lee de a una (así se leen todas, con el nombre de la vacuna incluido).
 function bandasDeFilas(cv,yIni){ const W=cv.width, y0=Math.max(0,Math.floor(yIni)), H=cv.height-y0; if(H<40) return []; const x=cv.getContext("2d",{willReadFrequently:true}); const d=x.getImageData(0,y0,W,H).data; const med=a=>{ a.sort((p,q)=>p-q); return a[a.length>>1]; };
