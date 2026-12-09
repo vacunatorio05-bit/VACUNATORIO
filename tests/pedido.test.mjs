@@ -229,3 +229,15 @@ describe("botones que pasan el evento (datos inventados)", () => {
     expect(() => w.eval(`abrirStock({type:"click"})`)).not.toThrow();
   });
 });
+
+describe("limpieza y papelera (datos inventados)", () => {
+  it("vacía una sección a la papelera y la recupera", () => {
+    w.eval(`S.turnos=[{id:"t1",fecha:"2026-12-10",nombre:"PRUEBA"}];S.papelera=[]`);
+    expect(w.eval(`Almacen.deleteMany("turnos",S.turnos.slice())`)).toBe(1);
+    expect(w.eval("S.turnos.length")).toBe(0);
+    expect(w.eval(`Almacen.papelera("turnos").length`)).toBe(1);
+    expect(w.eval(`Almacen.restore("turnos","t1")`)).toBe(true);
+    expect(w.eval("S.turnos.length")).toBe(1);
+    expect(w.eval(`etiquetaPapelera({_ent:"turnos",fecha:"2026-12-10",nombre:"PRUEBA"})`)).toContain("PRUEBA");
+  });
+});

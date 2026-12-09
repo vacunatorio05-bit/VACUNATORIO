@@ -237,6 +237,7 @@ function vMas(v){
     n4Row("settings","Configuración","Datos y ajustes",()=>setTab("datos")),
     n4Row("sun-moon","Aspecto","Tocá para cambiar",alternarTema,{t:({auto:"Automático",light:"Claro",dark:"Oscuro",alto:"Alto contraste"})[S.ajustes.tema||"auto"]}),
     n4Row("mic","Micrófonos de dictado",S.ajustes.micros?"Tocá para apagarlos":"Un micrófono en cada campo",()=>{ S.ajustes.micros=!S.ajustes.micros; save(true); toast(S.ajustes.micros?"Micrófonos encendidos: se ven al abrir cada pantalla":"Micrófonos apagados"); document.querySelectorAll(".vozwrap").forEach(w=>{ const i=w.querySelector("input,textarea"); if(i){ w.replaceWith(i); } }); render(); },{t:S.ajustes.micros?"Encendidos":"Apagados"}),
+    n4Row("trash-2","Limpiar y papelera","Vaciar por sección y recuperar",abrirLimpieza),
     n4Row("lock","Bloquear ahora","Pide el PIN de nuevo",()=>bloquear()))));
   v.append(el("p",{class:"small muted"},"Versión "+(window.APP_VER||"")+" ",el("button",{class:"btn ghost sm",type:"button",onclick:buscarActualizacion},"Buscar actualización")," · Lo que se registra acá hay que cargarlo también en NomiVac (registro legal)."));
 }
