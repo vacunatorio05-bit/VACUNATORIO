@@ -27,7 +27,7 @@ function nombreProd(l){ return l.vacuna+(l.var?" · "+l.var:""); }
 function sello(m){ m.ts=Date.now(); return m; }
 let STOCK_CAT="vacuna";
 function abrirStock(cat){
-  if(cat) STOCK_CAT=cat; cat=STOCK_CAT;
+  if(typeof cat==="string"&&cat) STOCK_CAT=cat; cat=STOCK_CAT;
   S.lotes=S.lotes||[];
   const c=el("div",{style:"display:flex;flex-direction:column;gap:14px"});
   const cuenta=k=>S.lotes.filter(l=>catStock(l)===k).length;
@@ -264,7 +264,7 @@ async function exportarF4(){ try{ await cargarXLSX(); }catch(e){} if(!window.XLS
   guardarArchivo("F4_pedido_"+mesDe()+".xlsx",new Blob([XLSX.write(wb,{bookType:"xlsx",type:"array"})],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})); toast("F4 armado: revisalo antes de mandarlo"); }
 const PEDIDOS=[["primer","Primer Nivel · medicamentos e insumos"],["vacuna","F4 · vacunas y solventes"],["tbc","TBC · aparte"]];
 function gruposPedido(cat){ return cat==="primer"?[...resumenProductos("medicamento"),...resumenProductos("insumo")]:resumenProductos(cat); }
-function abrirPedido(cat){ cat=(cat==="medicamento"||cat==="insumo")?"primer":(cat||(STOCK_CAT==="medicamento"||STOCK_CAT==="insumo"?"primer":STOCK_CAT));
+function abrirPedido(cat){ if(typeof cat!=="string") cat=""; cat=(cat==="medicamento"||cat==="insumo")?"primer":(cat||(STOCK_CAT==="medicamento"||STOCK_CAT==="insumo"?"primer":STOCK_CAT));
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
   c.append(el("div",{style:"display:grid;grid-template-columns:1fr 1fr;gap:8px"},PEDIDOS.map(([k,n])=>el("button",{class:"btn"+(k===cat?"":" ghost"),type:"button",onclick:()=>abrirPedido(k)},n))));
   const gs=gruposPedido(cat);
@@ -481,7 +481,7 @@ function filasRemitos(cat){ const g={}; (S.lotes||[]).filter(l=>!cat||catStock(l
 function abrirRemitos(){ const fs=filasRemitos(PLAN_CAT); abrirOverlay("Remitos cargados",el("div",{style:"display:flex;flex-direction:column;gap:10px"},
   fs.length?el("div",{class:"list"},fs.map(x=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},x.Remito),el("div",{class:"small muted"},x.Renglones+" renglones · "+x.Unidades+" unidades · ingreso "+x.Fecha+(x.Cargado?" · cargado "+x.Cargado:"")))))):el("p",{class:"muted"},"Todavía no hay remitos con nombre de archivo cargados."),
   el("div",{class:"toolbar"},fs.length?el("button",{class:"btn",type:"button",onclick:()=>exportarFilas(fs,"remitos_cargados_"+iso(hoy))},"Descargar en Excel"):null,el("button",{class:"btn ghost",type:"button",onclick:()=>abrirPlanilla()},"Volver a la planilla")))); }
-function abrirPlanilla(cat){ if(cat!==undefined) PLAN_CAT=cat;
+function abrirPlanilla(cat){ if(typeof cat==="string") PLAN_CAT=cat;
   const c=el("div",{style:"display:flex;flex-direction:column;gap:10px"});
   const q=el("input",{type:"search",placeholder:"Buscar producto, lote o remito",value:PLAN_BUSCA,"aria-label":"Buscar"});
   const ord=el("select",{"aria-label":"Ordenar",onchange:e=>{ PLAN_ORD=e.target.value; pintar(); }},[["producto","Ordenar: producto"],["vence","Ordenar: vencimiento"],["saldo","Ordenar: saldo"],["creado","Ordenar: lo último cargado"]].map(o=>el("option",{value:o[0],selected:PLAN_ORD===o[0]},o[1])));

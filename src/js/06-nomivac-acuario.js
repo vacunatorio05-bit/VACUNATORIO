@@ -185,7 +185,7 @@ function gridVacunas(p,o={}){
   pintarVac();
   return {node,revisar,seleccion:()=>items.map(it=>({rule:it.rule,lote:it.lote,condicion:it.condicion,oportuna:it.oportuna}))};
 }
-function registroDe(p,x,f,extra){ return Object.assign({rid:uid(),dosis:x.rule.id,fecha:f,lote:x.lote||"",vacunador:S.ajustes.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:x.condicion||condSugerida(p,x.rule),oportuna:x.oportuna!==false,obs:"",esavi:false},extra||{}); }
+function registroDe(p,x,f,extra){ return Object.assign({rid:uid(),dosis:x.rule.id,fecha:f,lote:x.lote||"",vacunador:quienAplicaDef(),lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:x.condicion||condSugerida(p,x.rule),oportuna:x.oportuna!==false,obs:"",esavi:false},extra||{}); }
 /* Filas con las mismas columnas que los listados de SISA y de Acuario */
 function edadSisa(p,f){ if(!p.nac) return ["",""]; const d=Math.round((parseISO(f)-parseISO(p.nac))/86400000); const m=edadMeses(p.nac,parseISO(f));
   if(d<=90) return ["días",d]; if(m<24) return ["meses",m]; return ["años",Math.floor(m/12)]; }

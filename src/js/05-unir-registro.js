@@ -118,7 +118,10 @@ function pasoVacuna(p, previo){
   const cond=selCondicion("fr-cond",previo?previo.condicion:condSugerida(p,sugerida),p); cond.addEventListener("change",llenarVac);
   let grupos=[]; const gAct=()=>grupos.find(x=>x.g[0]===vacSel.value); const vacLote=()=>{ const x=gAct(); return x?x.chips[0].rule.vac:""; };
   const vacSel=el("select",{id:"fr-vac",onchange:()=>{ llenarDosis(); llenarLote(); ajustarCal(); }});
-  const dosisSel=el("select",{id:"fr-dosis",onchange:()=>{ esq.textContent=grupoDe(); ajustarCal(); }});
+  const dosisSel=el("select",{id:"fr-dosis",onchange:()=>{ esq.textContent=grupoDe(); llenarNDosis(); ajustarCal(); }});
+  const nDosis=el("select",{id:"fr-ndosis"});
+  const llenarNDosis=()=>{ const r=CAL.find(x=>x.id===dosisSel.value)||regla(dosisSel.value); const vac=r?r.vac:vacLote(); const max=(r&&r.libre)?7:Math.min(7,Math.max(1,CAL.filter(x=>x.vac===vac&&!x.libre).length)); const m=r&&/(\d)\s*[ªa°º]?/.exec(r.dosis||""); const sug=previo&&previo.nDosis?previo.nDosis:(m?m[1]:(r&&/refuerzo/i.test(r.dosis||"")?"R":""));
+    nDosis.replaceChildren(el("option",{value:""},"— sin indicar —"),...Array.from({length:max},(_,i)=>el("option",{value:String(i+1),selected:sug===String(i+1)},"Dosis "+(i+1))),el("option",{value:"R",selected:sug==="R"},"Refuerzo")); };
   const esq=el("div",{class:"small muted"}); const resumenCond=el("div",{class:"small muted"});
   const lote=el("input",{id:"fr-lote",list:"fr-lotes",autocapitalize:"characters",autocomplete:"off",value:previo?previo.lote:""});
   const lotesDL=el("datalist",{id:"fr-lotes"}); const stockInfo=el("div",{class:"small muted"});
@@ -133,26 +136,26 @@ function pasoVacuna(p, previo){
     resumenCond.textContent=rel.length?"Según el manual 2025, con esta condición le corresponden: "+rel.map(x=>x.g[0]).join(", ")+".":"Con esta condición no tiene vacunas pendientes. Si le faltan vacunas de edades anteriores, elegí Calendario → Atrasado. También podés elegir otra condición o una de «Otras vacunas».";
     llenarDosis(); llenarLote(); }
   function llenarDosis(){ const x=gAct(); const cs=x?x.chips:[]; const pref=cs.find(c=>previo&&c.rule.id===previo.dosis)||cs.find(c=>c.rel&&!c.bloqueada)||cs.find(c=>!c.bloqueada)||cs[0];
-    dosisSel.replaceChildren(...cs.map(c=>el("option",{value:c.rule.id,selected:c===pref},c.d+(c.bloqueada?" (ya aplicada "+fmt(c.hecha)+")":c.rel?" · le corresponde":c.st==="atrasada"?" · atrasada":"")))); esq.textContent=grupoDe(); }
+    dosisSel.replaceChildren(...cs.map(c=>el("option",{value:c.rule.id,selected:c===pref},c.d+(c.bloqueada?" (ya aplicada "+fmt(c.hecha)+")":c.rel?" · le corresponde":c.st==="atrasada"?" · atrasada":"")))); esq.textContent=grupoDe(); llenarNDosis(); }
   function llenarLote(){ const act=lotesActivos(vacLote(),fecha.value); lotesDL.replaceChildren(...act.map(x=>el("option",{value:x.l.lote})));
     if(!previo&&act.length&&!lote.dataset.tocado) lote.value=act[0].l.lote; if(!act.length&&!lote.dataset.tocado&&!previo) lote.value="";
     stockInfo.textContent=act.length?"En stock: "+act.map(x=>x.l.lote+" ("+x.e.st+", vence "+fmt(x.l.vence)+")").join(" · "):""; }
   lote.addEventListener("input",()=>lote.dataset.tocado="1");
   const est=el("input",{id:"fr-est",value:previo?previo.establecimiento:(S.ajustes.establecimiento||estDefault())});
-  const vacunador=el("input",{id:"fr-vacunador",value:previo?previo.vacunador:(S.ajustes.vacunador||"")});
+  const vacunador=el("input",{id:"fr-vacunador",value:previo?previo.vacunador:quienAplicaDef()});
   const form=el("form",{class:"form card"},
     el("div",{class:"full small"},el("b",{},nombreCompleto(p))," · "+(docTxt(p)||"DNI —")+" · "+edadTexto(edadMeses(p.nac))),
     el("label",{class:"full"},"Establecimiento",est),
     el("label",{},"Fecha",fecha),
     el("label",{class:"full"},"Condición",cond,resumenCond),
     el("label",{},"Vacuna",vacSel),
-    el("label",{},"Dosis",dosisSel,esq),
+    el("label",{},"Dosis",dosisSel,esq),el("label",{},"N° de dosis aplicada",nDosis),
     el("label",{},"Lote",lote,lotesDL,stockInfo),
     el("label",{},"Vacunador/a",vacunador),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},"Continuar →")));
   llenarVac();
   form.addEventListener("submit",e=>{ e.preventDefault();
-    const datos={dosis:dosisSel.value,fecha:fecha.value,lote:lote.value.trim().toUpperCase(),condicion:cond.value,establecimiento:est.value.trim(),vacunador:vacunador.value.trim()};
+    const datos={nDosis:nDosis.value,dosis:dosisSel.value,fecha:fecha.value,lote:lote.value.trim().toUpperCase(),condicion:cond.value,establecimiento:est.value.trim(),vacunador:vacunador.value.trim()};
     if(!datos.fecha){ toast("Poné la fecha"); return; }
     if(!datos.lote&&!confirmarSinLote){ confirmarSinLote=true; toast("Falta el lote. Si no lo tenés, tocá Continuar otra vez."); return; }
     pasoResumen(p,datos); });
@@ -173,13 +176,13 @@ function pasoResumen(p,d){
     el("div",{class:"chips"},el("span",{class:"chip ok"},"1 · Paciente ✓"),el("span",{class:"chip ok"},"2 · Vacuna ✓"),el("span",{class:"chip ex"},"3 · Confirmar")),
     el("p",{class:"muted"},"Revisá los datos antes de guardar."),
     el("div",{class:"card"},el("h3",{},"Paciente"),el("div",{style:"font-weight:800"},nombreCompleto(p)),fila("DNI",p.dni),fila("Nacimiento",fmt(p.nac)+" ("+edadTexto(edadMeses(p.nac,parseISO(d.fecha)))+" a la fecha)")),
-    el("div",{class:"card"},el("h3",{},"Vacuna"),el("div",{style:"font-weight:800;font-size:1.1rem"},rule.vac),fila("Dosis",rule.dosis),fila("Esquema",rule.grupo),fila("Condición",d.condicion),fila("Lote",d.lote),fila("Fecha de aplicación",fmt(d.fecha)),fila("Establecimiento",d.establecimiento),fila("Vacunador/a",d.vacunador)),
+    el("div",{class:"card"},el("h3",{},"Vacuna"),el("div",{style:"font-weight:800;font-size:1.1rem"},rule.vac),fila("Dosis",rule.dosis),(d.nDosis?fila("N° de dosis aplicada",d.nDosis==="R"?"Refuerzo":d.nDosis):null),fila("Esquema",rule.grupo),fila("Condición",d.condicion),fila("Lote",d.lote),fila("Fecha de aplicación",fmt(d.fecha)),fila("Establecimiento",d.establecimiento),fila("Vacunador/a",d.vacunador)),
     ...avisos.map(([k,t])=>el("div",{class:"note",style:"background:var(--"+k+"-soft);color:var(--"+k+")"},t)),
     el("div",{class:"toolbar"},
       el("button",{class:"btn",onclick:()=>{
         p.historial=p.historial||[];
         if(!rule.tipo) p.historial=p.historial.filter(h=>h.dosis!==rule.id);
-        p.historial.push({rid:uid(),dosis:rule.id,fecha:d.fecha,lote:d.lote,vacunador:d.vacunador,lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:d.establecimiento,condicion:d.condicion,obs:"",esavi:false});
+        p.historial.push({rid:uid(),dosis:rule.id,nDosis:d.nDosis||undefined,fecha:d.fecha,lote:d.lote,vacunador:d.vacunador,lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:d.establecimiento,condicion:d.condicion,obs:"",esavi:false});
         recalcular(p,rule.id); S.ajustes.vacunador=d.vacunador; S.ajustes.establecimiento=d.establecimiento; save();
         exito(p,rule);
       }},"✓ Registrar aplicación"),

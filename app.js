@@ -393,6 +393,7 @@ const CENTROS_BASE=[{id:"c41",corto:"Centro 41",nombre:"Centro de Salud N° 41",
 function centros(){ const a=S&&S.ajustes; return a&&Array.isArray(a.centros)&&a.centros.length?a.centros:CENTROS_BASE; }
 function centroActualId(){ const a=(S&&S.ajustes)||{}; return a.centroActual||"c41"; }
 function centroPorId(id){ return centros().find(c=>c.id===id)||CENTROS_BASE.find(c=>c.id===id)||{id,corto:"Centro "+id,nombre:"Centro "+id,lugar:""}; }
+function quienAplicaDef(){ return (S&&S.ajustes&&S.ajustes.vacunador)||("Centro de Salud "+(centroActualId()==="c55"?"55":"41")); }
 function estDefault(id){ const c=centroPorId(id||centroActualId()); return c.nombre+(c.lugar?" "+c.lugar:""); }
 function centroDeTexto(t){ t=String(t||"").trim(); if(!t) return ""; const n=(/(\d+)/.exec(t)||[])[1]; return (centros().find(c=>c.id===t||norm(c.corto)===norm(t)||norm(c.nombre)===norm(t))||centros().find(c=>n&&(/(\d+)/.exec(c.corto)||[])[0]===n)||{}).id||""; }
 (function(){ const h=document.getElementById("cab-centro"); if(h){ h.addEventListener("click",()=>abrirCentro(false)); h.addEventListener("keydown",e=>{ if(e.key==="Enter"||e.key===" "){ e.preventDefault(); abrirCentro(false); } }); } })();
@@ -503,7 +504,7 @@ function abrirPaciente(id){
   const hist=(p.historial||[]).slice().sort((a,b)=>a.fecha<b.fecha?1:-1);
   cuerpo.append(el("details",{class:"card"},el("summary",{},"Aplicaciones previas ("+hist.length+" con detalle)"),
     hist.length? el("div",{class:"tbl-wrap"},el("table",{},el("tr",{},["Fecha","Vacuna (SISA)","Dosis","Esquema / condición","Lote","SISA","Acuario","Vacunador/a"].map(h=>el("th",{},h))),
-      hist.map(h=>{const r=regla(h.dosis)||{id:h.dosis,vac:h.dosis,dosis:""}; return el("tr",{},[fmt(h.fecha),nombreSisa(r,p,h.fecha),dosisSisa(r),condNueva(h.condicion),h.lote,h.pasado?"✓":"falta",h.pasadoAcu?"✓":"falta",h.vacunador].map(x=>el("td",{},x||"—")));})))
+      hist.map(h=>{const r=regla(h.dosis)||{id:h.dosis,vac:h.dosis,dosis:""}; return el("tr",{},[fmt(h.fecha),nombreSisa(r,p,h.fecha),dosisSisa(r)+(h.nDosis?" · N° "+(h.nDosis==="R"?"refuerzo":h.nDosis):""),condNueva(h.condicion),h.lote,h.pasado?"✓":"falta",h.pasadoAcu?"✓":"falta",h.vacunador].map(x=>el("td",{},x||"—")));})))
     : el("p",{class:"small muted"},"Todavía no hay aplicaciones registradas con lote y vacunador.")));
   { const pe=(p.historial||[]).filter(h=>(!h.pasado||!h.pasadoAcu)&&!(h.obs||"").startsWith("Importado")).sort((x,y)=>x.fecha<y.fecha?1:-1)[0];
     cuerpo.append(n4Grupo("Carnet y constancia",
@@ -814,7 +815,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 	}
 	let STOCK_CAT = "vacuna";
 	function abrirStock(cat) {
-		if (cat) STOCK_CAT = cat;
+		if (typeof cat === "string" && cat) STOCK_CAT = cat;
 		cat = STOCK_CAT;
 		S.lotes = S.lotes || [];
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:14px" });
@@ -2118,6 +2119,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		return cat === "primer" ? [...resumenProductos("medicamento"), ...resumenProductos("insumo")] : resumenProductos(cat);
 	}
 	function abrirPedido(cat) {
+		if (typeof cat !== "string") cat = "";
 		cat = cat === "medicamento" || cat === "insumo" ? "primer" : cat || (STOCK_CAT === "medicamento" || STOCK_CAT === "insumo" ? "primer" : STOCK_CAT);
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:12px" });
 		c.append(el("div", { style: "display:grid;grid-template-columns:1fr 1fr;gap:8px" }, PEDIDOS.map(([k, n]) => el("button", {
@@ -3092,7 +3094,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		}, "Volver a la planilla"))));
 	}
 	function abrirPlanilla(cat) {
-		if (cat !== void 0) PLAN_CAT = cat;
+		if (typeof cat === "string") PLAN_CAT = cat;
 		const c = el("div", { style: "display:flex;flex-direction:column;gap:10px" });
 		const q = el("input", {
 			type: "search",
@@ -5007,7 +5009,10 @@ function pasoVacuna(p, previo){
   const cond=selCondicion("fr-cond",previo?previo.condicion:condSugerida(p,sugerida),p); cond.addEventListener("change",llenarVac);
   let grupos=[]; const gAct=()=>grupos.find(x=>x.g[0]===vacSel.value); const vacLote=()=>{ const x=gAct(); return x?x.chips[0].rule.vac:""; };
   const vacSel=el("select",{id:"fr-vac",onchange:()=>{ llenarDosis(); llenarLote(); ajustarCal(); }});
-  const dosisSel=el("select",{id:"fr-dosis",onchange:()=>{ esq.textContent=grupoDe(); ajustarCal(); }});
+  const dosisSel=el("select",{id:"fr-dosis",onchange:()=>{ esq.textContent=grupoDe(); llenarNDosis(); ajustarCal(); }});
+  const nDosis=el("select",{id:"fr-ndosis"});
+  const llenarNDosis=()=>{ const r=CAL.find(x=>x.id===dosisSel.value)||regla(dosisSel.value); const vac=r?r.vac:vacLote(); const max=(r&&r.libre)?7:Math.min(7,Math.max(1,CAL.filter(x=>x.vac===vac&&!x.libre).length)); const m=r&&/(\d)\s*[ªa°º]?/.exec(r.dosis||""); const sug=previo&&previo.nDosis?previo.nDosis:(m?m[1]:(r&&/refuerzo/i.test(r.dosis||"")?"R":""));
+    nDosis.replaceChildren(el("option",{value:""},"— sin indicar —"),...Array.from({length:max},(_,i)=>el("option",{value:String(i+1),selected:sug===String(i+1)},"Dosis "+(i+1))),el("option",{value:"R",selected:sug==="R"},"Refuerzo")); };
   const esq=el("div",{class:"small muted"}); const resumenCond=el("div",{class:"small muted"});
   const lote=el("input",{id:"fr-lote",list:"fr-lotes",autocapitalize:"characters",autocomplete:"off",value:previo?previo.lote:""});
   const lotesDL=el("datalist",{id:"fr-lotes"}); const stockInfo=el("div",{class:"small muted"});
@@ -5022,26 +5027,26 @@ function pasoVacuna(p, previo){
     resumenCond.textContent=rel.length?"Según el manual 2025, con esta condición le corresponden: "+rel.map(x=>x.g[0]).join(", ")+".":"Con esta condición no tiene vacunas pendientes. Si le faltan vacunas de edades anteriores, elegí Calendario → Atrasado. También podés elegir otra condición o una de «Otras vacunas».";
     llenarDosis(); llenarLote(); }
   function llenarDosis(){ const x=gAct(); const cs=x?x.chips:[]; const pref=cs.find(c=>previo&&c.rule.id===previo.dosis)||cs.find(c=>c.rel&&!c.bloqueada)||cs.find(c=>!c.bloqueada)||cs[0];
-    dosisSel.replaceChildren(...cs.map(c=>el("option",{value:c.rule.id,selected:c===pref},c.d+(c.bloqueada?" (ya aplicada "+fmt(c.hecha)+")":c.rel?" · le corresponde":c.st==="atrasada"?" · atrasada":"")))); esq.textContent=grupoDe(); }
+    dosisSel.replaceChildren(...cs.map(c=>el("option",{value:c.rule.id,selected:c===pref},c.d+(c.bloqueada?" (ya aplicada "+fmt(c.hecha)+")":c.rel?" · le corresponde":c.st==="atrasada"?" · atrasada":"")))); esq.textContent=grupoDe(); llenarNDosis(); }
   function llenarLote(){ const act=lotesActivos(vacLote(),fecha.value); lotesDL.replaceChildren(...act.map(x=>el("option",{value:x.l.lote})));
     if(!previo&&act.length&&!lote.dataset.tocado) lote.value=act[0].l.lote; if(!act.length&&!lote.dataset.tocado&&!previo) lote.value="";
     stockInfo.textContent=act.length?"En stock: "+act.map(x=>x.l.lote+" ("+x.e.st+", vence "+fmt(x.l.vence)+")").join(" · "):""; }
   lote.addEventListener("input",()=>lote.dataset.tocado="1");
   const est=el("input",{id:"fr-est",value:previo?previo.establecimiento:(S.ajustes.establecimiento||estDefault())});
-  const vacunador=el("input",{id:"fr-vacunador",value:previo?previo.vacunador:(S.ajustes.vacunador||"")});
+  const vacunador=el("input",{id:"fr-vacunador",value:previo?previo.vacunador:quienAplicaDef()});
   const form=el("form",{class:"form card"},
     el("div",{class:"full small"},el("b",{},nombreCompleto(p))," · "+(docTxt(p)||"DNI —")+" · "+edadTexto(edadMeses(p.nac))),
     el("label",{class:"full"},"Establecimiento",est),
     el("label",{},"Fecha",fecha),
     el("label",{class:"full"},"Condición",cond,resumenCond),
     el("label",{},"Vacuna",vacSel),
-    el("label",{},"Dosis",dosisSel,esq),
+    el("label",{},"Dosis",dosisSel,esq),el("label",{},"N° de dosis aplicada",nDosis),
     el("label",{},"Lote",lote,lotesDL,stockInfo),
     el("label",{},"Vacunador/a",vacunador),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},"Continuar →")));
   llenarVac();
   form.addEventListener("submit",e=>{ e.preventDefault();
-    const datos={dosis:dosisSel.value,fecha:fecha.value,lote:lote.value.trim().toUpperCase(),condicion:cond.value,establecimiento:est.value.trim(),vacunador:vacunador.value.trim()};
+    const datos={nDosis:nDosis.value,dosis:dosisSel.value,fecha:fecha.value,lote:lote.value.trim().toUpperCase(),condicion:cond.value,establecimiento:est.value.trim(),vacunador:vacunador.value.trim()};
     if(!datos.fecha){ toast("Poné la fecha"); return; }
     if(!datos.lote&&!confirmarSinLote){ confirmarSinLote=true; toast("Falta el lote. Si no lo tenés, tocá Continuar otra vez."); return; }
     pasoResumen(p,datos); });
@@ -5062,13 +5067,13 @@ function pasoResumen(p,d){
     el("div",{class:"chips"},el("span",{class:"chip ok"},"1 · Paciente ✓"),el("span",{class:"chip ok"},"2 · Vacuna ✓"),el("span",{class:"chip ex"},"3 · Confirmar")),
     el("p",{class:"muted"},"Revisá los datos antes de guardar."),
     el("div",{class:"card"},el("h3",{},"Paciente"),el("div",{style:"font-weight:800"},nombreCompleto(p)),fila("DNI",p.dni),fila("Nacimiento",fmt(p.nac)+" ("+edadTexto(edadMeses(p.nac,parseISO(d.fecha)))+" a la fecha)")),
-    el("div",{class:"card"},el("h3",{},"Vacuna"),el("div",{style:"font-weight:800;font-size:1.1rem"},rule.vac),fila("Dosis",rule.dosis),fila("Esquema",rule.grupo),fila("Condición",d.condicion),fila("Lote",d.lote),fila("Fecha de aplicación",fmt(d.fecha)),fila("Establecimiento",d.establecimiento),fila("Vacunador/a",d.vacunador)),
+    el("div",{class:"card"},el("h3",{},"Vacuna"),el("div",{style:"font-weight:800;font-size:1.1rem"},rule.vac),fila("Dosis",rule.dosis),(d.nDosis?fila("N° de dosis aplicada",d.nDosis==="R"?"Refuerzo":d.nDosis):null),fila("Esquema",rule.grupo),fila("Condición",d.condicion),fila("Lote",d.lote),fila("Fecha de aplicación",fmt(d.fecha)),fila("Establecimiento",d.establecimiento),fila("Vacunador/a",d.vacunador)),
     ...avisos.map(([k,t])=>el("div",{class:"note",style:"background:var(--"+k+"-soft);color:var(--"+k+")"},t)),
     el("div",{class:"toolbar"},
       el("button",{class:"btn",onclick:()=>{
         p.historial=p.historial||[];
         if(!rule.tipo) p.historial=p.historial.filter(h=>h.dosis!==rule.id);
-        p.historial.push({rid:uid(),dosis:rule.id,fecha:d.fecha,lote:d.lote,vacunador:d.vacunador,lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:d.establecimiento,condicion:d.condicion,obs:"",esavi:false});
+        p.historial.push({rid:uid(),dosis:rule.id,nDosis:d.nDosis||undefined,fecha:d.fecha,lote:d.lote,vacunador:d.vacunador,lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:d.establecimiento,condicion:d.condicion,obs:"",esavi:false});
         recalcular(p,rule.id); S.ajustes.vacunador=d.vacunador; S.ajustes.establecimiento=d.establecimiento; save();
         exito(p,rule);
       }},"✓ Registrar aplicación"),
@@ -5352,7 +5357,7 @@ function gridVacunas(p,o={}){
   pintarVac();
   return {node,revisar,seleccion:()=>items.map(it=>({rule:it.rule,lote:it.lote,condicion:it.condicion,oportuna:it.oportuna}))};
 }
-function registroDe(p,x,f,extra){ return Object.assign({rid:uid(),dosis:x.rule.id,fecha:f,lote:x.lote||"",vacunador:S.ajustes.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:x.condicion||condSugerida(p,x.rule),oportuna:x.oportuna!==false,obs:"",esavi:false},extra||{}); }
+function registroDe(p,x,f,extra){ return Object.assign({rid:uid(),dosis:x.rule.id,fecha:f,lote:x.lote||"",vacunador:quienAplicaDef(),lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:x.condicion||condSugerida(p,x.rule),oportuna:x.oportuna!==false,obs:"",esavi:false},extra||{}); }
 /* Filas con las mismas columnas que los listados de SISA y de Acuario */
 function edadSisa(p,f){ if(!p.nac) return ["",""]; const d=Math.round((parseISO(f)-parseISO(p.nac))/86400000); const m=edadMeses(p.nac,parseISO(f));
   if(d<=90) return ["días",d]; if(m<24) return ["meses",m]; return ["años",Math.floor(m/12)]; }
@@ -5947,7 +5952,7 @@ async function confirmarCarga(vistas,fotos,opts){ opts=opts||{};
     if(_orgAsignar&&!opts.escuela){ const og=(S.organismos||[]).find(o=>o.id===_orgAsignar); if(og){ p.orgId=og.id; if(og.cat==="escuela"&&!p.escuela) p.escuela=og.nombre; } }
     vs.forEach(r=>{ if(!r.vac||!r.fecha){ sinRegla.push((r.vac||"vacuna sin nombre")+" sin "+(r.vac?"fecha":"elegir")+" (no se cargó)"); return; } const em=p.nac?edadMeses(p.nac,parseISO(r.fecha)):null; const rule=reglaExterna(p,r.vac,"",r.dosis,r.cond||"",em,r.fecha); if(!rule){ sinRegla.push(r.vac+" "+fmt(r.fecha)+": no encontré la dosis"); return; }
       p.historial=p.historial||[]; if(p.historial.some(h=>h.fecha===r.fecha&&(h.dosis===rule.id||mismaVacuna(h.dosis,rule.id)))) return;
-      p.historial.push({rid:uid(),dosis:rule.id,fecha:r.fecha,lote:r.lote||"",vacunador:r.vacunador||"",lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),oportuna:true,obs:"Cargado desde foto/archivo; revisar",esavi:false}); recalcular(p,rule.id); vac++; });
+      p.historial.push({rid:uid(),dosis:rule.id,fecha:r.fecha,lote:r.lote||"",vacunador:r.vacunador||quienAplicaDef(),lugar:"",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),oportuna:true,obs:"Cargado desde foto/archivo; revisar",esavi:false}); recalcular(p,rule.id); vac++; });
     guardados.push(p); window._ultimoCargaId=p.id; }
   if(fotos.length&&guardados.length&&typeof guardarAdjunto==="function"){ for(const f of fotos){ try{ await guardarAdjunto(f,"","","Cargado desde foto/archivo",{pacienteId:guardados[0].id}); }catch(e){} } }
   save(); const falt=guardados.filter(p=>p.cargaRapida).map(p=>({p,f:faltantesPaciente(p)})).filter(x=>x.f.length);
@@ -6577,7 +6582,7 @@ function registrarAplicacion(p,rule){
   const editando = !rule.tipo && (p.aplicadas||{})[rule.id];
   let r = editando ? ultimoRegistro(p,rule.id) : null;
   if(editando && !r){ r={rid:uid(),dosis:rule.id,fecha:p.aplicadas[rule.id],lote:"",vacunador:"",lugar:"",obs:"",esavi:false}; p.historial.push(r); }
-  const v=r||{fecha:iso(hoy),lote:"",vacunador:S.ajustes.vacunador||"",lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),obs:"",esavi:false};
+  const v=r||{fecha:iso(hoy),lote:"",vacunador:quienAplicaDef(),lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),obs:"",esavi:false};
   const previa=faltaPrevia(p,rule);
   const act=lotesActivos(rule.vac,v.fecha);
   const lotes=[...new Set([...act.map(x=>x.l.lote),...S.pacientes.flatMap(x=>(x.historial||[])).filter(h=>{const rr=regla(h.dosis); return rr&&rr.vac===rule.vac&&h.lote;}).map(h=>h.lote)])];

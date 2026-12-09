@@ -222,3 +222,10 @@ describe("C2 igual a Acuario (datos inventados)", () => {
     expect(f[59]["DIAGNÓSTICO"]).toContain("Varicela");
   });
 });
+
+describe("botones que pasan el evento (datos inventados)", () => {
+  it("abrirStock con un evento sigue mostrando vacunas", () => {
+    w.eval(`S.lotes=[]`);
+    expect(() => w.eval(`abrirStock({type:"click"})`)).not.toThrow();
+  });
+});

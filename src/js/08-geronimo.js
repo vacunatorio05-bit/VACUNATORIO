@@ -615,7 +615,7 @@ function registrarAplicacion(p,rule){
   const editando = !rule.tipo && (p.aplicadas||{})[rule.id];
   let r = editando ? ultimoRegistro(p,rule.id) : null;
   if(editando && !r){ r={rid:uid(),dosis:rule.id,fecha:p.aplicadas[rule.id],lote:"",vacunador:"",lugar:"",obs:"",esavi:false}; p.historial.push(r); }
-  const v=r||{fecha:iso(hoy),lote:"",vacunador:S.ajustes.vacunador||"",lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),obs:"",esavi:false};
+  const v=r||{fecha:iso(hoy),lote:"",vacunador:quienAplicaDef(),lugar:S.ajustes.lugar||"Vacunatorio",establecimiento:S.ajustes.establecimiento||estDefault(),condicion:condSugerida(p,rule),obs:"",esavi:false};
   const previa=faltaPrevia(p,rule);
   const act=lotesActivos(rule.vac,v.fecha);
   const lotes=[...new Set([...act.map(x=>x.l.lote),...S.pacientes.flatMap(x=>(x.historial||[])).filter(h=>{const rr=regla(h.dosis); return rr&&rr.vac===rule.vac&&h.lote;}).map(h=>h.lote)])];
