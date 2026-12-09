@@ -54,6 +54,15 @@ function fechaDeVoz(t){ t=norm(t).replace(/ de /g," "); let d,mes,a,m=/\b(\d{1,2
   if(m){ d=+m[1]; mes=+m[2]; a=+m[3]; }
   else { m=/\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b/.exec(t); if(!m) return ""; d=+m[1]; mes=MESES_VOZ.findIndex(x=>norm(x)===m[2].replace("setiembre","septiembre"))+1; a=+m[3]; if(!mes) return ""; }
   if(a<100) a+=a>40?1900:2000; if(d<1||d>31||mes<1||mes>12) return ""; return a+"-"+String(mes).padStart(2,"0")+"-"+String(d).padStart(2,"0"); }
+/* Dictado: pasa «cuatro tres siete» o «treinta y siete» a números y pone mayúsculas en nombres y calles. */
+const VOZ_UN={cero:0,uno:1,una:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9};
+const VOZ_DIEZ={diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29};
+const VOZ_DEC={treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+function numerosDeVoz(txt){ const t=norm(String(txt)).split(/\s+/).filter(x=>x&&x!=="con"&&x!=="guion"); let out=""; for(let i=0;i<t.length;i++){ const w=t[i];
+    if(/^\d+$/.test(w)) out+=w; else if(w in VOZ_DEC){ if(t[i+1]==="y"&&t[i+2] in VOZ_UN){ out+=String(VOZ_DEC[w]+VOZ_UN[t[i+2]]); i+=2; } else out+=String(VOZ_DEC[w]); }
+    else if(w in VOZ_DIEZ) out+=String(VOZ_DIEZ[w]); else if(w in VOZ_UN) out+=String(VOZ_UN[w]); }
+  return out||String(txt).replace(/\D/g,""); }
+function mayusculasDeVoz(txt){ return String(txt).replace(/(^|\s)([a-záéíóúñü])/g,(m,a,b)=>a+b.toUpperCase()); }
 function agregarMicrofonos(raiz){
   if(!(S&&S.ajustes&&S.ajustes.micros)) return; // Apagado de fábrica (tapaban el texto). Se enciende en Más → «Mostrar micrófonos de dictado».
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
@@ -61,11 +70,11 @@ function agregarMicrofonos(raiz){
     const t=(inp.getAttribute("type")||"text").toLowerCase(); if(!["text","search","tel","number",""].includes(t)||inp.closest(".voz-ok")||inp.id==="lock-pin"||inp.type==="password") return;
     const host=inp.parentElement; if(!host||host.classList.contains("vozwrap")||inp.hidden||inp.list&&false) return;
     const b=el("button",{type:"button",class:"mic","aria-label":"Dictar por voz",title:"Dictar por voz",onclick:ev=>{ ev.preventDefault(); ev.stopPropagation();
-      const r=new SR(); r.lang="es-AR"; r.interimResults=false; r.maxAlternatives=1; b.classList.add("on"); b.textContent="⏺";
+      const r=new SR(); r.lang="es-AR"; r.interimResults=false; r.maxAlternatives=1; r.continuous=false; b.classList.add("on"); b.textContent="⏺";
       const fin=()=>{ b.classList.remove("on"); b.textContent="🎤"; };
       r.onresult=e=>{ const txt=e.results[0][0].transcript.trim(); let val=txt;
-        if(t==="date"||/nac|fecha/i.test(inp.id)||/dd\/mm/.test(inp.placeholder||"")){ const f=fechaDeVoz(txt); val=f?(t==="date"?f:fmt(f)):""; } else if(inp.inputMode==="numeric"||t==="tel"||t==="number"||/dni|tel/i.test(inp.id)) val=txt.replace(/\D/g,"");
-        else if(inp.tagName==="TEXTAREA"&&inp.value) val=inp.value+" "+txt; else if(/apellido/i.test(inp.id)) val=txt.toUpperCase();
+        if(t==="date"||/nac|fecha/i.test(inp.id)||/dd\/mm/.test(inp.placeholder||"")){ const f=fechaDeVoz(txt); val=f?(t==="date"?f:fmt(f)):""; } else if(inp.inputMode==="numeric"||t==="tel"||t==="number"||/dni|tel/i.test(inp.id)) val=numerosDeVoz(txt);
+        else if(inp.tagName==="TEXTAREA"&&inp.value) val=inp.value+" "+txt; else if(/apellido/i.test(inp.id)) val=txt.toUpperCase(); else if(/nombre|domicilio|calle|barrio|localidad|direccion|paciente/i.test(inp.id+" "+(inp.placeholder||"")+" "+(inp.getAttribute("aria-label")||""))) val=mayusculasDeVoz(txt);
         if(!val){ toast("No entendí «"+txt+"». Probá de nuevo."); return; } inp.value=val; inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true})); toast("Dictado: "+val); };
       r.onerror=e=>{ fin(); toast(e.error==="not-allowed"?"Dale permiso al micrófono en el navegador":"No pude escuchar. Probá de nuevo."); }; r.onend=fin;
       try{ r.start(); }catch(_){ fin(); } }},"🎤");

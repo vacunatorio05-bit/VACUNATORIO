@@ -241,3 +241,12 @@ describe("limpieza y papelera (datos inventados)", () => {
     expect(w.eval(`etiquetaPapelera({_ent:"turnos",fecha:"2026-12-10",nombre:"PRUEBA"})`)).toContain("PRUEBA");
   });
 });
+
+describe("dictado por voz (datos inventados)", () => {
+  it("pasa palabras a números y pone mayúsculas", () => {
+    expect(w.numerosDeVoz("treinta y siete")).toBe("37");
+    expect(w.numerosDeVoz("tres ocho siete cero uno")).toBe("38701");
+    expect(w.numerosDeVoz("cuarenta y dos 55")).toBe("4255");
+    expect(w.mayusculasDeVoz("avenida san martín")).toBe("Avenida San Martín");
+  });
+});

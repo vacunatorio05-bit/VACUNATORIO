@@ -444,6 +444,15 @@ function fechaDeVoz(t){ t=norm(t).replace(/ de /g," "); let d,mes,a,m=/\b(\d{1,2
   if(m){ d=+m[1]; mes=+m[2]; a=+m[3]; }
   else { m=/\b(\d{1,2})\s+([a-z]+)\s+(\d{4})\b/.exec(t); if(!m) return ""; d=+m[1]; mes=MESES_VOZ.findIndex(x=>norm(x)===m[2].replace("setiembre","septiembre"))+1; a=+m[3]; if(!mes) return ""; }
   if(a<100) a+=a>40?1900:2000; if(d<1||d>31||mes<1||mes>12) return ""; return a+"-"+String(mes).padStart(2,"0")+"-"+String(d).padStart(2,"0"); }
+/* Dictado: pasa «cuatro tres siete» o «treinta y siete» a números y pone mayúsculas en nombres y calles. */
+const VOZ_UN={cero:0,uno:1,una:1,un:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9};
+const VOZ_DIEZ={diez:10,once:11,doce:12,trece:13,catorce:14,quince:15,dieciseis:16,diecisiete:17,dieciocho:18,diecinueve:19,veinte:20,veintiuno:21,veintidos:22,veintitres:23,veinticuatro:24,veinticinco:25,veintiseis:26,veintisiete:27,veintiocho:28,veintinueve:29};
+const VOZ_DEC={treinta:30,cuarenta:40,cincuenta:50,sesenta:60,setenta:70,ochenta:80,noventa:90};
+function numerosDeVoz(txt){ const t=norm(String(txt)).split(/\s+/).filter(x=>x&&x!=="con"&&x!=="guion"); let out=""; for(let i=0;i<t.length;i++){ const w=t[i];
+    if(/^\d+$/.test(w)) out+=w; else if(w in VOZ_DEC){ if(t[i+1]==="y"&&t[i+2] in VOZ_UN){ out+=String(VOZ_DEC[w]+VOZ_UN[t[i+2]]); i+=2; } else out+=String(VOZ_DEC[w]); }
+    else if(w in VOZ_DIEZ) out+=String(VOZ_DIEZ[w]); else if(w in VOZ_UN) out+=String(VOZ_UN[w]); }
+  return out||String(txt).replace(/\D/g,""); }
+function mayusculasDeVoz(txt){ return String(txt).replace(/(^|\s)([a-záéíóúñü])/g,(m,a,b)=>a+b.toUpperCase()); }
 function agregarMicrofonos(raiz){
   if(!(S&&S.ajustes&&S.ajustes.micros)) return; // Apagado de fábrica (tapaban el texto). Se enciende en Más → «Mostrar micrófonos de dictado».
   const SR=window.SpeechRecognition||window.webkitSpeechRecognition; if(!SR) return;
@@ -451,11 +460,11 @@ function agregarMicrofonos(raiz){
     const t=(inp.getAttribute("type")||"text").toLowerCase(); if(!["text","search","tel","number",""].includes(t)||inp.closest(".voz-ok")||inp.id==="lock-pin"||inp.type==="password") return;
     const host=inp.parentElement; if(!host||host.classList.contains("vozwrap")||inp.hidden||inp.list&&false) return;
     const b=el("button",{type:"button",class:"mic","aria-label":"Dictar por voz",title:"Dictar por voz",onclick:ev=>{ ev.preventDefault(); ev.stopPropagation();
-      const r=new SR(); r.lang="es-AR"; r.interimResults=false; r.maxAlternatives=1; b.classList.add("on"); b.textContent="⏺";
+      const r=new SR(); r.lang="es-AR"; r.interimResults=false; r.maxAlternatives=1; r.continuous=false; b.classList.add("on"); b.textContent="⏺";
       const fin=()=>{ b.classList.remove("on"); b.textContent="🎤"; };
       r.onresult=e=>{ const txt=e.results[0][0].transcript.trim(); let val=txt;
-        if(t==="date"||/nac|fecha/i.test(inp.id)||/dd\/mm/.test(inp.placeholder||"")){ const f=fechaDeVoz(txt); val=f?(t==="date"?f:fmt(f)):""; } else if(inp.inputMode==="numeric"||t==="tel"||t==="number"||/dni|tel/i.test(inp.id)) val=txt.replace(/\D/g,"");
-        else if(inp.tagName==="TEXTAREA"&&inp.value) val=inp.value+" "+txt; else if(/apellido/i.test(inp.id)) val=txt.toUpperCase();
+        if(t==="date"||/nac|fecha/i.test(inp.id)||/dd\/mm/.test(inp.placeholder||"")){ const f=fechaDeVoz(txt); val=f?(t==="date"?f:fmt(f)):""; } else if(inp.inputMode==="numeric"||t==="tel"||t==="number"||/dni|tel/i.test(inp.id)) val=numerosDeVoz(txt);
+        else if(inp.tagName==="TEXTAREA"&&inp.value) val=inp.value+" "+txt; else if(/apellido/i.test(inp.id)) val=txt.toUpperCase(); else if(/nombre|domicilio|calle|barrio|localidad|direccion|paciente/i.test(inp.id+" "+(inp.placeholder||"")+" "+(inp.getAttribute("aria-label")||""))) val=mayusculasDeVoz(txt);
         if(!val){ toast("No entendí «"+txt+"». Probá de nuevo."); return; } inp.value=val; inp.dispatchEvent(new Event("input",{bubbles:true})); inp.dispatchEvent(new Event("change",{bubbles:true})); toast("Dictado: "+val); };
       r.onerror=e=>{ fin(); toast(e.error==="not-allowed"?"Dale permiso al micrófono en el navegador":"No pude escuchar. Probá de nuevo."); }; r.onend=fin;
       try{ r.start(); }catch(_){ fin(); } }},"🎤");
@@ -7340,6 +7349,30 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 		const d = /* @__PURE__ */ new Date();
 		return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
 	};
+	const MOTIVOS_TURNO = {
+		vacuna: "Vacunación",
+		notificacion: "Por notificación de enfermedad",
+		especialidad: "Especialidad del Centro"
+	};
+	const ESPECIALIDADES_CENTRO = [
+		"Medicina general",
+		"Pediatría",
+		"Enfermería",
+		"Obstetricia / ginecología",
+		"Odontología",
+		"Nutrición",
+		"Salud mental / psicología",
+		"Trabajo social",
+		"Laboratorio",
+		"Otra"
+	];
+	const ORIGENES_TURNO = [
+		"Visita domiciliaria",
+		"Escuela",
+		"Demanda espontánea",
+		"Derivación",
+		"Otro"
+	];
 	function abrirTurnos() {
 		S.turnos = S.turnos || [];
 		const hoyS = iso(/* @__PURE__ */ new Date());
@@ -7350,7 +7383,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			const hoy = T.filter((t) => t.fecha === hoyS);
 			const lista = ver === "hoy" ? hoy : ver === "proximos" ? T.filter((t) => t.fecha >= hoyS) : T.filter((t) => t.fecha < hoyS).reverse();
 			const sin = T.filter((t) => t.fecha < hoyS && !t.estado).length;
-			const fila = (t) => el("div", { class: "row" }, el("div", { class: "main" }, el("div", { class: "name" }, (t.hora || "") + " · " + t.paciente), el("div", { class: "small muted" }, fmt(t.fecha) + (t.vacuna ? " · " + t.vacuna : "") + (t.nota ? " · " + t.nota : "")), el("div", {
+			const fila = (t) => el("div", { class: "row" }, el("div", { class: "main" }, el("div", { class: "name" }, (t.hora || "") + " · " + t.paciente), el("div", { class: "small muted" }, fmt(t.fecha) + (t.motivo && t.motivo !== "vacuna" ? " · " + (MOTIVOS_TURNO[t.motivo] || t.motivo) : "") + (t.especialidad ? " · " + t.especialidad : "") + (t.vacuna ? " · " + t.vacuna : "") + (t.origen ? " · desde " + t.origen : "") + (t.dni ? " · DNI " + t.dni : "") + (t.tel ? " · tel " + t.tel : "") + (t.nota ? " · " + t.nota : "")), el("div", {
 				class: "toolbar",
 				style: "margin-top:6px"
 			}, el("button", {
@@ -7421,13 +7454,41 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 				type: "text",
 				placeholder: "Nota (opcional)"
 			});
+			const motivo = el("select", {}, Object.entries(MOTIVOS_TURNO).map(([k, n]) => el("option", { value: k }, n)));
+			const esp = el("select", {}, el("option", { value: "" }, "— especialidad —"), ...ESPECIALIDADES_CENTRO.map((x) => el("option", { value: x }, x)));
+			const enf = el("input", {
+				type: "text",
+				placeholder: "Enfermedad o afección (ej.: sarampión, coqueluche)"
+			});
+			const origen = el("select", {}, el("option", { value: "" }, "— de dónde viene —"), ...ORIGENES_TURNO.map((x) => el("option", { value: x }, x)));
+			const dniI = el("input", {
+				type: "text",
+				inputmode: "numeric",
+				placeholder: "DNI"
+			}), telI = el("input", {
+				type: "tel",
+				placeholder: "Teléfono"
+			});
+			const filaEsp = el("label", { hidden: true }, "Especialidad", esp), filaEnf = el("label", { hidden: true }, "Afección", enf), filaVac = el("label", {}, "Vacuna", vac);
+			motivo.addEventListener("change", () => {
+				filaVac.hidden = motivo.value !== "vacuna";
+				filaEsp.hidden = motivo.value === "vacuna";
+				filaEnf.hidden = motivo.value !== "notificacion";
+			});
+			sel.addEventListener("change", () => {
+				const p = S.pacientes.find((x) => x.id === sel.value);
+				if (p) {
+					if (p.dni && !dniI.value) dniI.value = p.dni;
+					if (p.telefono && !telI.value) telI.value = p.telefono;
+				}
+			});
 			q.addEventListener("input", () => {
 				const t = norm(q.value), d = q.value.replace(/\D/g, "");
 				sel.replaceChildren(el("option", { value: "" }, "— elegir del padrón —"));
 				if (t.length < 2) return;
 				S.pacientes.filter((p) => !p.ejemplo && (norm(p.apellido + " " + p.nombre).includes(t) || d.length >= 3 && (p.dni || "").includes(d))).slice(0, 15).forEach((p) => sel.append(el("option", { value: p.id }, nombreCompleto(p) + (p.dni ? " · " + p.dni : ""))));
 			});
-			const f = el("form", { class: "form" }, el("label", {}, "Paciente", q, sel), el("label", {}, "Fecha", fecha), el("label", {}, "Hora", hora), el("label", {}, "Vacuna", vac), el("label", {}, "Nota", nota), el("div", { class: "toolbar" }, el("button", {
+			const f = el("form", { class: "form" }, el("label", {}, "Paciente", q, sel), el("label", {}, "Fecha", fecha), el("label", {}, "Hora", hora), el("label", {}, "Motivo del turno", motivo), filaVac, filaEsp, filaEnf, el("label", {}, "Viene de", origen), el("label", {}, "DNI", dniI), el("label", {}, "Teléfono", telI), el("label", {}, "Nota", nota), el("div", { class: "toolbar" }, el("button", {
 				class: "btn",
 				type: "submit"
 			}, "Guardar turno"), el("button", {
@@ -7453,8 +7514,14 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 					hora: hora.value,
 					pacId: p ? p.id : "",
 					paciente: nombre,
-					vacuna: vac.value,
-					nota: nota.value.trim(),
+					motivo: motivo.value,
+					vacuna: motivo.value === "vacuna" ? vac.value : "",
+					especialidad: motivo.value === "vacuna" ? "" : esp.value,
+					afeccion: enf.value.trim(),
+					origen: origen.value,
+					dni: dniI.value.replace(/\D/g, ""),
+					tel: telI.value.trim(),
+					nota: (enf.value.trim() && motivo.value === "notificacion" ? enf.value.trim() + (nota.value.trim() ? " · " : "") : "") + nota.value.trim(),
 					estado: ""
 				});
 				cerrarSheet();
@@ -10087,7 +10154,7 @@ function vMas(v){
   let nal=0; try{ nal=vigAlertas().length; }catch(e){}
   v.append(n4Grupo("Trabajo del día",el("div",{class:"n4-grp"},
     n4Row("scroll-text","Carnet rápido","Foto, captura, PDF, Excel o Word",carnetRapido),
-    n4Row("chart-column","Informes","Mensual y por vacuna",abrirInforme),
+    n4Row("chart-column","Informes","Todo lo que tiene la app",abrirInformes),
     n4Row("file-spreadsheet","Reportes","Excel y PDF",exportarTodo),
     n4Row("school","Escuelas","Campaña escolar",()=>setTab("escuelas"),camp?{t:camp+" faltan",c:"a"}:null),
     n4Row("list-checks","Padrones","Crónicos, escuelas y visitados",abrirPadrones),
@@ -13136,3 +13203,27 @@ function abrirPapelera(){ if(!soloAdmin("ver la papelera")) return;
     c.append(el("div",{class:"toolbar"},el("button",{class:"btn danger",type:"button",onclick:()=>pedirPinAdmin(()=>{ S.papelera=[]; save(); toast("Papelera vaciada"); abrirPapelera(); },"Vaciar papelera")},"Vaciar papelera para siempre"))); }
   c.append(el("div",{class:"toolbar"},el("button",{class:"btn ghost",type:"button",onclick:abrirLimpieza},"← Volver")));
   abrirOverlay("Papelera",c); }
+/* ===================== INFORMES: todo lo que tiene la app, en un solo lugar ===================== */
+function estadisticaVacunados(){ const filas={}; (S.pacientes||[]).forEach(p=>(p.historial||[]).forEach(h=>{ if(!h.fecha) return; const r=regla(h.dosis); const v=(r&&r.vac)||h.dosis||"—"; const m=h.fecha.slice(0,7); const k=m+"|"+v; filas[k]=(filas[k]||0)+1; }));
+  return Object.keys(filas).sort().map(k=>{ const [m,v]=k.split("|"); return {Mes:m,Vacuna:v,"Dosis aplicadas":filas[k]}; }); }
+function abrirInformes(){
+  const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
+  c.append(el("p",{class:"small muted"},"Todo lo que se puede informar, por tema. Los Excel salen solo con números y totales, sin datos de pacientes."));
+  c.append(n4Grupo("Vacunación",el("div",{class:"n4-grp"},
+    n4Row("chart-column","Informe mensual de vacunas","Por vacuna, lugar y condición",abrirInforme),
+    n4Row("file-spreadsheet","Estadística de dosis por mes","Excel: mes, vacuna y cantidad",()=>{ const f=estadisticaVacunados(); if(!f.length){ toast("Todavía no hay aplicaciones registradas"); return; } exportarFilas(f,"estadistica_vacunacion_"+iso(hoy)); }),
+    n4Row("school","Escuelas y campañas","Quién falta vacunar",()=>setTab("escuelas")),
+    n4Row("list-checks","Padrones","Crónicos y otros grupos",abrirPadrones))));
+  c.append(n4Grupo("Stock y pedidos",el("div",{class:"n4-grp"},
+    n4Row("package","Planilla de stock","Con fuente y fechas",()=>abrirPlanilla("")),
+    n4Row("calculator","Pedido mensual","Primer Nivel, F4 y TBC",()=>abrirPedido("primer")),
+    n4Row("thermometer-snowflake","Cadena de frío","Temperaturas y registros",abrirFrio))));
+  c.append(n4Grupo("Vigilancia y Centro",el("div",{class:"n4-grp"},
+    n4Row("activity","Vigilancia","Casos y notificación",abrirVigilancia),
+    n4Row("scroll-text","Planilla C2","Semanal y resumen del mes",()=>abrirC2()),
+    n4Row("layout-dashboard","Sala de situación","PDF y Excel del Centro",abrirSala),
+    n4Row("calendar-range","Turnos","Agenda del Centro",abrirTurnos))));
+  c.append(n4Grupo("Todo junto",el("div",{class:"n4-grp"},
+    n4Row("file-spreadsheet","Exportar todo","Excel y PDF de la app",exportarTodo))));
+  c.append(el("div",{class:"note"},"Notas formales para organismos con tu plantilla de Word: pasame la plantilla y las armo desde acá."));
+  abrirOverlay("Informes",c); }

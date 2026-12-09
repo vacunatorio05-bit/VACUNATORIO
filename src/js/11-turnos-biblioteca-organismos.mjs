@@ -1,5 +1,8 @@
 /* ===== TURNOS, CADENA DE FRÍO, AVISOS, CONTACTO (simples y locales) ===== */
 const horaAhora=()=>{ const d=new Date(); return String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0"); };
+const MOTIVOS_TURNO={vacuna:"Vacunación",notificacion:"Por notificación de enfermedad",especialidad:"Especialidad del Centro"};
+const ESPECIALIDADES_CENTRO=["Medicina general","Pediatría","Enfermería","Obstetricia / ginecología","Odontología","Nutrición","Salud mental / psicología","Trabajo social","Laboratorio","Otra"];
+const ORIGENES_TURNO=["Visita domiciliaria","Escuela","Demanda espontánea","Derivación","Otro"];
 function abrirTurnos(){
   S.turnos=S.turnos||[]; const hoyS=iso(new Date()); let ver="proximos";
   const c=el("div",{style:"display:flex;flex-direction:column;gap:12px"});
@@ -8,7 +11,7 @@ function abrirTurnos(){
     const hoy=T.filter(t=>t.fecha===hoyS);
     const lista=ver==="hoy"?hoy:ver==="proximos"?T.filter(t=>t.fecha>=hoyS):T.filter(t=>t.fecha<hoyS).reverse();
     const sin=T.filter(t=>t.fecha<hoyS&&!t.estado).length;
-    const fila=t=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},(t.hora||"")+" · "+t.paciente),el("div",{class:"small muted"},fmt(t.fecha)+(t.vacuna?" · "+t.vacuna:"")+(t.nota?" · "+t.nota:"")),
+    const fila=t=>el("div",{class:"row"},el("div",{class:"main"},el("div",{class:"name"},(t.hora||"")+" · "+t.paciente),el("div",{class:"small muted"},fmt(t.fecha)+(t.motivo&&t.motivo!=="vacuna"?" · "+(MOTIVOS_TURNO[t.motivo]||t.motivo):"")+(t.especialidad?" · "+t.especialidad:"")+(t.vacuna?" · "+t.vacuna:"")+(t.origen?" · desde "+t.origen:"")+(t.dni?" · DNI "+t.dni:"")+(t.tel?" · tel "+t.tel:"")+(t.nota?" · "+t.nota:"")),
       el("div",{class:"toolbar",style:"margin-top:6px"},
         el("button",{class:"btn sm"+(t.estado==="asistio"?"":" ghost"),onclick:()=>{ t.estado=t.estado==="asistio"?"":"asistio"; save(); pintar(); }},"✔ Asistió"),
         el("button",{class:"btn sm"+(t.estado==="falto"?" danger":" ghost"),onclick:()=>{ t.estado=t.estado==="falto"?"":"falto"; save(); pintar(); }},"✖ No asistió"),
@@ -25,12 +28,20 @@ function abrirTurnos(){
     const fecha=el("input",{type:"date",value:hoyS}), hora=el("input",{type:"time",value:"09:00"});
     const vac=el("select",{},el("option",{value:""},"— vacuna (opcional) —"),...VACUNAS.map(v=>el("option",{value:v},v)));
     const nota=el("input",{type:"text",placeholder:"Nota (opcional)"});
+    const motivo=el("select",{},Object.entries(MOTIVOS_TURNO).map(([k,n])=>el("option",{value:k},n)));
+    const esp=el("select",{},el("option",{value:""},"— especialidad —"),...ESPECIALIDADES_CENTRO.map(x=>el("option",{value:x},x)));
+    const enf=el("input",{type:"text",placeholder:"Enfermedad o afección (ej.: sarampión, coqueluche)"});
+    const origen=el("select",{},el("option",{value:""},"— de dónde viene —"),...ORIGENES_TURNO.map(x=>el("option",{value:x},x)));
+    const dniI=el("input",{type:"text",inputmode:"numeric",placeholder:"DNI"}), telI=el("input",{type:"tel",placeholder:"Teléfono"});
+    const filaEsp=el("label",{hidden:true},"Especialidad",esp), filaEnf=el("label",{hidden:true},"Afección",enf), filaVac=el("label",{},"Vacuna",vac);
+    motivo.addEventListener("change",()=>{ filaVac.hidden=motivo.value!=="vacuna"; filaEsp.hidden=motivo.value==="vacuna"; filaEnf.hidden=motivo.value!=="notificacion"; });
+    sel.addEventListener("change",()=>{ const p=S.pacientes.find(x=>x.id===sel.value); if(p){ if(p.dni&&!dniI.value) dniI.value=p.dni; if(p.telefono&&!telI.value) telI.value=p.telefono; } });
     q.addEventListener("input",()=>{ const t=norm(q.value), d=q.value.replace(/\D/g,""); sel.replaceChildren(el("option",{value:""},"— elegir del padrón —")); if(t.length<2) return;
       S.pacientes.filter(p=>!p.ejemplo&&(norm(p.apellido+" "+p.nombre).includes(t)||(d.length>=3&&(p.dni||"").includes(d)))).slice(0,15).forEach(p=>sel.append(el("option",{value:p.id},nombreCompleto(p)+(p.dni?" · "+p.dni:"")))); });
-    const f=el("form",{class:"form"},el("label",{},"Paciente",q,sel),el("label",{},"Fecha",fecha),el("label",{},"Hora",hora),el("label",{},"Vacuna",vac),el("label",{},"Nota",nota),
+    const f=el("form",{class:"form"},el("label",{},"Paciente",q,sel),el("label",{},"Fecha",fecha),el("label",{},"Hora",hora),el("label",{},"Motivo del turno",motivo),filaVac,filaEsp,filaEnf,el("label",{},"Viene de",origen),el("label",{},"DNI",dniI),el("label",{},"Teléfono",telI),el("label",{},"Nota",nota),
       el("div",{class:"toolbar"},el("button",{class:"btn",type:"submit"},"Guardar turno"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarSheet()},"Cancelar")));
     f.addEventListener("submit",e=>{ e.preventDefault(); const p=S.pacientes.find(x=>x.id===sel.value); const nombre=p?nombreCompleto(p):q.value.trim(); if(!nombre){ toast("Elegí o escribí el paciente"); return; } if(!fecha.value){ toast("Falta la fecha"); return; }
-      Almacen.save("turnos",{id:uid(),fecha:fecha.value,hora:hora.value,pacId:p?p.id:"",paciente:nombre,vacuna:vac.value,nota:nota.value.trim(),estado:""}); cerrarSheet(); pintar(); toast("Turno guardado"); });
+      Almacen.save("turnos",{id:uid(),fecha:fecha.value,hora:hora.value,pacId:p?p.id:"",paciente:nombre,motivo:motivo.value,vacuna:motivo.value==="vacuna"?vac.value:"",especialidad:motivo.value==="vacuna"?"":esp.value,afeccion:enf.value.trim(),origen:origen.value,dni:dniI.value.replace(/\D/g,""),tel:telI.value.trim(),nota:(enf.value.trim()&&motivo.value==="notificacion"?enf.value.trim()+(nota.value.trim()?" · ":""):"")+nota.value.trim(),estado:""}); cerrarSheet(); pintar(); toast("Turno guardado"); });
     abrirSheet("Nuevo turno",f); };
   pintar(); abrirOverlay("Turnos",c);
 }
