@@ -293,3 +293,12 @@ describe("notas formales en Word (datos inventados)", () => {
     expect(w.fechaLargaNota(new Date(2026, 11, 3))).toBe("Salta, 3 de diciembre de 2026.");
   });
 });
+
+describe("dirección y teléfono de la pantalla Acuario (datos inventados)", () => {
+  it("toma «Calle:» aunque falte «Dirección Particular» y el teléfono con (+54) (+387)", () => {
+    const t = "PERSONA PRUEBA ()\nDocumento Nacional de Identidad: 11222333\nFecha de nacimiento: 01/02/2000 (26 años)\nObra Social: Sin Informar Número de Afiliado: 0\nCalle: MANZANA 10 CASA 5 Nro: 12. CP: 4400. Barrio Prueba, SALTA, CAPITAL.\nTeléfono Celular : (+54) (+387) 5551234\nEmail Particular: prueba@example.com";
+    const r = w.parsePantallaSalud(t);
+    expect(r.domicilio).toContain("MANZANA 10");
+    expect(r.telefono).toBe("387 5551234");
+  });
+});
