@@ -335,3 +335,22 @@ describe("cruce Acuario y SISA (datos inventados)", () => {
     expect([...q]).toContain("vacSola:vac");
   });
 });
+
+describe("lectura de la tabla de Acuario (datos inventados)", () => {
+  it("corrige O/0 en lotes y el número de dosis mal leído", () => {
+    expect(w.arreglarLote("FO1")).toBe("F01");
+    expect(w.arreglarLote("2338L027E")).toBe("2338L027E");
+    expect(w.arreglarLote("COPA")).toBe("COPA");
+    expect(w.arreglarDosisOCR("ATG Tra Dosis 03/04/2020")).toContain("1ra Dosis");
+  });
+  it("no mezcla el lote de una fila con el de la siguiente", () => {
+    const t = "ATG Refuerzo 25/06/2015\n=====\nVCN-13 1ra Dosis 19/03/2020\n(Antineumocócica) Lote: 009976 Si";
+    const r = w.parseTablaAcuario(t);
+    expect(r.length).toBe(2);
+    expect(r[0].lote).toBe("");
+    expect(r[1].lote).toBe("009976");
+  });
+  it("puntúa mejor una dirección limpia", () => {
+    expect(w.puntosDom("GRUPO 480 BLOCK Nro: 61. Piso: 1 CP: 4400. Castañares, SALTA, CAPITAL")).toBeGreaterThan(w.puntosDom("GRUPO 480 BLOCK Nro: 61. Castañares, Tarn Car (150 c0omeom"));
+  });
+});
