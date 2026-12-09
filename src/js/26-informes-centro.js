@@ -20,5 +20,7 @@ function abrirInformes(){
     n4Row("calendar-range","Turnos","Agenda del Centro",abrirTurnos))));
   c.append(n4Grupo("Todo junto",el("div",{class:"n4-grp"},
     n4Row("file-spreadsheet","Exportar todo","Excel y PDF de la app",exportarTodo))));
-  c.append(el("div",{class:"note"},"Notas formales para organismos con tu plantilla de Word: pasame la plantilla y las armo desde acá."));
+  c.append(n4Grupo("Notas e informes en Word",el("div",{class:"n4-grp"},
+    n4Row("file-text","Nota formal","Para organismos, con membrete y firma",notaFormalWord),
+    n4Row("file-text","Informe de vacunación del mes","Totales por vacuna",informeEstadisticoWord))),el("div",{class:"note"},"Cuando me pases tu plantilla de Word, uso su formato en lugar de este."));
   abrirOverlay("Informes",c); }

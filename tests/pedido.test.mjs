@@ -250,3 +250,46 @@ describe("dictado por voz (datos inventados)", () => {
     expect(w.mayusculasDeVoz("avenida san martín")).toBe("Avenida San Martín");
   });
 });
+
+describe("dosis por vacuna (datos inventados)", () => {
+  it("neumococo muestra 1ra, 2da, 3ra, refuerzo y única", () => {
+    const g = w.eval(`GRILLA.find(x=>x[0]==="Neumococo Conjugada VCN 13")`);
+    const o = w.dosisOpciones(g);
+    expect(o).toEqual(["1ra Dosis", "2da Dosis", "3ra Dosis", "4ta Dosis", "Refuerzo", "Unica Dosis"]);
+    expect(w.nDosisDe("3ra Dosis")).toBe("3");
+    expect(w.nDosisDe("Refuerzo")).toBe("R");
+    expect(w.nDosisDe("Unica Dosis")).toBe("U");
+    const hb = w.dosisOpciones(w.eval(`GRILLA.find(x=>x[0]==="Hepatitis B")`));
+    expect(hb).toContain("Dosis Neonatal");
+    expect(hb).toContain("Refuerzo");
+    expect(w.quienAplicaDef()).toContain("Centro de Salud N°");
+  });
+});
+
+describe("carga universal (datos inventados)", () => {
+  it("completa DNI, teléfono y dirección desde el texto", () => {
+    const f = w.document.createElement("div");
+    f.innerHTML = '<label>DNI<input></label><label>Teléfono<input></label><label>Domicilio y barrio<input></label><label>Fecha de nacimiento<input></label>';
+    const t = "Documento Nacional de Identidad: 11222333\nFecha de nacimiento: 01/02/1990 (36 años)\nDirección Particular:\nCalle: PRUEBA 123 Piso: 1. SALTA\nTeléfono Celular : (+54) (+387) 5001122";
+    const n = w.camposDeTexto(f, t);
+    const v = [...f.querySelectorAll("input")].map((i) => i.value);
+    expect(n).toBe(4);
+    expect(v[0]).toBe("11222333");
+    expect(v[1]).toBe("3875001122");
+    expect(v[2]).toContain("PRUEBA 123");
+    expect(v[3]).toBe("01/02/1990");
+  });
+});
+
+describe("notas formales en Word (datos inventados)", () => {
+  it("arma un docx válido", async () => {
+    const b = w.docxDeParrafos([w.parrafoDocx("Hola", {})]);
+    const buf = new Uint8Array(await b.arrayBuffer());
+    expect(buf[0]).toBe(0x50);
+    expect(buf[1]).toBe(0x4b);
+    const txt = Buffer.from(buf).toString("latin1");
+    expect(txt).toContain("word/document.xml");
+    expect(txt).toContain("Hola");
+    expect(w.fechaLargaNota(new Date(2026, 11, 3))).toBe("Salta, 3 de diciembre de 2026.");
+  });
+});

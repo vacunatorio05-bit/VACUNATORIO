@@ -88,6 +88,7 @@ function abrirCaso(id,alVolver){
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},"Guardar caso"),x?el("button",{class:"btn danger",type:"button",onclick:()=>{ Almacen.delete("casos",x.id); cerrarOverlay(); toast("Caso borrado (va a la papelera)"); abrirVigilancia(); }},"Borrar"):null,el("button",{class:"btn ghost",type:"button",onclick:volver},"Volver")));
   form.addEventListener("submit",e=>{ e.preventDefault(); leer(); if(!cs.nombre&&!cs.dni){ toast("Escribí al menos el nombre o el DNI"); return; } if(cs.estado!==estadoAntes){ cs.estados=[...(cs.estados||[]),{estado:cs.estado,fecha:iso(hoy)}]; } if(cs.notificado&&!cs.fnotif) cs.fnotif=iso(hoy);
     Almacen.save("casos",cs); toast("Caso guardado"); volver(); });
+  form.prepend(botonFotoCampos(form,"Sacá foto o subí la ficha: completo los campos vacíos que pueda leer."));
   pintarPat(); abrirOverlay(x?"Caso":"Nuevo caso",form); }
 /* Control de padrones (solo el estado, nunca la historia clínica): fecha del último control, dónde y si necesita visita */
 const CONTROL_DONDE=[["aca","Se controló acá"],["visita","En una visita domiciliaria"],["otro","Se controló en otro servicio"],["sindato","Sin dato"]];

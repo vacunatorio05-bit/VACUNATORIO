@@ -40,6 +40,7 @@ function abrirTurnos(){
       S.pacientes.filter(p=>!p.ejemplo&&(norm(p.apellido+" "+p.nombre).includes(t)||(d.length>=3&&(p.dni||"").includes(d)))).slice(0,15).forEach(p=>sel.append(el("option",{value:p.id},nombreCompleto(p)+(p.dni?" · "+p.dni:"")))); });
     const f=el("form",{class:"form"},el("label",{},"Paciente",q,sel),el("label",{},"Fecha",fecha),el("label",{},"Hora",hora),el("label",{},"Motivo del turno",motivo),filaVac,filaEsp,filaEnf,el("label",{},"Viene de",origen),el("label",{},"DNI",dniI),el("label",{},"Teléfono",telI),el("label",{},"Nota",nota),
       el("div",{class:"toolbar"},el("button",{class:"btn",type:"submit"},"Guardar turno"),el("button",{class:"btn ghost",type:"button",onclick:()=>cerrarSheet()},"Cancelar")));
+    f.prepend(botonFotoCampos(f,"Leo DNI, teléfono, nombre y fecha de una foto de su DNI o ficha."));
     f.addEventListener("submit",e=>{ e.preventDefault(); const p=S.pacientes.find(x=>x.id===sel.value); const nombre=p?nombreCompleto(p):q.value.trim(); if(!nombre){ toast("Elegí o escribí el paciente"); return; } if(!fecha.value){ toast("Falta la fecha"); return; }
       Almacen.save("turnos",{id:uid(),fecha:fecha.value,hora:hora.value,pacId:p?p.id:"",paciente:nombre,motivo:motivo.value,vacuna:motivo.value==="vacuna"?vac.value:"",especialidad:motivo.value==="vacuna"?"":esp.value,afeccion:enf.value.trim(),origen:origen.value,dni:dniI.value.replace(/\D/g,""),tel:telI.value.trim(),nota:(enf.value.trim()&&motivo.value==="notificacion"?enf.value.trim()+(nota.value.trim()?" · ":""):"")+nota.value.trim(),estado:""}); cerrarSheet(); pintar(); toast("Turno guardado"); });
     abrirSheet("Nuevo turno",f); };
@@ -125,6 +126,7 @@ function abrirContacto(){
   const campos=[["tel","Teléfono del Centro"],["dir","Dirección"],["hor","Horario del vacunatorio"],["resp","Responsable"],["mail","Correo"]];
   const ins=campos.map(([k,t])=>[k,el("input",{type:"text",value:C[k]||"",placeholder:t})]);
   const f=el("form",{class:"card form"},el("h3",{style:"margin:0"},"Datos del Centro (se guardan solo en este celular)"),...ins.map(([k,i],n)=>el("label",{},campos[n][1],i)),el("button",{class:"btn",type:"submit"},"Guardar"));
+  f.prepend(botonFotoCampos(f,"Foto o archivo con los datos del Centro."));
   f.addEventListener("submit",e=>{ e.preventDefault(); ins.forEach(([k,i])=>{ C[k]=i.value.trim(); }); save(); toast("Datos guardados"); });
   const link=(t,u)=>el("a",{class:"btn",href:u,target:"_blank",rel:"noopener noreferrer"},t);
   const ver=[["tel","📞","tel:"],["mail","✉️","mailto:"]].filter(([k])=>C[k]).map(([k,ic,p])=>el("a",{class:"btn ghost",href:p+C[k].replace(/\s/g,"")},ic+" "+C[k]));
@@ -426,6 +428,7 @@ function abrirOrganismo(id){
     el("h3",{},"Archivos de este organismo"),el("p",{class:"small muted"},"Excel, PDF, fotos o capturas (listas, autorizaciones, imágenes que te manden). Se guardan solo en este celular."),
     el("div",{class:"toolbar"},el("label",{class:"btn ghost"},"📎 Elegir archivo",el("input",{type:"file",multiple:true,accept:"image/*,.pdf,.xlsx,.xls,.csv,.doc,.docx",hidden:true,onchange:subir})),el("label",{class:"btn ghost"},"📷 Sacar foto",el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:subir}))),adj,
     nuevo?null:el("button",{class:"btn danger",type:"button",onclick:async ev=>{ if(!ev.target.dataset.seguro){ ev.target.dataset.seguro="1"; ev.target.textContent="Tocá de nuevo para mandar el organismo a la papelera"; return; } Almacen.delete("organismos",o.id); toast("Organismo borrado (va a la papelera; sus archivos se conservan)"); abrirOrganismos(); }},"🗑 Borrar organismo"));
+  cuerpo.prepend(botonFotoCampos(cuerpo,"Foto o archivo con los datos del organismo (nombre, dirección, teléfono)."));
   pintarAdj(); abrirOverlay(nuevo?"Nuevo organismo":o.nombre,cuerpo,[el("button",{class:"btn ghost sm",type:"button",onclick:abrirOrganismos},"Lista")]); }
 
 

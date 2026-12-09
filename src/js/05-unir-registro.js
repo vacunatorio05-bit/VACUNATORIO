@@ -119,10 +119,10 @@ function pasoVacuna(p, previo){
   let grupos=[]; const gAct=()=>grupos.find(x=>x.g[0]===vacSel.value); const vacLote=()=>{ const x=gAct(); return x?x.chips[0].rule.vac:""; };
   const vacSel=el("select",{id:"fr-vac",onchange:()=>{ llenarDosis(); llenarLote(); ajustarCal(); }});
   const dosisSel=el("select",{id:"fr-dosis",onchange:()=>{ esq.textContent=grupoDe(); llenarNDosis(); ajustarCal(); }});
-  const nDosis=el("select",{id:"fr-ndosis"});
-  const llenarNDosis=()=>{ const r=CAL.find(x=>x.id===dosisSel.value)||regla(dosisSel.value); const vac=r?r.vac:vacLote(); const max=(r&&r.libre)?7:Math.min(7,Math.max(1,CAL.filter(x=>x.vac===vac&&!x.libre).length)); const m=r&&/(\d)\s*[ªa°º]?/.exec(r.dosis||""); const sug=previo&&previo.nDosis?previo.nDosis:(m?m[1]:(r&&/refuerzo/i.test(r.dosis||"")?"R":""));
-    nDosis.replaceChildren(el("option",{value:""},"— sin indicar —"),...Array.from({length:max},(_,i)=>el("option",{value:String(i+1),selected:sug===String(i+1)},"Dosis "+(i+1))),el("option",{value:"R",selected:sug==="R"},"Refuerzo")); };
-  const esq=el("div",{class:"small muted"}); const resumenCond=el("div",{class:"small muted"});
+  const nDosis=el("select",{id:"fr-ndosis"}); const dosisLab=el("label",{},"Dosis",dosisSel);
+  const llenarNDosis=()=>{ const r=CAL.find(x=>x.id===dosisSel.value)||regla(dosisSel.value); const vac=r?r.vac:vacLote(); const gg=GRILLA.find(x=>x[3].some(d=>d[1].split(" ").includes(r&&r.id))); const max=gg?Math.min(7,DOSIS_MAX[gg[0]]||4):Math.min(7,Math.max(1,CAL.filter(x=>x.vac===vac&&!x.libre).length)); const sug=previo&&previo.nDosis?previo.nDosis:(r?nDosisDe(r.dosis||""):"");
+    dosisLab.hidden=!!(gg&&gg[3].length===1&&gg[3][0][0]==="Dosis"); nDosis.replaceChildren(el("option",{value:""},"— sin indicar —"),...Array.from({length:max},(_,i)=>el("option",{value:String(i+1),selected:sug===String(i+1)},"Dosis "+(i+1))),el("option",{value:"R",selected:sug==="R"},"Refuerzo"),el("option",{value:"U",selected:sug==="U"},"Dosis única")); };
+  const esq=el("div",{class:"small muted"}); const resumenCond=el("div",{class:"small muted"}); dosisLab.append(esq);
   const lote=el("input",{id:"fr-lote",list:"fr-lotes",autocapitalize:"characters",autocomplete:"off",value:previo?previo.lote:""});
   const lotesDL=el("datalist",{id:"fr-lotes"}); const stockInfo=el("div",{class:"small muted"});
   const fecha=el("input",{id:"fr-fecha",type:"date",max:iso(hoy),value:previo?previo.fecha:iso(hoy),onchange:llenarLote});
@@ -149,10 +149,11 @@ function pasoVacuna(p, previo){
     el("label",{},"Fecha",fecha),
     el("label",{class:"full"},"Condición",cond,resumenCond),
     el("label",{},"Vacuna",vacSel),
-    el("label",{},"Dosis",dosisSel,esq),el("label",{},"N° de dosis aplicada",nDosis),
+    dosisLab,el("label",{},"Dosis aplicada (1ª, 2ª, refuerzo, única…)",nDosis),
     el("label",{},"Lote",lote,lotesDL,stockInfo),
     el("label",{},"Vacunador/a",vacunador),
     el("div",{class:"full toolbar"},el("button",{class:"btn",type:"submit"},"Continuar →")));
+  form.prepend(botonCarga({paciente:p.id,alTerminar:()=>abrirPaciente(p.id)},"📷 Cargar con foto, captura o archivo (PDF, Word, Excel)"));
   llenarVac();
   form.addEventListener("submit",e=>{ e.preventDefault();
     const datos={nDosis:nDosis.value,dosis:dosisSel.value,fecha:fecha.value,lote:lote.value.trim().toUpperCase(),condicion:cond.value,establecimiento:est.value.trim(),vacunador:vacunador.value.trim()};
@@ -176,7 +177,7 @@ function pasoResumen(p,d){
     el("div",{class:"chips"},el("span",{class:"chip ok"},"1 · Paciente ✓"),el("span",{class:"chip ok"},"2 · Vacuna ✓"),el("span",{class:"chip ex"},"3 · Confirmar")),
     el("p",{class:"muted"},"Revisá los datos antes de guardar."),
     el("div",{class:"card"},el("h3",{},"Paciente"),el("div",{style:"font-weight:800"},nombreCompleto(p)),fila("DNI",p.dni),fila("Nacimiento",fmt(p.nac)+" ("+edadTexto(edadMeses(p.nac,parseISO(d.fecha)))+" a la fecha)")),
-    el("div",{class:"card"},el("h3",{},"Vacuna"),el("div",{style:"font-weight:800;font-size:1.1rem"},rule.vac),fila("Dosis",rule.dosis),(d.nDosis?fila("N° de dosis aplicada",d.nDosis==="R"?"Refuerzo":d.nDosis):null),fila("Esquema",rule.grupo),fila("Condición",d.condicion),fila("Lote",d.lote),fila("Fecha de aplicación",fmt(d.fecha)),fila("Establecimiento",d.establecimiento),fila("Vacunador/a",d.vacunador)),
+    el("div",{class:"card"},el("h3",{},"Vacuna"),el("div",{style:"font-weight:800;font-size:1.1rem"},rule.vac),fila("Dosis",rule.dosis),(d.nDosis?fila("N° de dosis aplicada",d.nDosis==="R"?"Refuerzo":d.nDosis==="U"?"Dosis única":d.nDosis):null),fila("Esquema",rule.grupo),fila("Condición",d.condicion),fila("Lote",d.lote),fila("Fecha de aplicación",fmt(d.fecha)),fila("Establecimiento",d.establecimiento),fila("Vacunador/a",d.vacunador)),
     ...avisos.map(([k,t])=>el("div",{class:"note",style:"background:var(--"+k+"-soft);color:var(--"+k+")"},t)),
     el("div",{class:"toolbar"},
       el("button",{class:"btn",onclick:()=>{
@@ -278,4 +279,11 @@ const GRILLA=[
   ["Sabín (OPV)","Sabín Bivalente (Poliomielitis)","bOPV",[["Dosis","x_opv"]],["sabin","bopv","poliomelitis","poliomielitis"]],
   ["COVID-19","COVID-19","COVID",[["Dosis","x_covid"]],["covid","pfizer","comirnaty","moderna","sinopharm","astrazeneca","sputnik"]]];
 const GR_DE={}; GRILLA.forEach(g=>g[3].forEach(([d,ids])=>ids.split(" ").forEach(id=>{ GR_DE[id]={g,d}; })));
+/* Dosis que se pueden elegir por vacuna: las del calendario + 1ª, 2ª, 3ª… hasta las que existen + Refuerzo y Dosis única. */
+const DOSIS_MAX={"Neumococo Conjugada VCN 13":4,"Neumococo Conjugada VCN 20":4,"Neumococo Polisacárida 23":2,"Meningococo B":3,"Antirrábica":5,"Sabín (OPV)":5,"COVID-19":7,"Antigripal":2,"BCG":1,"Hepatitis A":2,"Varicela":2,"Fiebre Amarilla":2,"Tetravalente contra el Dengue":2,"VPH Nonavalente":3,"Rotavirus Monovalente":2,"Virus Sincicial Respiratorio":1,"Triple Viral":3,"Doble Viral":3,"Hepatitis B":4,"Quintuple":4,"IPV SALK":4,"Meningocócica Tetravalente Conjugada":3,"Doble Bacteriana":4};
+const ORD_DOSIS=["1ra Dosis","2da Dosis","3ra Dosis","4ta Dosis","5ta Dosis","6ta Dosis","7ma Dosis"];
+function dosisOpciones(g){ const base=g[3].map(x=>x[0]); const tiene=n=>base.some(l=>(/(\d)/.exec(l)||[])[1]===String(n)); const max=Math.min(7,DOSIS_MAX[g[0]]||4); const out=[...base.filter(l=>l!=="Dosis")];
+  for(let i=1;i<=max;i++) if(!tiene(i)) out.push(ORD_DOSIS[i-1]); out.sort((a,b)=>{ const na=+((/(\d)/.exec(a)||[])[1]||99), nb=+((/(\d)/.exec(b)||[])[1]||99); return na-nb; });
+  if(!out.some(l=>/ref/i.test(l))) out.push("Refuerzo"); if(!out.some(l=>/unica/i.test(l))) out.push("Unica Dosis"); return out; }
+function nDosisDe(label){ const d=norm(label||""); if(/ref/.test(d)) return "R"; if(/unica/.test(d)) return "U"; const m=/(\d)/.exec(d); return m?m[1]:""; }
 const mismaVacuna=(a,b)=>!!(GR_DE[a]&&GR_DE[b]&&GR_DE[a].g===GR_DE[b].g);

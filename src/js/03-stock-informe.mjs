@@ -107,6 +107,7 @@ function formLote(l,catNueva){
     if(d.movs.length) c.append(el("div",{class:"card"},el("h3",{},"Movimientos"),el("div",{class:"tbl-wrap"},el("table",{},el("tr",{},["Fecha","Tipo","Cantidad","Motivo"].map(h=>el("th",{},h))),d.movs.slice().reverse().map(m=>el("tr",{},[fmt(m.fecha),m.tipo==="ingreso"?"Ingreso":(esV?"Baja":"Salida"),m.cant,m.motivo||""].map(x=>el("td",{},x)))))),
       el("div",{class:"toolbar"},el("button",{class:"btn danger sm",onclick:()=>{ if(st.usadas){toast("No se puede borrar: tiene aplicaciones registradas");return;} pedirPinAdmin(()=>{ Almacen.delete("lotes",d); abrirStock(cat); toast("Borrado (va a la papelera)"); },"Borrar"); }},"Borrar"))));
   }
+  if(nuevo) form.prepend(botonFotoCampos(form,"Mejor para varios productos: usá «Cargar con foto o archivos» en la pestaña. Acá completo este ingreso."));
   abrirOverlay(nuevo?(esV?"Ingreso de lote":"Ingreso · "+(CATEGORIAS_STOCK.find(x=>x[0]===cat)||[])[1]):d.vacuna+(d.lote?" · "+d.lote:""),c);
 }
 function movLote(l,tipo){
