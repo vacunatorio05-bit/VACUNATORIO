@@ -314,3 +314,24 @@ describe("Gerónimo y los documentos de Vigilancia / Sala de situación", () => 
     expect(w.eval('VIG_Q.test(normBase("¿Qué vacuna le toca a un bebé de 2 meses?"))')).toBe(false);
   });
 });
+
+describe("cruce Acuario y SISA (datos inventados)", () => {
+  it("empareja por DNI y detecta lo que falta en cada plataforma", () => {
+    const A = [{ campos: { apellido: "PRUEBA", nombre: "Ana", dni: "11222333", nac: "2000-02-01", domicilio: "CALLE 1 NRO 2", telefono: "387 5551234" }, dudas: new Set(), vacunas: [] }];
+    const S = [{ campos: { apellido: "PRUEBA", nombre: "Ana", dni: "11.222.333", nac: "2000-02-01" }, dudas: new Set(), vacunas: [] }];
+    w.__A = A; w.__S = S;
+    const pares = w.eval("crucePares(__A,__S)");
+    expect(pares.length).toBe(1);
+    expect(pares[0].a && pares[0].s).toBeTruthy();
+    expect(w.eval("cruceFaltan(__S[0])").join(",")).toContain("dirección");
+    expect(w.eval("cruceFaltan(__A[0])").length).toBe(0);
+    expect(w.eval('cruceIgual("domicilio",cruceNorm("domicilio","GRUPO 480 BLOCK Nro: 61 Piso 1"),cruceNorm("domicilio","Grupo 480 block nro 61. piso: 1"))')).toBe(true);
+  });
+  it("arma las preguntas del asistente", () => {
+    w.__P = { a: { campos: { apellido: "PRUEBA", nombre: "Ana", dni: "11222333", domicilio: "CALLE 1", telefono: "3875551234" }, dudas: new Set(), vacunas: [{ vac: "Triple viral", fecha: "2020-01-01", lote: "AB12", dosis: "1ra Dosis" }] }, s: { campos: { apellido: "PRUEBA", nombre: "Ana", dni: "11222334" }, dudas: new Set(), vacunas: [] } };
+    const q = w.eval("(()=>{ const r={campos:{},vacunas:[]}; return crucePreguntas(__P,r).map(x=>x.tipo+':'+x.k); })()");
+    expect([...q]).toContain("elegir:dni");
+    expect([...q]).toContain("unico:domicilio");
+    expect([...q]).toContain("vacSola:vac");
+  });
+});
