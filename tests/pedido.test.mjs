@@ -302,3 +302,15 @@ describe("dirección y teléfono de la pantalla Acuario (datos inventados)", () 
     expect(r.telefono).toBe("387 5551234");
   });
 });
+
+describe("Gerónimo y los documentos de Vigilancia / Sala de situación", () => {
+  it("clasifica boletines y fichas como «vigilancia»", () => {
+    expect(w.bibCatsAuto({ n: "boletin_1572026.pdf", p: "SALA DE SITUCION" })).toContain("vigilancia");
+    expect(w.bibCatsAuto({ n: "ficha_hantavirus_2026.pdf", p: "SALA DE SITUCION" })).toContain("vigilancia");
+    expect(w.bibCatsAuto({ n: "Modelo Informe Epidemiológico.docx", p: "SALA DE SITUCION" })).toContain("vigilancia");
+  });
+  it("reconoce preguntas de vigilancia", () => {
+    expect(w.eval('VIG_Q.test(normBase("¿Cómo notifico un caso sospechoso de coqueluche?"))')).toBe(true);
+    expect(w.eval('VIG_Q.test(normBase("¿Qué vacuna le toca a un bebé de 2 meses?"))')).toBe(false);
+  });
+});
