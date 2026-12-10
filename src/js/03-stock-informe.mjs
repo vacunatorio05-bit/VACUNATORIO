@@ -361,7 +361,7 @@ function importarPedido(cat){
   const nom=(CATEGORIAS_STOCK.find(x=>x[0]===cat)||[])[1]||"";
   abrirOverlay("Cargar con foto o archivos · "+nom,el("div",{style:"display:flex;flex-direction:column;gap:12px"},
     el("p",{},"Sacá fotos, hacé capturas o elegí archivos (PDF, Word, Excel, foto): podés ir sumando varios a la cola y después tocar «Enviar todo». Antes de guardar revisás cada producto."),
-    el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>sumar([f]),m=>toast(m))},"📷 Sacar foto con guía"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📥 Elegir archivos o capturas"),inp,lista,btn,est,
+    el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>sumar([f]),m=>toast(m))},"📱 Cámara del celular"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📥 Elegir archivos o capturas"),inp,lista,btn,est,
     el("p",{class:"small muted"},"El Excel oficial de pedido se reconoce solo. Los archivos se leen en el celular, no se suben a ningún lado.")));
 }
 function revisarPedido(filas,avisos,catBase){

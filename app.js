@@ -2575,7 +2575,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			class: "btn big",
 			type: "button",
 			onclick: () => abrirCamaraGuia((f) => sumar([f]), (m) => toast(m))
-		}, "📷 Sacar foto con guía"), el("button", {
+		}, "📱 Cámara del celular"), el("button", {
 			class: "btn ghost",
 			type: "button",
 			onclick: () => inp.click()
@@ -7738,7 +7738,7 @@ Object.defineProperty(exports, Symbol.toStringTag, { value: 'Module' });
 			class: "btn big",
 			type: "button",
 			onclick: () => abrirCamaraGuia((f) => procesar(f), (m) => toast(m))
-		}, "📷 Sacar foto con guía"), el("button", {
+		}, "📱 Cámara del celular"), el("button", {
 			class: "btn ghost",
 			type: "button",
 			onclick: () => inp.click()
