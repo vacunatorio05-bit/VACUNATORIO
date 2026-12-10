@@ -353,4 +353,11 @@ describe("lectura de la tabla de Acuario (datos inventados)", () => {
   it("puntúa mejor una dirección limpia", () => {
     expect(w.puntosDom("GRUPO 480 BLOCK Nro: 61. Piso: 1 CP: 4400. Castañares, SALTA, CAPITAL")).toBeGreaterThan(w.puntosDom("GRUPO 480 BLOCK Nro: 61. Castañares, Tarn Car (150 c0omeom"));
   });
+  it("asistente de revisión pregunta lo que falta y lo dudoso", () => {
+    w.__V = [{ P: {}, campoEls: { apellido: { value: "" }, nombre: { value: "Ana" }, dni: { value: "1234" }, nac: { value: "01/02/2000" }, telefono: { value: "3875551234" }, domicilio: { value: "Calle 1" } },
+      vs: [{ vac: "", fecha: "", lote: "", raw: "ANTIGRIPAL", _ui: { vSel: {} } }, { vac: "BCG", fecha: "2020-01-01", lote: "A1", _ui: { vSel: {} } }] }];
+    const q = w.eval("preguntasRevision(__V)").map(x => x.id);
+    expect(q.length).toBe(5);
+    expect(w.eval("preguntasRevision(__V).map(x=>x.texto).join('|')")).toMatch(/apellido.*DNI.*vacuna.*fecha.*lote .*raro/s);
+  });
 });
