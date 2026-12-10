@@ -45,7 +45,7 @@ function abrirCruce(){
     pintar();
     return el("div",{class:"card"},el("h3",{},tit),el("p",{class:"small"},sub),
       el("div",{style:"display:flex;flex-direction:column;gap:8px"},
-        el("button",{type:"button",class:"btn ghost big",onclick:()=>abrirCamaraGuia(f=>{ CRUCE[k].files.push(f); CRUCE[k].pers=null; pintar(); toast("Foto agregada"); },m=>toast(m))},"📷 Sacar foto con guía"),
+        el("button",{type:"button",class:"btn ghost big",onclick:()=>abrirCamaraGuia(f=>{ CRUCE[k].files.push(f); CRUCE[k].pers=null; pintar(); toast("Foto agregada"); },m=>toast(m))},"📱 Cámara del celular"),
         el("button",{type:"button",class:"btn ghost big",onclick:()=>inp.click()},"📎 Agregar capturas, PDF o Excel"),lista,inp)); };
   const btnCruzar=el("button",{type:"button",class:"btn big",onclick:async()=>{
     if(!CRUCE.A.files.length&&!CRUCE.S.files.length){ toast("Agregá al menos un archivo de Acuario o de SISA"); return; }

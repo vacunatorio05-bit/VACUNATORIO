@@ -7,7 +7,7 @@ function fotoPlanilla(titulo,ayuda,alTexto){
     try{ const cv=await imagenACanvas(f); const txt=await ocrDe(cv); window._ocrProg=null; barra.hidden=true; const r=alTexto(txt); if(r===false) estado.textContent="No encontré datos en la foto. Probá con otra más derecha y con buena luz, o cargalo a mano."; }
     catch(e){ window._ocrProg=null; barra.hidden=true; estado.textContent="No pude leer la foto: "+(e&&e.message||e); } }
   const inp=el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) procesar(f); }});
-  abrirSheet(titulo,el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},ayuda+" Se lee en este celular y antes de guardar revisás todo."),el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesar(f),m=>toast(m))},"📷 Sacar foto con guía"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📎 Elegir una foto"),estado,barra,inp)); }
+  abrirSheet(titulo,el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},ayuda+" Se lee en este celular y antes de guardar revisás todo."),el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesar(f),m=>toast(m))},"📱 Cámara del celular"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📎 Elegir una foto"),estado,barra,inp)); }
 
 /* Turnos: un renglón por persona, con hora (9:30), nombre y, si se ve, la vacuna y el DNI */
 function turnosParse(texto){ const out=[]; const vacs=VACUNAS.map(v=>[v,norm(v)]);

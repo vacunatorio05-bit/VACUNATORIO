@@ -5901,7 +5901,9 @@ function anguloTexto(g,w,h){ const lado=Math.max(w,h); const k=lado>420?420/lado
   if(Math.abs(mejor)<1||mejorV<v0*1.08) return 0; return mejor; }
 function enderezarCanvas(c){ try{ const x=c.getContext("2d",{willReadFrequently:true}); const im=x.getImageData(0,0,c.width,c.height); const a=anguloTexto(aGrises(im),c.width,c.height); if(!a) return c;
     const o=document.createElement("canvas"); o.width=c.width; o.height=c.height; const y=o.getContext("2d"); y.fillStyle="#fff"; y.fillRect(0,0,o.width,o.height); y.translate(o.width/2,o.height/2); y.rotate(-a*Math.PI/180); y.drawImage(c,-c.width/2,-c.height/2); return o; }catch(e){ return c; } }
-function abrirCamaraGuia(alFoto,alFallar){
+// Por defecto se usa la cámara del celular (toda la calidad del sensor); la cámara integrada de la app queda como «Cámara rápida».
+function abrirCamaraGuia(alFoto,alFallar){ const i=el("input",{type:"file",accept:"image/*",capture:"environment",hidden:true,onchange:e=>{ const f=e.target.files[0]; i.remove(); if(f) alFoto(f); }}); document.body.append(i); i.click(); }
+function abrirCamaraApp(alFoto,alFallar){
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ alFallar&&alFallar("Este celular no deja abrir la cámara desde la app."); return; }
   const cont=el("div",{style:"position:fixed;inset:0;z-index:60;background:#000;display:flex;flex-direction:column;color:#fff"});
   const video=el("video",{autoplay:true,playsinline:true,muted:true,style:"flex:1;min-height:0;width:100%;object-fit:cover;background:#000"}); video.muted=true;
@@ -5957,7 +5959,7 @@ function dialogoCargaArchivo(opts){ opts=opts||{};
     el("div",{class:"card"},el("h3",{},"📥 Cargar desde foto o archivo"),el("p",{},"Elegí la captura de la historia clínica, la foto del DNI (frente y dorso), el carnet, o una planilla de Excel, Word o PDF con pacientes y vacunas (columnas: apellido, nombre, DNI, nacimiento, vacuna, dosis, fecha, lote, vacunador). Podés elegir varios juntos."),
       el("div",{class:"note",style:"background:var(--accent-soft);color:var(--accent)"},el("b",{},"Fotos de vacunas (Acuario / SISA): "),"antes de sacar la foto, abrí «Vacunas» y desplegá TODAS las categorías (tocá cada una) para que se vean todas las filas. Si la foto no trae el DNI, después te dejo elegir a qué paciente sumarla. Podés sacar varias fotos de la misma persona: elegilas todas juntas, o una por una y las sumás al mismo paciente."),
       el("p",{class:"small"},el("b",{},"Todo se lee en este celular."),", no se envía ninguna foto ni dato a internet. Antes de guardar vas a ver todo lo leído para corregirlo."),
-      el("button",{class:"btn big",onclick:()=>abrirCamaraGuia(f=>{ cola.push(f); pintarCola(); toast("Agregada a la cola"); },m=>{ toast(m); })},"📷 Sacar foto con guía (recomendado)"),el("button",{class:"btn ghost big",onclick:()=>inp.click()},"📎 Agregar archivos (foto, captura, Excel, Word, PDF)"),colaEl,el("p",{class:"small muted",style:"margin:6px 0 0"},"Podés ir agregando de a tandas (fotos, capturas, PDF, Excel, Word mezclados): quedan en una cola, quitás los que sobren y tocás «Enviar todo». La app los lee juntos y los une por DNI o nombre.")),
+      el("button",{class:"btn big",onclick:()=>abrirCamaraGuia(f=>{ cola.push(f); pintarCola(); toast("Agregada a la cola"); },m=>{ toast(m); })},"📱 Cámara del celular (recomendado)"),el("button",{class:"btn ghost",onclick:()=>abrirCamaraApp(f=>{ cola.push(f); pintarCola(); toast("Agregada a la cola"); },m=>{ toast(m); })},"⚡ Cámara rápida de la app"),el("button",{class:"btn ghost big",onclick:()=>inp.click()},"📎 Agregar archivos (foto, captura, Excel, Word, PDF)"),colaEl,el("p",{class:"small muted",style:"margin:6px 0 0"},"Podés ir agregando de a tandas (fotos, capturas, PDF, Excel, Word mezclados): quedan en una cola, quitás los que sobren y tocás «Enviar todo». La app los lee juntos y los une por DNI o nombre.")),
     el("div",{class:"card small"},el("b",{},"Qué lee bien: "),"capturas de pantalla, texto impreso, PDF con texto, Excel, CSV, Word (.docx) y el código de barras del dorso del DNI.",el("br"),el("b",{},"Qué lee mal: "),"letra a mano, fotos borrosas, torcidas, con sombras o reflejos, y carnets con sellos encima del texto. Si algo no se lee, queda en blanco para que lo completes."),
     estado,barra,btnCancel,avisos,inp);
   abrirOverlay("Cargar desde archivo",c); }
@@ -11357,7 +11359,7 @@ function fotoPlanilla(titulo,ayuda,alTexto){
     try{ const cv=await imagenACanvas(f); const txt=await ocrDe(cv); window._ocrProg=null; barra.hidden=true; const r=alTexto(txt); if(r===false) estado.textContent="No encontré datos en la foto. Probá con otra más derecha y con buena luz, o cargalo a mano."; }
     catch(e){ window._ocrProg=null; barra.hidden=true; estado.textContent="No pude leer la foto: "+(e&&e.message||e); } }
   const inp=el("input",{type:"file",accept:"image/*",hidden:true,onchange:e=>{ const f=e.target.files[0]; e.target.value=""; if(f) procesar(f); }});
-  abrirSheet(titulo,el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},ayuda+" Se lee en este celular y antes de guardar revisás todo."),el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesar(f),m=>toast(m))},"📷 Sacar foto con guía"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📎 Elegir una foto"),estado,barra,inp)); }
+  abrirSheet(titulo,el("div",{style:"display:flex;flex-direction:column;gap:10px"},el("p",{class:"small muted"},ayuda+" Se lee en este celular y antes de guardar revisás todo."),el("button",{class:"btn big",type:"button",onclick:()=>abrirCamaraGuia(f=>procesar(f),m=>toast(m))},"📱 Cámara del celular"),el("button",{class:"btn ghost",type:"button",onclick:()=>inp.click()},"📎 Elegir una foto"),estado,barra,inp)); }
 
 /* Turnos: un renglón por persona, con hora (9:30), nombre y, si se ve, la vacuna y el DNI */
 function turnosParse(texto){ const out=[]; const vacs=VACUNAS.map(v=>[v,norm(v)]);
@@ -13407,7 +13409,7 @@ function abrirCruce(){
     pintar();
     return el("div",{class:"card"},el("h3",{},tit),el("p",{class:"small"},sub),
       el("div",{style:"display:flex;flex-direction:column;gap:8px"},
-        el("button",{type:"button",class:"btn ghost big",onclick:()=>abrirCamaraGuia(f=>{ CRUCE[k].files.push(f); CRUCE[k].pers=null; pintar(); toast("Foto agregada"); },m=>toast(m))},"📷 Sacar foto con guía"),
+        el("button",{type:"button",class:"btn ghost big",onclick:()=>abrirCamaraGuia(f=>{ CRUCE[k].files.push(f); CRUCE[k].pers=null; pintar(); toast("Foto agregada"); },m=>toast(m))},"📱 Cámara del celular"),
         el("button",{type:"button",class:"btn ghost big",onclick:()=>inp.click()},"📎 Agregar capturas, PDF o Excel"),lista,inp)); };
   const btnCruzar=el("button",{type:"button",class:"btn big",onclick:async()=>{
     if(!CRUCE.A.files.length&&!CRUCE.S.files.length){ toast("Agregá al menos un archivo de Acuario o de SISA"); return; }
