@@ -392,4 +392,12 @@ describe("lectura de la tabla de Acuario (datos inventados)", () => {
     w.__L = [{ t: "(Antigripal) Lote: 003256", b: bx(10, 100, 300) }, { t: "ATG Refuerzo 25/06/2015", b: bx(10, 40, 250) }, { t: "Si DIAZ", b: bx(600, 40, 100) }, { t: "x", b: bx(10, 160, 40) }];
     expect(w.eval("filasDePaddle(__L)").split("\n")).toEqual(["ATG Refuerzo 25/06/2015 Si DIAZ", "(Antigripal) Lote: 003256", "x"]);
   });
+  it("Gerónimo contesta vigilancia: semana, qué se notifica y fichas", () => {
+    const txt = q => w.eval(`(function(){ const r=responder(${JSON.stringify(q)}); return (Array.isArray(r)?r:[r]).map(x=>x&&x.textContent?x.textContent:String(x)).join(" "); })()`);
+    expect(txt("en que semana epidemiologica estamos")).toMatch(/Estamos en la SE \d+\/\d{4}/);
+    expect(txt("¿qué tengo que notificar si hay un caso sospechoso de sarampión?")).toMatch(/Plazo:.*inmediata/);
+    expect(txt("dame la ficha de coqueluche")).toMatch(/Coqueluche/);
+    expect(txt("qué eventos se notifican semanalmente")).toMatch(/Dengue/);
+    expect(txt("cuantos casos de dengue hay esta semana")).toMatch(/casos?/);
+  });
 });

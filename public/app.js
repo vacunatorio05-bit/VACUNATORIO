@@ -6330,9 +6330,20 @@ function abrirReglasHark(){
     el("div",{class:"toolbar"},el("button",{class:"btn",onclick:()=>{ const m1=datosPersonales(reg.value+" "+tono.value); if(m1){ toast("No se guardó: "+m1); return; } if(!harkGuardar({reglas:reg.value.trim(),stockMin:parseInt(min.value,10)||10,tono:tono.value.trim()})){ toast("No se pudo guardar en este celular"); return; } toast("Reglas guardadas"); abrirAsistente(); }},"Guardar"),el("button",{class:"btn ghost",onclick:()=>abrirAsistente()},"Volver")));
   abrirOverlay("Reglas / Memoria de Gerónimo",c); }
 /* Consultas con CONTEOS resueltas en el celular (padrones, control y vigilancia). Nada de esto se manda a internet. */
+// Preguntas de vigilancia que NO piden conteos: semana epidemiológica, qué se notifica, plazos, definiciones de caso, fichas.
+function vigPatDe(n){ return VIG_PAT.filter(x=>x.id!=="otra"&&[norm(x.n).split(/[ \/(]/)[0].slice(0,6),x.id==="tbc"?"tuberc":"",x.id==="sarampion"?"rubeola":"",x.id==="diarrea"?"eta":"",x.id==="hepa"?"hepatitis":"",x.id==="coqueluche"?"tos convulsa":""].filter(Boolean).some(k=>new RegExp("\\b"+k).test(n))); }
+function vigInfoHark(q,n){ const btn=(t,f)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:f},t);
+  if(/\b(cuantos|cuantas|cantidad|numero de casos|total de casos|casos (hay|cargad|tengo))\b/.test(n)) return null;
+  if(/semana epidemiologica|\ben que (se|semana)\b|\bse actual\b|\bque se (es|estamos)\b/.test(n)&&!/\b(casos|dengue|notific)/.test(n)){ const s=semanaEpi(iso(hoy)); const [d,h]=c2Rango(s.anio,s.se); const f=x=>x.slice(8,10)+"/"+x.slice(5,7);
+    return [el("p",{},el("b",{},"Estamos en la SE "+s.se+"/"+s.anio+" (del "+f(d)+" al "+f(h)+").")),el("p",{class:"small muted"},"En Salta la SE 1 es la semana, de domingo a sábado, que contiene el 4 de enero. La planilla C2 de una semana vence el martes siguiente."),btn("📋 Abrir planilla C2",()=>{ try{ abrirC2(); }catch(e){} })]; }
+  const pat=vigPatDe(n); const pide=/(notific\w*|ficha|plazo|definicion|criterio|caso sospechoso|caso probable|que (tengo|hay|debo) que|cuando (se )?notific|que hago|que datos|como (se )?(completa|carga|llena))/.test(n);
+  if(pat.length&&pide){ const out=[]; pat.slice(0,2).forEach(x=>{ out.push(el("p",{},el("b",{},x.n+" · cómo se notifica")),el("p",{},el("b",{},"Plazo: "),x.plazo),x.def?el("p",{},el("b",{},"Caso sospechoso/definición: "),x.def):null); }); out.push(el("p",{class:"small muted"},"Resumen de las normas de la Biblioteca (Manual de ENO y fichas). Verificá si hay una norma más nueva."),btn("🩺 Abrir Vigilancia y cargar un caso",abrirVigilancia)); return out; }
+  if(/(que|cuales) (eventos|enfermedades|patologias|cosas)/.test(n)&&/(notific|vigil|c2|semanal|obligator)/.test(n)){ return [el("p",{},el("b",{},"Eventos que el vacunatorio registra en Vigilancia:")),el("ul",{},VIG_PAT.filter(x=>x.id!=="otra").map(x=>el("li",{},el("b",{},x.n+": "),x.plazo.split(/(?<=\.)\s/)[0]))),el("p",{class:"small muted"},"Además se cuentan por semana en la planilla C2 (los eventos de notificación agrupada)."),btn("🩺 Abrir Vigilancia",abrirVigilancia)]; }
+  return null; }
 function conteosHark(q,n){
   const pl=(k,u,m)=>k+" "+(k===1?u:m);
   const nodoBtn=(t,f)=>el("button",{class:"btn ghost sm",type:"button",style:"min-height:44px",onclick:f},t);
+  { const iv=vigInfoHark(q,n); if(iv) return iv; }
   // 1) Vigilancia
   if(/\b(casos?|vigilancia|notific\w*|sospechos\w*|confirmad\w*)\b/.test(n)&&!/\b(dosis|stock|lote)\b/.test(n)){
     const pat=VIG_PAT.filter(x=>x.id!=="otra"&&[norm(x.n).split(/[ \/(]/)[0].slice(0,6),x.id==="tbc"?"tuberc":"",x.id==="sarampion"?"rubeola":"",x.id==="diarrea"?"eta":"",x.id==="hepa"?"hepatitis":""].filter(Boolean).some(k=>new RegExp("\\b"+k).test(n)));
