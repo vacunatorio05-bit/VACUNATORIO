@@ -198,10 +198,16 @@ async function textoTablaPorBandas(cv,w,yIni,prog){ const B=bandasDeFilas(cv,yIn
     for(const [f,psm] of [[1,"6"],[0.75,"6"],[1.3,"6"],[1,"4"]]){ const t=await leer(b,sc*f,psm); const pt=puntos(t); if(pt>pm){ mejor=t; pm=pt; } if(pt>=3) break; }
     if(mejor) out.push(mejor); }
   return out.join("\n=====\n"); }
+// Vacuna de una fila de la tabla: manda lo que dice la columna del nombre; la descripción de abajo solo si el nombre no alcanza; nunca por una sigla suelta (FA) ni por parecido débil.
+function vacTabla(nomTxt,par){ const nt=nomTxt.replace(/[^A-Za-z]/g,"").length>=3?nomTxt:""; const fz=t=>norm(t).replace(/\bn[eo]u?m[a-z0-9]{2,9}ic[ao]\b/,"neumococica");
+  let r=nt?vacResolver(fz(nt)):{estado:"nada",vac:"",cands:[],hits:[],nota:""};
+  if(r.estado!=="ok"&&par){ const r2=vacResolver(fz((nt?nt+" | ":"")+par)); if(r2.estado==="ok"||r.estado==="nada") r=r2; }
+  if(r.estado==="ok"&&r.vac==="Fiebre Amarilla"&&!/fiebre|amarill/.test(norm(nt+" "+par))) r={estado:"amb",vac:"",cands:["Fiebre Amarilla"],hits:r.hits,nota:"no estoy seguro de que sea fiebre amarilla. Elegila vos"};
+  return r; }
 function parseTablaAcuario(texto){ const L=String(texto).split(/\r?\n/).map(x=>x.replace(/\s+/g," ").trim()).filter(Boolean); const out=[]; const reF=/(\d{1,2})\s*[\/.\-]\s*(\d{1,2})\s*[\/.\-]\s*(\d{4})/;
   for(let i=0;i<L.length;i++){ const ln=L[i].replace(/(?<=\d)[Oo](?=[\d\/])/g,"0").replace(/(?<=[\d\/])[Oo](?=\d)/g,"0"); const fm=reF.exec(ln); if(!fm) continue; const n=norm(ln); if(!/dosis|refuerzo|unica|adicional/.test(n)) continue; const f=fechaTextoALibre(fm[0]); if(!f||f>iso(hoy)) continue;
     const antes=ln.slice(0,fm.index); const nomTxt=antes.replace(/\s*(\d+\s*[a-zº°]{0,3}\s*)?dosis.*$/i,"").replace(/\s*(refuerzo|adicional).*$/i,"").trim(); const sig=[]; for(let j=i+1;j<=i+2&&j<L.length&&L[j]!=="=====";j++){ if(!reF.test(L[j])) sig.push(L[j]); } const nxt=sig.join(" ");
-    const par=(sig.find(x=>/^\(/.test(x))||"").replace(/lote.*$/i,"").trim(); const r=vacResolver(norm((nomTxt.replace(/[^A-Za-z]/g,"").length>=3?nomTxt:"")+" | "+par)); let d=dosisDeLinea(norm(antes)); const mL=/lote\s*[:;.]?\s*([A-Za-z0-9][A-Za-z0-9\-\/.]{2,24})/i.exec(ln.slice(fm.index)+" "+nxt); const lo=mL?arreglarLote(mL[1].replace(/[.\-]+$/,"").toUpperCase()):"";
+    const par=(sig.find(x=>/^\(/.test(x))||"").replace(/lote.*$/i,"").trim(); const r=vacTabla(nomTxt,par); let d=dosisDeLinea(norm(antes)); const mL=/lote\s*[:;.]?\s*([A-Za-z0-9][A-Za-z0-9\-\/.]{2,24})/i.exec(ln.slice(fm.index)+" "+nxt); const lo=mL?arreglarLote(mL[1].replace(/[.\-]+$/,"").toUpperCase()):"";
     const duda=[]; if(r.estado!=="ok") duda.push(r.nota||"revisá la vacuna"); else if(r.nota) duda.push(r.nota); if(!d) duda.push("no dice la dosis"); if(!lo) duda.push("no leí el lote"); else if(!/\d/.test(lo)||lo.length<3) duda.push("revisá el lote");
     out.push({vac:r.estado==="nada"?"":r.vac,cands:r.cands,dosis:d,fecha:f,lote:lo,vacunador:"",cond:"",duda,raw:ln}); }
   return out; }

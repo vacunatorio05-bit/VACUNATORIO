@@ -360,4 +360,10 @@ describe("lectura de la tabla de Acuario (datos inventados)", () => {
     expect(q.length).toBe(5);
     expect(w.eval("preguntasRevision(__V).map(x=>x.texto).join('|')")).toMatch(/apellido.*DNI.*vacuna.*fecha.*lote .*raro/s);
   });
+  it("vacuna de la tabla: nunca por una sigla suelta", () => {
+    expect(w.eval('vacTabla("Neumocóccica","(FA)").vac')).toBe("Neumococo Conjugada VCN 20");
+    expect(w.eval('vacTabla("Neumoc6ccica","(FA 12)").vac')).toBe("Neumococo Conjugada VCN 20");
+    expect(w.eval('vacTabla("","(FA)").vac')).toBe("");
+    expect(w.eval('vacTabla("Fiebre amarilla","").vac')).toBe("Fiebre Amarilla");
+  });
 });
