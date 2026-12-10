@@ -7,13 +7,15 @@ function cargarLeaflet(){ if(window.L) return Promise.resolve(); if(_leafP) retu
 function cargarScript(src){ return new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>no(new Error("No se pudo cargar "+src+". Hace falta abrir esta opción una vez con internet.")); document.head.append(s); }); }
 let _ocrW=null;
 function matarOCR(){ try{ if(_ocrW){ _ocrW.terminate(); } }catch(e){} _ocrW=null; }
-async function ocrWorker(){ if(!window.Tesseract) await cargarScript(OCR_BASE+"/tesseract.min.js");
-  if(!_ocrW) _ocrW=await Tesseract.createWorker("spa",1,{workerPath:OCR_BASE+"/worker.min.js",corePath:OCR_BASE,langPath:OCR_BASE+"/lang",gzip:true,workerBlobURL:false,logger:m=>{ if(window._ocrProg&&m.status==="recognizing text") window._ocrProg(m.progress); }});
+let _ocrT=null; function ocrReposo(){ clearTimeout(_ocrT); _ocrT=setTimeout(()=>{ try{ if(_ocrW){ _ocrW.terminate(); _ocrW=null; } }catch(e){} },60000); } // libera memoria cuando no se usa
+async function ocrWorker(){ ocrReposo(); if(!window.Tesseract) await cargarScript(OCR_BASE+"/tesseract.min.js");
+  if(!_ocrW) _ocrW=await Tesseract.createWorker("spa",1,{workerPath:OCR_BASE+"/worker.min.js",corePath:OCR_BASE,langPath:OCR_BASE+"/lang",gzip:true,workerBlobURL:false,logger:m=>{ ocrReposo(); if(window._ocrProg&&m.status==="recognizing text") window._ocrProg(m.progress); }});
   return _ocrW; }
 // Imagen → canvas: se agranda si es chica (capturas), se pasa a grises y, si es fondo oscuro, se invierte
-async function imagenACanvas(file,min=2000,max=3000){
-  const bmp=await createImageBitmap(file); let k=1; const m=Math.max(bmp.width,bmp.height); if(m<min) k=min/m; else if(m>max) k=max/m;
-  const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+function topeImagen(max){ const m=navigator.deviceMemory; return Math.min(max,(m&&m<=4)?1800:2400); } // celulares con poca memoria se reinician si la imagen es muy grande
+async function imagenACanvas(file,min=2000,max=3000){ max=topeImagen(max); if(min>max) min=max;
+  let bmp; try{ bmp=await createImageBitmap(file,{imageOrientation:"from-image"}); }catch(e){ bmp=await createImageBitmap(file); } let k=1; const m=Math.max(bmp.width,bmp.height); if(m<min) k=min/m; else if(m>max) k=max/m;
+  const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height); try{ bmp.close(); }catch(e){}
   return c; }
 function prepararOCR(c){ const x=c.getContext("2d",{willReadFrequently:true}); const im=x.getImageData(0,0,c.width,c.height), d=im.data; let suma=0; const g=new Uint8ClampedArray(d.length/4);
   for(let i=0,j=0;i<d.length;i+=4,j++){ g[j]=(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114); suma+=g[j]; }
@@ -181,7 +183,7 @@ function puntosDom(d){ d=String(d||"").trim(); if(!d) return -9; const T=d.split
 // Lotes: si el lote tiene números, una «O» pegada a un número es un cero (F01, no FO1); una «I» o «l» también es un 1.
 function arreglarLote(t){ t=String(t||""); if(!/\d/.test(t)) return t; return t.replace(/(?<=\d)[OQ](?=[\dA-Z]|$)|(?<=[A-Z])[OQ](?=\d)|^[OQ](?=\d)/g,"0").replace(/(?<=\d)[Il](?=\d)/g,"1"); }
 // Dosis con el número mal leído («Tra Dosis», «Zda Dosis»)
-function arreglarDosisOCR(t){ return String(t||"").replace(/\b[TtIil!|]ra\s+dosis/gi,"1ra Dosis").replace(/\b[Zz]da\s+dosis/gi,"2da Dosis").replace(/\b[3B]ra\s+dosis/gi,"3ra Dosis").replace(/\b[4A]ta\s+dosis/gi,"4ta Dosis"); }
+function arreglarDosisOCR(t){ return String(t||"").replace(/dos[l1!|]s\b/gi,"Dosis").replace(/\b[TtIil!|1]\s*ra\s*dosis/gi,"1ra Dosis").replace(/\b[Zz2]\s*da\s*dosis/gi,"2da Dosis").replace(/\b[3B]\s*ra\s*dosis/gi,"3ra Dosis").replace(/\b[4A]\s*ta\s*dosis/gi,"4ta Dosis"); }
 // La tabla de Acuario tiene filas con fondo blanco y celeste alternadas: leída entera, el OCR se saltea las celestes.
 // Acá se detecta cada fila por el color de fondo, se recorta, se le saca el fondo y se lee de a una (así se leen todas, con el nombre de la vacuna incluido).
 function bandasDeFilas(cv,yIni){ const W=cv.width, y0=Math.max(0,Math.floor(yIni)), H=cv.height-y0; if(H<40) return []; const x=cv.getContext("2d",{willReadFrequently:true}); const d=x.getImageData(0,y0,W,H).data; const med=a=>{ a.sort((p,q)=>p-q); return a[a.length>>1]; };
@@ -339,7 +341,7 @@ function personasDeFilas(filas,cab,dudas){ const mapa={}; Object.entries(CLAVES_
     const dni=g("dni").replace(/\.0+$/,"").replace(/\D/g,""); const clave=dni||(ap+"|"+no); if(!clave||clave==="|") return; if(!grupos.has(clave)) grupos.set(clave,{campos:{apellido:ap.toUpperCase(),nombre:no,dni,nac:mapa.nac?fechaDesde(f[mapa.nac]):"",sexo:/^[MFX]/i.test(g("sexo"))?g("sexo")[0].toUpperCase():"",domicilio:g("domicilio"),telefono:g("telefono")},dudas:new Set(),vacunas:[],fuentes:[]});
     const P=grupos.get(clave); const vt=g("vac"), fe=mapa.fecha?fechaDesde(f[mapa.fecha]):""; if(vt&&fe){ const rv=vacResolver(norm(vt)), gr=rv.vac; const duda=[]; if(!gr) duda.push(rv.nota||("no reconocí la vacuna «"+vt+"»")); else if(rv.nota) duda.push(rv.nota); const d=dosisDeLinea(norm(g("dosis")))||g("dosis"); if(!d) duda.push("no dice la dosis"); P.vacunas.push({vac:gr,dosis:d,fecha:fe,lote:g("lote").toUpperCase(),vacunador:g("vacunador"),duda,raw:vt}); } });
   return [...grupos.values()]; }
-async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={personas:[],avisos:[],fuente:nom,esImagen:/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)};
+async function leerArchivoCargaBase(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={personas:[],avisos:[],fuente:nom,esImagen:/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)};
   const desdeTexto=(t,sure)=>{ const lst=personasDeListado(t,nom); if(lst.length>=3){ res.personas.push(...lst); res.avisos.push("Leí un listado de "+lst.length+" personas en "+nom+". Revisá cada una: lo amarillo es dudoso o falta (apellido y nombre, si no vienen con coma, pueden estar al revés)."); return {c:{campos:{},dudas:new Set()},v:{vacunas:[],sueltas:[]}}; } const c=parseCamposTexto(t); const v=parseVacunasTexto(t); const dni=/documento|republica argentina|mercosur|tramite|nacionalidad/.test(norm(t)); res.personas.push({campos:c.campos,dudas:c.dudas,vacunas:dni&&!v.vacunas.length?[]:v.vacunas,sueltas:v.sueltas,fuentes:[nom]}); return {c,v}; };
   if(res.esImagen){ const cv=await imagenACanvas(file); let ps=null; try{ ps=await leerPantallaSalud(cv,prog); }catch(e){ ps=null; }
     const esPant=!!(ps&&ps.campos&&ps.pantalla&&ps.campos.apellido&&(ps.campos.dni||ps.campos.nac)); const camp={}; let sure=false;
@@ -439,13 +441,13 @@ function abrirCamaraGuia(alFoto,alFallar){
   function medir(){ if(!video.videoWidth||!marco.isConnected) return; const W=video.videoWidth,H=video.videoHeight; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
     const sx=Math.max(0,(mr.left-r.left+offx)/esc), sy=Math.max(0,(mr.top-r.top+offy)/esc), sw=Math.min(W-sx,mr.width/esc), sh=Math.min(H-sy,mr.height/esc); if(sw<8||sh<8) return; const k=Math.min(1,360/sw); mini.width=Math.max(8,Math.round(sw*k)); mini.height=Math.max(8,Math.round(sh*k)); mx.drawImage(video,sx,sy,sw,sh,0,0,mini.width,mini.height);
     const im=mx.getImageData(0,0,mini.width,mini.height); ultimo=mensajeCalidad(calidadFoto(aGrises(im),mini.width,mini.height)); aviso.textContent=ultimo.t; aviso.style.background=ultimo.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)"; marco.style.borderColor=ultimo.ok?"#4f4":"#fff"; }
-  let ic=null; async function fotoCompleta(){ try{ if(!ic||!window.ImageCapture) return null; const bl=await ic.takePhoto(); return await createImageBitmap(bl); }catch(e){ return null; } }
+  let ic=null; async function fotoCompleta(){ try{ if(!ic||!window.ImageCapture) return null; const bl=await ic.takePhoto(); let b; try{ b=await createImageBitmap(bl,{imageOrientation:"from-image"}); }catch(e){ b=await createImageBitmap(bl); } const v=video.videoWidth&&video.videoHeight; if(v&&(b.width>b.height)!==(video.videoWidth>video.videoHeight)&&Math.abs(b.width/b.height-video.videoHeight/video.videoWidth)<0.05*(b.width/b.height)){ const g=document.createElement("canvas"); g.width=b.height; g.height=b.width; const gx=g.getContext("2d"); gx.translate(g.width/2,g.height/2); gx.rotate(video.videoWidth>video.videoHeight?-Math.PI/2:Math.PI/2); gx.drawImage(b,-b.width/2,-b.height/2); try{ b.close(); }catch(e){} return await createImageBitmap(g); } return b; }catch(e){ return null; } }
   async function sacar(){ if(!video.videoWidth) return; const W=video.videoWidth,H=video.videoHeight; btnFoto.disabled=true; const full=await fotoCompleta(); btnFoto.disabled=false; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
     const m=0.03; let sx=(mr.left-r.left+offx)/esc, sy=(mr.top-r.top+offy)/esc, sw=mr.width/esc, sh=mr.height/esc; sx=Math.max(0,sx-sw*m); sy=Math.max(0,sy-sh*m); sw=Math.min(W-sx,sw*(1+2*m)); sh=Math.min(H-sy,sh*(1+2*m));
     const c=document.createElement("canvas"); const fm=full&&Math.abs(full.width/full.height-W/H)<0.03*(W/H);
     if(fm){ const q=full.width/W; c.width=Math.round(sw*q); c.height=Math.round(sh*q); c.getContext("2d").drawImage(full,sx*q,sy*q,sw*q,sh*q,0,0,c.width,c.height); }
     else if(full&&full.width>W){ c.width=full.width; c.height=full.height; c.getContext("2d").drawImage(full,0,0); }
-    else { c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); } const calidad=ultimo;
+    else { c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); } try{ if(full&&full.close) full.close(); }catch(e){} const calidad=ultimo;
     const prev=el("img",{style:"flex:1;min-height:0;width:100%;object-fit:contain;background:#000"}); prev.src=URL.createObjectURL(await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.95)));
     const msg=el("div",{style:"text-align:center;padding:8px;font-weight:700;background:"+(calidad.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)")},calidad.ok?"Se ve bien":"Ojo: "+calidad.t+". Si no se lee, repetila.");
     const usar=el("button",{type:"button",class:"btn",onclick:()=>{ c.toBlob(b=>{ cerrar(); alFoto(new File([b],"foto_camara_"+Date.now()+".jpg",{type:"image/jpeg"})); },"image/jpeg",0.95); }},"✔ Usar esta foto");

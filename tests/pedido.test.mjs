@@ -366,4 +366,30 @@ describe("lectura de la tabla de Acuario (datos inventados)", () => {
     expect(w.eval('vacTabla("","(FA)").vac')).toBe("");
     expect(w.eval('vacTabla("Fiebre amarilla","").vac')).toBe("Fiebre Amarilla");
   });
+  it("segundo lector: confirma, corrige lotes y no inventa vacunas", () => {
+    const txt = "vacunas dosis fecha op prestador\nATG Refuerzo 25/06/2015 Si PRUEBA,A\n(Antigripal) Lote: 003256\nVCN-13 1raDosls 19/03/2020 Si PRUEBA,B\n(Antineumococica) Lote: 009976\nNP23 1raDosis 20/06/2020 Si\n(Neumococcica Pollsacarida 23) Lote: T012340 PRUEBA\n";
+    w.__T = txt;
+    const filas = w.eval("parseTablaAcuario(arreglarDosisOCR(__T))");
+    expect(filas.map(f => f.lote).join(",")).toBe("003256,009976,T012340");
+    expect(filas[1].dosis).toBe("1ra Dosis");
+    w.__P = { vacunas: [
+      { vac: "Antigripal", dosis: "Refuerzo", fecha: filas[0].fecha, lote: "003256", duda: [] },
+      { vac: "", dosis: "", fecha: filas[1].fecha, lote: "OO9976", duda: ["no dice la dosis"] },
+    ] };
+    w.__F = filas;
+    const r = w.eval("fusionarVacunasPaddle(__P,__F)");
+    expect(r.confirmadas).toBe(1);
+    expect(r.agregadas).toBe(1);
+    const v = w.eval("__P.vacunas");
+    expect(v[1].lote).toBe("009976");
+    expect(v[1].dosis).toBe("1ra Dosis");
+    expect(v[1].duda.join(" ")).toMatch(/dos lectores/);
+    expect(v.length).toBe(3);
+  });
+  it("segundo lector: arma las filas aunque la foto esté torcida", () => {
+    // dos filas inclinadas unos 5 grados: sin enderezar, «B» quedaría más abajo que la fila siguiente
+    const k = Math.tan(0.087); const bx = (x, y, w) => [[x, y + x * k], [x + w, y + (x + w) * k], [x + w, y + 20 + (x + w) * k], [x, y + 20 + x * k]];
+    w.__L = [{ t: "(Antigripal) Lote: 003256", b: bx(10, 100, 300) }, { t: "ATG Refuerzo 25/06/2015", b: bx(10, 40, 250) }, { t: "Si DIAZ", b: bx(600, 40, 100) }, { t: "x", b: bx(10, 160, 40) }];
+    expect(w.eval("filasDePaddle(__L)").split("\n")).toEqual(["ATG Refuerzo 25/06/2015 Si DIAZ", "(Antigripal) Lote: 003256", "x"]);
+  });
 });

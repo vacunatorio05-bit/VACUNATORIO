@@ -5487,13 +5487,15 @@ function cargarLeaflet(){ if(window.L) return Promise.resolve(); if(_leafP) retu
 function cargarScript(src){ return new Promise((ok,no)=>{ const s=document.createElement("script"); s.src=src; s.onload=ok; s.onerror=()=>no(new Error("No se pudo cargar "+src+". Hace falta abrir esta opción una vez con internet.")); document.head.append(s); }); }
 let _ocrW=null;
 function matarOCR(){ try{ if(_ocrW){ _ocrW.terminate(); } }catch(e){} _ocrW=null; }
-async function ocrWorker(){ if(!window.Tesseract) await cargarScript(OCR_BASE+"/tesseract.min.js");
-  if(!_ocrW) _ocrW=await Tesseract.createWorker("spa",1,{workerPath:OCR_BASE+"/worker.min.js",corePath:OCR_BASE,langPath:OCR_BASE+"/lang",gzip:true,workerBlobURL:false,logger:m=>{ if(window._ocrProg&&m.status==="recognizing text") window._ocrProg(m.progress); }});
+let _ocrT=null; function ocrReposo(){ clearTimeout(_ocrT); _ocrT=setTimeout(()=>{ try{ if(_ocrW){ _ocrW.terminate(); _ocrW=null; } }catch(e){} },60000); } // libera memoria cuando no se usa
+async function ocrWorker(){ ocrReposo(); if(!window.Tesseract) await cargarScript(OCR_BASE+"/tesseract.min.js");
+  if(!_ocrW) _ocrW=await Tesseract.createWorker("spa",1,{workerPath:OCR_BASE+"/worker.min.js",corePath:OCR_BASE,langPath:OCR_BASE+"/lang",gzip:true,workerBlobURL:false,logger:m=>{ ocrReposo(); if(window._ocrProg&&m.status==="recognizing text") window._ocrProg(m.progress); }});
   return _ocrW; }
 // Imagen → canvas: se agranda si es chica (capturas), se pasa a grises y, si es fondo oscuro, se invierte
-async function imagenACanvas(file,min=2000,max=3000){
-  const bmp=await createImageBitmap(file); let k=1; const m=Math.max(bmp.width,bmp.height); if(m<min) k=min/m; else if(m>max) k=max/m;
-  const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height);
+function topeImagen(max){ const m=navigator.deviceMemory; return Math.min(max,(m&&m<=4)?1800:2400); } // celulares con poca memoria se reinician si la imagen es muy grande
+async function imagenACanvas(file,min=2000,max=3000){ max=topeImagen(max); if(min>max) min=max;
+  let bmp; try{ bmp=await createImageBitmap(file,{imageOrientation:"from-image"}); }catch(e){ bmp=await createImageBitmap(file); } let k=1; const m=Math.max(bmp.width,bmp.height); if(m<min) k=min/m; else if(m>max) k=max/m;
+  const c=document.createElement("canvas"); c.width=Math.round(bmp.width*k); c.height=Math.round(bmp.height*k); const x=c.getContext("2d",{willReadFrequently:true}); x.fillStyle="#fff"; x.fillRect(0,0,c.width,c.height); x.drawImage(bmp,0,0,c.width,c.height); try{ bmp.close(); }catch(e){}
   return c; }
 function prepararOCR(c){ const x=c.getContext("2d",{willReadFrequently:true}); const im=x.getImageData(0,0,c.width,c.height), d=im.data; let suma=0; const g=new Uint8ClampedArray(d.length/4);
   for(let i=0,j=0;i<d.length;i+=4,j++){ g[j]=(d[i]*0.299+d[i+1]*0.587+d[i+2]*0.114); suma+=g[j]; }
@@ -5661,7 +5663,7 @@ function puntosDom(d){ d=String(d||"").trim(); if(!d) return -9; const T=d.split
 // Lotes: si el lote tiene números, una «O» pegada a un número es un cero (F01, no FO1); una «I» o «l» también es un 1.
 function arreglarLote(t){ t=String(t||""); if(!/\d/.test(t)) return t; return t.replace(/(?<=\d)[OQ](?=[\dA-Z]|$)|(?<=[A-Z])[OQ](?=\d)|^[OQ](?=\d)/g,"0").replace(/(?<=\d)[Il](?=\d)/g,"1"); }
 // Dosis con el número mal leído («Tra Dosis», «Zda Dosis»)
-function arreglarDosisOCR(t){ return String(t||"").replace(/\b[TtIil!|]ra\s+dosis/gi,"1ra Dosis").replace(/\b[Zz]da\s+dosis/gi,"2da Dosis").replace(/\b[3B]ra\s+dosis/gi,"3ra Dosis").replace(/\b[4A]ta\s+dosis/gi,"4ta Dosis"); }
+function arreglarDosisOCR(t){ return String(t||"").replace(/dos[l1!|]s\b/gi,"Dosis").replace(/\b[TtIil!|1]\s*ra\s*dosis/gi,"1ra Dosis").replace(/\b[Zz2]\s*da\s*dosis/gi,"2da Dosis").replace(/\b[3B]\s*ra\s*dosis/gi,"3ra Dosis").replace(/\b[4A]\s*ta\s*dosis/gi,"4ta Dosis"); }
 // La tabla de Acuario tiene filas con fondo blanco y celeste alternadas: leída entera, el OCR se saltea las celestes.
 // Acá se detecta cada fila por el color de fondo, se recorta, se le saca el fondo y se lee de a una (así se leen todas, con el nombre de la vacuna incluido).
 function bandasDeFilas(cv,yIni){ const W=cv.width, y0=Math.max(0,Math.floor(yIni)), H=cv.height-y0; if(H<40) return []; const x=cv.getContext("2d",{willReadFrequently:true}); const d=x.getImageData(0,y0,W,H).data; const med=a=>{ a.sort((p,q)=>p-q); return a[a.length>>1]; };
@@ -5819,7 +5821,7 @@ function personasDeFilas(filas,cab,dudas){ const mapa={}; Object.entries(CLAVES_
     const dni=g("dni").replace(/\.0+$/,"").replace(/\D/g,""); const clave=dni||(ap+"|"+no); if(!clave||clave==="|") return; if(!grupos.has(clave)) grupos.set(clave,{campos:{apellido:ap.toUpperCase(),nombre:no,dni,nac:mapa.nac?fechaDesde(f[mapa.nac]):"",sexo:/^[MFX]/i.test(g("sexo"))?g("sexo")[0].toUpperCase():"",domicilio:g("domicilio"),telefono:g("telefono")},dudas:new Set(),vacunas:[],fuentes:[]});
     const P=grupos.get(clave); const vt=g("vac"), fe=mapa.fecha?fechaDesde(f[mapa.fecha]):""; if(vt&&fe){ const rv=vacResolver(norm(vt)), gr=rv.vac; const duda=[]; if(!gr) duda.push(rv.nota||("no reconocí la vacuna «"+vt+"»")); else if(rv.nota) duda.push(rv.nota); const d=dosisDeLinea(norm(g("dosis")))||g("dosis"); if(!d) duda.push("no dice la dosis"); P.vacunas.push({vac:gr,dosis:d,fecha:fe,lote:g("lote").toUpperCase(),vacunador:g("vacunador"),duda,raw:vt}); } });
   return [...grupos.values()]; }
-async function leerArchivoCarga(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={personas:[],avisos:[],fuente:nom,esImagen:/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)};
+async function leerArchivoCargaBase(file,prog){ const nom=file.name||"archivo"; const ext=(nom.split(".").pop()||"").toLowerCase(); const res={personas:[],avisos:[],fuente:nom,esImagen:/^image\//.test(file.type)||/^(jpe?g|png|webp|heic)$/.test(ext)};
   const desdeTexto=(t,sure)=>{ const lst=personasDeListado(t,nom); if(lst.length>=3){ res.personas.push(...lst); res.avisos.push("Leí un listado de "+lst.length+" personas en "+nom+". Revisá cada una: lo amarillo es dudoso o falta (apellido y nombre, si no vienen con coma, pueden estar al revés)."); return {c:{campos:{},dudas:new Set()},v:{vacunas:[],sueltas:[]}}; } const c=parseCamposTexto(t); const v=parseVacunasTexto(t); const dni=/documento|republica argentina|mercosur|tramite|nacionalidad/.test(norm(t)); res.personas.push({campos:c.campos,dudas:c.dudas,vacunas:dni&&!v.vacunas.length?[]:v.vacunas,sueltas:v.sueltas,fuentes:[nom]}); return {c,v}; };
   if(res.esImagen){ const cv=await imagenACanvas(file); let ps=null; try{ ps=await leerPantallaSalud(cv,prog); }catch(e){ ps=null; }
     const esPant=!!(ps&&ps.campos&&ps.pantalla&&ps.campos.apellido&&(ps.campos.dni||ps.campos.nac)); const camp={}; let sure=false;
@@ -5919,13 +5921,13 @@ function abrirCamaraGuia(alFoto,alFallar){
   function medir(){ if(!video.videoWidth||!marco.isConnected) return; const W=video.videoWidth,H=video.videoHeight; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
     const sx=Math.max(0,(mr.left-r.left+offx)/esc), sy=Math.max(0,(mr.top-r.top+offy)/esc), sw=Math.min(W-sx,mr.width/esc), sh=Math.min(H-sy,mr.height/esc); if(sw<8||sh<8) return; const k=Math.min(1,360/sw); mini.width=Math.max(8,Math.round(sw*k)); mini.height=Math.max(8,Math.round(sh*k)); mx.drawImage(video,sx,sy,sw,sh,0,0,mini.width,mini.height);
     const im=mx.getImageData(0,0,mini.width,mini.height); ultimo=mensajeCalidad(calidadFoto(aGrises(im),mini.width,mini.height)); aviso.textContent=ultimo.t; aviso.style.background=ultimo.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)"; marco.style.borderColor=ultimo.ok?"#4f4":"#fff"; }
-  let ic=null; async function fotoCompleta(){ try{ if(!ic||!window.ImageCapture) return null; const bl=await ic.takePhoto(); return await createImageBitmap(bl); }catch(e){ return null; } }
+  let ic=null; async function fotoCompleta(){ try{ if(!ic||!window.ImageCapture) return null; const bl=await ic.takePhoto(); let b; try{ b=await createImageBitmap(bl,{imageOrientation:"from-image"}); }catch(e){ b=await createImageBitmap(bl); } const v=video.videoWidth&&video.videoHeight; if(v&&(b.width>b.height)!==(video.videoWidth>video.videoHeight)&&Math.abs(b.width/b.height-video.videoHeight/video.videoWidth)<0.05*(b.width/b.height)){ const g=document.createElement("canvas"); g.width=b.height; g.height=b.width; const gx=g.getContext("2d"); gx.translate(g.width/2,g.height/2); gx.rotate(video.videoWidth>video.videoHeight?-Math.PI/2:Math.PI/2); gx.drawImage(b,-b.width/2,-b.height/2); try{ b.close(); }catch(e){} return await createImageBitmap(g); } return b; }catch(e){ return null; } }
   async function sacar(){ if(!video.videoWidth) return; const W=video.videoWidth,H=video.videoHeight; btnFoto.disabled=true; const full=await fotoCompleta(); btnFoto.disabled=false; const r=video.getBoundingClientRect(), mr=marco.getBoundingClientRect(); const esc=Math.max(r.width/W,r.height/H); const offx=(W*esc-r.width)/2, offy=(H*esc-r.height)/2;
     const m=0.03; let sx=(mr.left-r.left+offx)/esc, sy=(mr.top-r.top+offy)/esc, sw=mr.width/esc, sh=mr.height/esc; sx=Math.max(0,sx-sw*m); sy=Math.max(0,sy-sh*m); sw=Math.min(W-sx,sw*(1+2*m)); sh=Math.min(H-sy,sh*(1+2*m));
     const c=document.createElement("canvas"); const fm=full&&Math.abs(full.width/full.height-W/H)<0.03*(W/H);
     if(fm){ const q=full.width/W; c.width=Math.round(sw*q); c.height=Math.round(sh*q); c.getContext("2d").drawImage(full,sx*q,sy*q,sw*q,sh*q,0,0,c.width,c.height); }
     else if(full&&full.width>W){ c.width=full.width; c.height=full.height; c.getContext("2d").drawImage(full,0,0); }
-    else { c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); } const calidad=ultimo;
+    else { c.width=Math.round(sw); c.height=Math.round(sh); c.getContext("2d").drawImage(video,sx,sy,sw,sh,0,0,c.width,c.height); } try{ if(full&&full.close) full.close(); }catch(e){} const calidad=ultimo;
     const prev=el("img",{style:"flex:1;min-height:0;width:100%;object-fit:contain;background:#000"}); prev.src=URL.createObjectURL(await new Promise(ok=>c.toBlob(ok,"image/jpeg",0.95)));
     const msg=el("div",{style:"text-align:center;padding:8px;font-weight:700;background:"+(calidad.ok?"rgba(20,140,60,.85)":"rgba(190,110,0,.85)")},calidad.ok?"Se ve bien":"Ojo: "+calidad.t+". Si no se lee, repetila.");
     const usar=el("button",{type:"button",class:"btn",onclick:()=>{ c.toBlob(b=>{ cerrar(); alFoto(new File([b],"foto_camara_"+Date.now()+".jpg",{type:"image/jpeg"})); },"image/jpeg",0.95); }},"✔ Usar esta foto");
@@ -13531,3 +13533,43 @@ function asistenteRevision(vistas){ const saltadas=new Set(); const box=el("div"
     if(q.tipo==="lote") bs.push(el("button",{type:"button",class:"btn ghost sm",onclick:()=>{ q.fila.lote=""; q.fila._ui.lIn.value=""; saltar(); }},"Sin lote"));
     box.append(inp,el("div",{style:"display:flex;gap:6px;flex-wrap:wrap"},...bs)); }
   pintar(); return box; }
+// Segundo lector de imágenes (PaddleOCR, corre en el celular, sin internet): se baja una sola vez (~27 MB) y queda guardado.
+// Lee letras, números y signos por línea; se usa para confirmar o corregir lotes, dosis y vacunas de la tabla de Acuario.
+let _paddleFrame=null, _paddleId=0;
+function paddleListo(){ if(_paddleFrame) return _paddleFrame; _paddleFrame=new Promise((ok,no)=>{ const f=document.createElement("iframe"); f.src=OCR_BASE+"/paddle/frame.html"; f.style.cssText="position:fixed;width:1px;height:1px;left:-9px;top:-9px;border:0;opacity:0;pointer-events:none"; f.setAttribute("aria-hidden","true"); f.tabIndex=-1;
+    const alOir=e=>{ if(e.source===f.contentWindow&&e.origin===location.origin&&e.data&&e.data.tipo==="listo"){ removeEventListener("message",alOir); ok(f); } }; addEventListener("message",alOir); f.onerror=()=>no(new Error("no abrió")); document.body.append(f); setTimeout(()=>no(new Error("el lector no arrancó")),60000); });
+  _paddleFrame.catch(()=>{ _paddleFrame=null; }); return _paddleFrame; }
+async function paddleLineas(cv){ const f=await paddleListo(); const k=Math.min(1,2000/Math.max(cv.width,cv.height)); let c=cv; if(k<1){ c=document.createElement("canvas"); c.width=Math.round(cv.width*k); c.height=Math.round(cv.height*k); c.getContext("2d").drawImage(cv,0,0,c.width,c.height); }
+  const png=await (await new Promise(ok=>c.toBlob(ok,"image/png"))).arrayBuffer(); const id=++_paddleId;
+  return new Promise((ok,no)=>{ const t=setTimeout(()=>{ removeEventListener("message",al); no(new Error("el lector tarda")); },240000);
+    const al=e=>{ const d=e.data; if(e.source!==f.contentWindow||e.origin!==location.origin||!d||d.id!==id) return; clearTimeout(t); removeEventListener("message",al); if(d.tipo==="texto") ok(d.lineas); else no(new Error(d.error||"error")); };
+    addEventListener("message",al); f.contentWindow.postMessage({tipo:"leer",id,png},location.origin,[png]); }); }
+// Arma las filas aunque la foto esté torcida: endereza los cuadros según su inclinación y junta los que quedan a la misma altura.
+function filasDePaddle(L){ const B=(L||[]).filter(x=>x&&x.b&&x.b.length===4); if(!B.length) return (L||[]).map(x=>x.t).join("\n");
+  const anch=x=>Math.hypot(x.b[1][0]-x.b[0][0],x.b[1][1]-x.b[0][1]); const W=B.slice().sort((a,b)=>anch(b)-anch(a)).slice(0,Math.max(3,B.length>>1)); const ang=W.map(x=>Math.atan2(x.b[1][1]-x.b[0][1],x.b[1][0]-x.b[0][0])).sort((a,b)=>a-b)[W.length>>1]; const c=Math.cos(-ang), s=Math.sin(-ang);
+  const P=B.map(x=>{ const cx=(x.b[0][0]+x.b[2][0])/2, cy=(x.b[0][1]+x.b[2][1])/2; return {t:x.t,x:cx*c-cy*s,y:cx*s+cy*c,h:Math.hypot(x.b[3][0]-x.b[0][0],x.b[3][1]-x.b[0][1])||10}; }).sort((a,b)=>a.y-b.y);
+  const rows=[]; P.forEach(p=>{ const r=rows.find(r=>Math.abs(r.y-p.y)<Math.min(r.h,p.h)*0.3); if(r){ r.p.push(p); r.y=r.p.reduce((a,q)=>a+q.y,0)/r.p.length; } else rows.push({y:p.y,h:p.h,p:[p]}); });
+  return rows.sort((a,b)=>a.y-b.y).map(r=>r.p.sort((a,b)=>a.x-b.x).map(p=>p.t).join(" ")).join("\n"); }
+async function paddleTexto(cv){ try{ return filasDePaddle(await paddleLineas(cv)); } finally{ paddleCerrar(); } }
+function paddleCerrar(){ const p=_paddleFrame; _paddleFrame=null; if(p) p.then(f=>f.remove(),()=>{}); } // suelta la memoria del lector apenas termina
+// Junta lo que leyó el segundo lector con las filas ya leídas (misma fecha = misma aplicación).
+function fusionarVacunasPaddle(P,filas){ const usados=new Set(); const res={confirmadas:0,corregidas:0,agregadas:0}; P.vacunas=P.vacunas||[];
+  filas.forEach(f=>{ const cand=P.vacunas.map((v,i)=>[v,i]).filter(([v,i])=>!usados.has(i)&&v.fecha===f.fecha);
+    const par=cand.find(([v])=>v.vac&&f.vac&&v.vac===f.vac)||cand.find(([v])=>!v.vac||!f.vac)||cand[0];
+    if(!par){ P.vacunas.push(Object.assign({},f,{duda:[...(f.duda||[]),"la encontró solo el segundo lector: revisala"]})); res.agregadas++; return; }
+    const [v,i]=par; usados.add(i); v.duda=v.duda||[]; let cambio=false;
+    if(!v.vac&&f.vac){ v.vac=f.vac; v.duda=v.duda.filter(d=>!/vacuna/i.test(d)); cambio=true; }
+    else if(v.vac&&f.vac&&v.vac!==f.vac){ v.duda.push("los dos lectores no coinciden en la vacuna: «"+v.vac+"» y «"+f.vac+"». Elegila vos"); v.vac=""; cambio=true; }
+    if(!v.dosis&&f.dosis){ v.dosis=f.dosis; v.duda=v.duda.filter(d=>!/dosis/i.test(d)); cambio=true; }
+    if(f.lote&&/\d/.test(f.lote)&&f.lote.length>=3){ if(!v.lote){ v.lote=f.lote; v.duda=v.duda.filter(d=>!/lote/i.test(d)); cambio=true; }
+      else if(v.lote!==f.lote){ v.duda.push("el lote se leyó distinto con dos lectores: «"+v.lote+"» y «"+f.lote+"». Dejé el segundo, confirmalo"); v.lote=f.lote; cambio=true; } }
+    if(cambio) res.corregidas++; else res.confirmadas++; });
+  return res; }
+async function leerArchivoCarga(file,prog){ const esImg=/^image\//.test(file.type||"")||/\.(jpe?g|png|webp|heic)$/i.test(file.name||""); const nav=navigator, poca=!!(nav.deviceMemory&&nav.deviceMemory<=4);
+  const usar=esImg&&!window._sinPaddle&&!(nav.connection&&nav.connection.saveData);
+  const leerSeg=async()=>{ const cv=await imagenACanvas(file,1200,poca?1600:2000); return await paddleTexto(cv); };
+  // con memoria de sobra trabajan al mismo tiempo; en celulares justos, uno después del otro (si no, la app se reinicia)
+  const seg=(usar&&!poca)?leerSeg().then(t=>({t}),e=>({e})):null;
+  const res=await leerArchivoCargaBase(file,prog); if(!usar||res.personas.length!==1) return res;
+  try{ prog("Leyendo con el segundo lector…"); const r0=seg?await seg:await leerSeg().then(t=>({t}),e=>({e})); if(r0.e) throw r0.e; const filas=parseTablaAcuario(arreglarDosisOCR(r0.t)); if(filas.length){ const r=fusionarVacunasPaddle(res.personas[0],filas); res.avisos.push("Segundo lector: confirmó "+r.confirmadas+" vacunas, corrigió "+r.corregidas+(r.agregadas?" y encontró "+r.agregadas+" más":"")+". Lo que dudo está en amarillo."); } }catch(e){ console.warn("segundo lector no disponible",e); }
+  return res; }
